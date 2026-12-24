@@ -1,0 +1,22 @@
+turn_on:
+  target:
+    entity:
+      domain: flow
+turn_off:
+  target:
+    entity:
+      domain: flow
+toggle:
+  target:
+    entity:
+      domain: flow
+trigger:
+  target:
+    entity:
+      domain: flow
+  fields:
+    node:
+      example: motion
+      selector:
+        text:
+reload:

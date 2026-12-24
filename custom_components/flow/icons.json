@@ -1,0 +1,9 @@
+{
+  "services": {
+    "turn_on": { "service": "mdi:play-circle-outline" },
+    "turn_off": { "service": "mdi:stop-circle-outline" },
+    "toggle": { "service": "mdi:toggle-switch-outline" },
+    "trigger": { "service": "mdi:play" },
+    "reload": { "service": "mdi:reload" }
+  }
+}

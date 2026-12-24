@@ -1,0 +1,759 @@
+"""Tests for the flow engine, run inside a real Home Assistant."""
+
+import asyncio
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from homeassistant.core import Context, CoreState
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
+from homeassistant.util import yaml as yaml_util
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+    async_mock_service,
+)
+
+from custom_components.flow import config as flow_config
+from custom_components.flow.const import DOMAIN, EVENT_FLOW_TRIGGERED
+
+START = {"trigger": "event", "event_type": "go"}
+
+
+def act(name, **extra):
+    """Return an action that leaves a mark."""
+    return {"action": "test.mark", "data": {"name": name}, **extra}
+
+
+def flow(nodes, **extra):
+    """Return a flow."""
+    return {"id": "one", "alias": "Flow one", "flow": nodes, **extra}
+
+
+async def load(hass, *flows):
+    """Set up the integration with these flows."""
+    with patch("custom_components.flow.load_flows_file", return_value=list(flows)):
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry
+
+
+async def reload(hass, *flows):
+    """Reload with these flows."""
+    with patch("custom_components.flow.load_flows_file", return_value=list(flows)):
+        await hass.services.async_call(DOMAIN, "reload", blocking=True)
+        await hass.async_block_till_done()
+
+
+async def settle(hass):
+    """Let the runs go on until they wait for time or end."""
+    for _ in range(80):
+        await asyncio.sleep(0)
+    await hass.async_block_till_done()
+
+
+async def go(hass, event="go", **data):
+    """Fire a trigger."""
+    hass.bus.async_fire(event, data)
+    await settle(hass)
+
+
+async def later(hass, freezer, seconds):
+    """Move the clock."""
+    freezer.tick(timedelta(seconds=seconds))
+    async_fire_time_changed(hass)
+    await settle(hass)
+
+
+def names(calls):
+    """Return the marks."""
+    return [call.data["name"] for call in calls]
+
+
+@pytest.fixture
+def calls(hass):
+    """Collect marks."""
+    return async_mock_service(hass, "test", "mark")
+
+
+async def test_then_and_else(hass, calls):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "dark"},
+                "dark": {
+                    "condition": "numeric_state",
+                    "entity_id": "sensor.lux",
+                    "below": 30,
+                    "then": "yes_side",
+                    "else": "no_side",
+                },
+                "yes_side": act("yes"),
+                "no_side": act("no"),
+            }
+        ),
+    )
+    hass.states.async_set("sensor.lux", 10)
+    await go(hass)
+    hass.states.async_set("sensor.lux", 90)
+    await go(hass)
+    assert names(calls) == ["yes", "no"]
+
+
+async def test_condition_that_cannot_be_checked_is_no(hass, calls, caplog):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "dark"},
+                "dark": {
+                    "condition": "numeric_state",
+                    "entity_id": "sensor.gone",
+                    "below": 30,
+                    "then": "a",
+                    "else": "b",
+                },
+                "a": act("a"),
+                "b": act("b"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["b"]
+    assert "counts as not met" in caplog.text
+
+
+async def test_wait_for_all_waits_for_slow_path(hass, calls, freezer):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["quick", "slow"]},
+                "quick": act("quick", next="all"),
+                "slow": {"delay": 10, "next": "slow_done"},
+                "slow_done": act("slow", next="all"),
+                "all": {"wait_for_all": None, "next": "end"},
+                "end": act("end"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["quick"]
+    assert hass.states.get("flow.flow_one").attributes["current"] == 1
+    await later(hass, freezer, 11)
+    assert names(calls) == ["quick", "slow", "end"]
+    assert hass.states.get("flow.flow_one").attributes["current"] == 0
+
+
+async def test_wait_for_all_ignores_blocked_path(hass, calls):
+    """A condition without else ends its path, the others must go on."""
+    hass.states.async_set("switch.x", "off")
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["a", "gate"]},
+                "a": act("a", next="all"),
+                "gate": {
+                    "condition": "state",
+                    "entity_id": "switch.x",
+                    "state": "on",
+                    "then": "all",
+                },
+                "all": {"wait_for_all": None, "next": "end"},
+                "end": act("end"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["a", "end"]
+
+
+async def test_wait_for_all_does_not_wait_for_unrelated_path(hass, calls, freezer):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["a", "other"]},
+                "a": act("a", next="all"),
+                "other": {"delay": 60, "next": "other_end"},
+                "other_end": act("other"),
+                "all": {"wait_for_all": None, "next": "end"},
+                "end": act("end"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["a", "end"]
+    await later(hass, freezer, 61)
+    assert names(calls)[-1] == "other"
+
+
+async def test_nested_wait_for_all(hass, calls):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["a", "b", "c"]},
+                "a": act("a", next="first"),
+                "b": act("b", next="first"),
+                "c": act("c", next="second"),
+                "first": {"wait_for_all": None, "next": "d"},
+                "d": act("d", next="second"),
+                "second": {"wait_for_all": None, "next": "end"},
+                "end": act("end"),
+            }
+        ),
+    )
+    await go(hass)
+    assert sorted(names(calls)[:3]) == ["a", "b", "c"]
+    assert names(calls)[3:] == ["d", "end"]
+
+
+async def test_wait_nodes_in_one_loop_do_not_deadlock(hass, calls):
+    hass.states.async_set("switch.again", "off")
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["w1", "w2"]},
+                "w1": {"wait_for_all": None, "next": "a"},
+                "a": act("a", next="w2"),
+                "w2": {"wait_for_all": None, "next": "b"},
+                "b": act("b", next="again"),
+                "again": {
+                    "condition": "state",
+                    "entity_id": "switch.again",
+                    "state": "on",
+                    "then": "w1",
+                },
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["a", "b"]
+    assert hass.states.get("flow.flow_one").attributes["current"] == 0
+
+
+async def test_loop_until_condition(hass, calls, freezer):
+    hass.states.async_set("binary_sensor.door", "on")
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "wait"},
+                "wait": {"delay": 5, "next": "open"},
+                "open": {
+                    "condition": "state",
+                    "entity_id": "binary_sensor.door",
+                    "state": "on",
+                    "then": "warn",
+                    "else": "closed",
+                },
+                "warn": act("warn", next="wait"),
+                "closed": act("closed"),
+            }
+        ),
+    )
+    await go(hass)
+    await later(hass, freezer, 6)
+    await later(hass, freezer, 6)
+    hass.states.async_set("binary_sensor.door", "off")
+    await later(hass, freezer, 6)
+    assert names(calls) == ["warn", "warn", "closed"]
+
+
+async def test_endless_loop_is_stopped(hass, calls, caplog):
+    await load(
+        hass,
+        flow({"start": {**START, "next": "a"}, "a": act("a", next="a")}, max_steps=20),
+    )
+    hass.bus.async_fire("go")
+    for _ in range(600):
+        await asyncio.sleep(0)
+    assert len(calls) == 19
+    assert "stopped after 20 steps" in caplog.text
+    assert hass.states.get("flow.flow_one").attributes["current"] == 0
+
+
+async def test_failing_action_stops_all_paths(hass, calls, freezer, caplog):
+    async def boom(call):
+        raise HomeAssistantError("lamp is broken")
+
+    hass.services.async_register("test", "boom", boom)
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["bad", "slow"]},
+                "bad": {"action": "test.boom", "next": "a"},
+                "a": act("a"),
+                "slow": {"delay": 5, "next": "b"},
+                "b": act("b"),
+            }
+        ),
+    )
+    await go(hass)
+    await later(hass, freezer, 10)
+    assert names(calls) == []
+    assert "node 'bad' failed: lamp is broken" in caplog.text
+
+
+async def test_unknown_action_and_continue_on_error(hass, calls, caplog):
+    async def boom(call):
+        raise HomeAssistantError("lamp is broken")
+
+    hass.services.async_register("test", "boom", boom)
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "bad"},
+                "bad": {
+                    "action": "test.boom",
+                    "continue_on_error": True,
+                    "next": "a",
+                },
+                "a": act("a", next="worse"),
+                "worse": {"action": "test.missing", "next": "b"},
+                "b": act("b"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["a"]
+    assert "node 'worse' failed" in caplog.text
+
+
+async def test_stop_ends_the_whole_run(hass, calls, freezer, caplog):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["end", "slow"]},
+                "end": {"stop": "enough"},
+                "slow": {"delay": 5, "next": "a"},
+                "a": act("a"),
+            }
+        ),
+    )
+    await go(hass)
+    await later(hass, freezer, 10)
+    assert names(calls) == []
+    assert "ERROR" not in caplog.text
+
+
+async def test_disabled_nodes(hass, calls):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "off_action"},
+                "never": {
+                    "trigger": "event",
+                    "event_type": "no",
+                    "enabled": False,
+                    "next": "a",
+                },
+                "off_action": act("off", enabled=False, next="off_cond"),
+                "off_cond": {
+                    "condition": "state",
+                    "entity_id": "switch.none",
+                    "state": "on",
+                    "enabled": False,
+                    "then": "a",
+                },
+                "a": act("a"),
+            }
+        ),
+    )
+    await go(hass)
+    await go(hass, "no")
+    assert names(calls) == ["a"]
+
+
+async def test_several_triggers_and_trigger_condition(hass, calls):
+    await load(
+        hass,
+        flow(
+            {
+                "first": {**START, "next": "which"},
+                "second": {"trigger": "event", "event_type": "go2", "next": "which"},
+                "which": {
+                    "condition": "trigger",
+                    "id": "second",
+                    "then": "b",
+                    "else": "a",
+                },
+                "a": act("a"),
+                "b": act("b"),
+            }
+        ),
+    )
+    await go(hass)
+    await go(hass, "go2")
+    assert names(calls) == ["a", "b"]
+
+
+async def test_wait_timeout_ends_path(hass, calls, freezer):
+    def nodes(go_on):
+        return {
+            "start": {**START, "next": "wait"},
+            "wait": {
+                "wait_for_trigger": [{"trigger": "event", "event_type": "never"}],
+                "timeout": 5,
+                "continue_on_timeout": go_on,
+                "next": "a",
+            },
+            "a": act("a"),
+        }
+
+    await load(hass, flow(nodes(False)))
+    await go(hass)
+    await later(hass, freezer, 6)
+    assert names(calls) == []
+    await reload(hass, flow(nodes(True)))
+    await go(hass)
+    await later(hass, freezer, 6)
+    assert names(calls) == ["a"]
+
+
+async def test_response_is_passed_on(hass, calls):
+    async def answer(call):
+        return {"value": "hello"}
+
+    hass.services.async_register("test", "answer", answer, supports_response="only")
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "ask"},
+                "ask": {
+                    "action": "test.answer",
+                    "response_variable": "reply",
+                    "next": "a",
+                },
+                "a": act("{{ reply.value }}"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["hello"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("single", ["1"]),
+        ("restart", ["2"]),
+        ("parallel", ["1", "2"]),
+        ("queued", ["1", "2"]),
+    ],
+)
+async def test_modes(hass, calls, freezer, mode, expected):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "wait"},
+                "wait": {"delay": 5, "next": "a"},
+                "a": act("{{ trigger.event.data.n }}"),
+            },
+            mode=mode,
+        ),
+    )
+    await go(hass, n="1")
+    await go(hass, n="2")
+    await later(hass, freezer, 6)
+    if mode == "queued":
+        assert [str(n) for n in names(calls)] == ["1"]
+    await later(hass, freezer, 6)
+    assert [str(n) for n in names(calls)] == expected
+    assert hass.states.get("flow.flow_one").attributes["current"] == 0
+
+
+async def test_max_runs(hass, calls, freezer):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "wait"},
+                "wait": {"delay": 5, "next": "a"},
+                "a": act("a"),
+            },
+            mode="parallel",
+            max=2,
+        ),
+    )
+    for _ in range(3):
+        await go(hass)
+    await later(hass, freezer, 6)
+    assert names(calls) == ["a", "a"]
+
+
+async def test_off_stops_and_on_listens_again(hass, calls, freezer):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "wait"},
+                "wait": {"delay": 5, "next": "a"},
+                "a": act("a"),
+            }
+        ),
+    )
+    target = {"entity_id": "flow.flow_one"}
+    await go(hass)
+    await hass.services.async_call(DOMAIN, "turn_off", target, blocking=True)
+    assert hass.states.get("flow.flow_one").state == "off"
+    await go(hass)
+    await later(hass, freezer, 6)
+    assert names(calls) == []
+    await hass.services.async_call(DOMAIN, "turn_on", target, blocking=True)
+    await go(hass)
+    await later(hass, freezer, 6)
+    assert names(calls) == ["a"]
+
+
+async def test_trigger_by_hand(hass, calls):
+    await load(
+        hass,
+        flow(
+            {
+                "first": {**START, "next": "a"},
+                "second": {"trigger": "event", "event_type": "go2", "next": "b"},
+                "a": act("a"),
+                "b": act("b"),
+            }
+        ),
+    )
+    target = {"entity_id": "flow.flow_one"}
+    with pytest.raises(ServiceValidationError, match="more than one trigger"):
+        await hass.services.async_call(DOMAIN, "trigger", target, blocking=True)
+    with pytest.raises(ServiceValidationError, match="no trigger 'a'"):
+        await hass.services.async_call(
+            DOMAIN, "trigger", {**target, "node": "a"}, blocking=True
+        )
+    await hass.services.async_call(
+        DOMAIN, "trigger", {**target, "node": "second"}, blocking=True
+    )
+    await settle(hass)
+    assert names(calls) == ["b"]
+
+
+async def test_flow_that_restarts_itself(hass, calls):
+    """Must not wait for itself."""
+    hass.states.async_set("switch.once", "on")
+
+    async def clear(call):
+        hass.states.async_set("switch.once", "off")
+
+    hass.services.async_register("test", "clear", clear)
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "first"},
+                "first": {
+                    "condition": "state",
+                    "entity_id": "switch.once",
+                    "state": "on",
+                    "then": "clear",
+                    "else": "a",
+                },
+                "clear": {"action": "test.clear", "next": "self"},
+                "self": {
+                    "action": "flow.trigger",
+                    "target": {"entity_id": "flow.flow_one"},
+                    "next": "never",
+                },
+                "never": act("never"),
+                "a": act("a"),
+            },
+            mode="restart",
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["a"]
+
+
+async def test_context_leads_back_to_the_flow(hass, calls):
+    events = async_capture_events(hass, EVENT_FLOW_TRIGGERED)
+    await load(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
+    parent = Context()
+    hass.bus.async_fire("go", context=parent)
+    await settle(hass)
+    assert calls[0].context.parent_id == parent.id
+    assert events[0].context.id == calls[0].context.id
+    assert events[0].data["entity_id"] == "flow.flow_one"
+    assert events[0].data["source"] == "event 'go'"
+    state = hass.states.get("flow.flow_one")
+    assert state.attributes["last_triggered"] is not None
+
+
+async def test_reload_only_touches_changed_flows(hass, calls, freezer):
+    def slow(flow_id, mark):
+        return {
+            "id": flow_id,
+            "alias": flow_id,
+            "flow": {
+                "start": {**START, "next": "wait"},
+                "wait": {"delay": 5, "next": "a"},
+                "a": act(mark),
+            },
+        }
+
+    await load(hass, slow("same", "same"), slow("changed", "old"), slow("gone", "gone"))
+    await go(hass)
+    await reload(hass, slow("same", "same"), slow("changed", "new"))
+    assert hass.states.get("flow.gone") is None
+    assert hass.states.get("flow.changed").state == "on"
+    await later(hass, freezer, 6)
+    assert names(calls) == ["same"]
+
+
+async def test_reload_keeps_a_flow_off(hass, calls):
+    nodes = {"start": {**START, "next": "a"}, "a": act("a")}
+    await load(hass, flow(nodes))
+    await hass.services.async_call(
+        DOMAIN, "turn_off", {"entity_id": "flow.flow_one"}, blocking=True
+    )
+    await reload(hass, flow({**nodes, "a": act("new")}))
+    assert hass.states.get("flow.flow_one").state == "off"
+    await go(hass)
+    assert names(calls) == []
+
+
+async def test_unreadable_file_changes_nothing(hass, calls):
+    await load(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
+    with (
+        patch(
+            "custom_components.flow.load_flows_file",
+            side_effect=flow_config.FlowConfigError("bad yaml"),
+        ),
+        pytest.raises(HomeAssistantError, match="bad yaml"),
+    ):
+        await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    await go(hass)
+    assert names(calls) == ["a"]
+
+
+@pytest.mark.parametrize(
+    ("nodes", "reason"),
+    [
+        ({"a": act("a")}, "no trigger"),
+        ({"s": {**START, "next": "x"}}, "'x', which does not exist"),
+        ({"s": {**START, "next": "s"}}, "a trigger can only start"),
+        ({"s": {**START, "then": "a"}, "a": act("a")}, "use 'next', not 'then'"),
+        (
+            {
+                "s": {**START, "next": "c"},
+                "c": {
+                    "condition": "state",
+                    "entity_id": "a.b",
+                    "state": "on",
+                    "next": "c",
+                },
+            },
+            "use 'then' and 'else', not 'next'",
+        ),
+        ({"s": {**START, "next": True}}, "must hold node ids"),
+        ({True: START}, "choose another id"),
+        ({"Bad id": START}, "lowercase"),
+        ({"s": START, "a": {"choose": []}}, "connect separate nodes"),
+        ({"s": START, "a": {"action": "nonsense"}}, "Node 'a'"),
+        ({"s": {"trigger": "nonsense"}}, "Node 's'"),
+        ({"s": START, "a": {"wait_for_all": None, "x": 1}}, "unknown setting x"),
+    ],
+)
+async def test_invalid_flow_is_reported(hass, calls, nodes, reason):
+    good = {
+        "id": "good",
+        "alias": "Good",
+        "flow": {"start": {**START, "next": "a"}, "a": act("good")},
+    }
+    await load(hass, flow(nodes), good)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "invalid_flow_one")
+    assert reason in issue.translation_placeholders["error"]
+    await go(hass)
+    assert names(calls) == ["good"]
+    # Fixing it takes the issue away.
+    await reload(hass, flow({"s": {**START, "next": "a"}, "a": act("a")}), good)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "invalid_flow_one") is None
+    assert hass.states.get("flow.flow_one").state == "on"
+
+
+async def test_double_id(hass):
+    nodes = {"start": START}
+    await load(hass, flow(nodes), flow(nodes, alias="Other"))
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "invalid_flow_one")
+    assert "more than once" in issue.translation_placeholders["error"]
+
+
+async def test_nothing_fires_before_start(hass, calls):
+    hass.set_state(CoreState.not_running)
+    nodes = {"start": {**START, "next": "a"}, "a": act("a")}
+    await load(hass, flow(nodes))
+    await go(hass)
+    assert names(calls) == []
+    assert hass.states.get("flow.flow_one").state == "on"
+    await hass.async_start()
+    await go(hass)
+    assert names(calls) == ["a"]
+
+
+async def test_unload_and_remove(hass, calls, freezer):
+    entry = await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "wait"},
+                "wait": {"delay": 5, "next": "a"},
+                "a": act("a"),
+            }
+        ),
+    )
+    await go(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await go(hass)
+    await later(hass, freezer, 6)
+    assert names(calls) == []
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert not [e for e in er.async_get(hass).entities.values() if e.platform == DOMAIN]
+
+
+async def test_config_flow(hass):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    assert result["type"] == "form"
+    with patch("custom_components.flow.load_flows_file", return_value=[]):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        await hass.async_block_till_done()
+    assert result["type"] == "create_entry"
+
+
+async def test_file(hass, tmp_path):
+    assert flow_config.load_flows_file(str(tmp_path)) == []
+    (tmp_path / "flows.yaml").write_text("- id: [")
+    with pytest.raises(flow_config.FlowConfigError, match="cannot be read"):
+        flow_config.load_flows_file(str(tmp_path))
+    (tmp_path / "flows.yaml").write_text("id: x")
+    with pytest.raises(flow_config.FlowConfigError, match="list"):
+        flow_config.load_flows_file(str(tmp_path))
+
+
+async def test_examples_are_valid(hass, caplog):
+    assert await async_setup_component(hass, "homeassistant", {})
+    path = Path(__file__).parent.parent / "examples" / "flows.yaml"
+    for raw in yaml_util.load_yaml(str(path)):
+        await flow_config.async_parse_flow(hass, raw)
+    assert "no trigger leads to" not in caplog.text

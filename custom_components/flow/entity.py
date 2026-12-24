@@ -1,0 +1,201 @@
+"""The entity that stands for a flow."""
+
+from __future__ import annotations
+
+from datetime import datetime
+import logging
+from typing import Any
+
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_NAME, CONF_ID, STATE_ON
+from homeassistant.core import CALLBACK_TYPE, Context, CoreState, HassJob, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.entity import ToggleEntity
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.trigger import async_initialize_triggers
+from homeassistant.util import dt as dt_util
+
+from .config import FlowConfig
+from .const import (
+    ATTR_CURRENT,
+    ATTR_LAST_TRIGGERED,
+    ATTR_MODE,
+    ATTR_NODE,
+    ATTR_SOURCE,
+    DOMAIN,
+    EVENT_FLOW_TRIGGERED,
+    LOGGER,
+)
+from .engine import FlowEngine
+
+
+class FlowEntity(ToggleEntity, RestoreEntity):
+    """A flow that can be switched on and off."""
+
+    _attr_should_poll = False
+    _attr_icon = "mdi:sitemap"
+    _unrecorded_attributes = frozenset({ATTR_LAST_TRIGGERED, ATTR_MODE, ATTR_CURRENT})
+
+    def __init__(self, flow: FlowConfig) -> None:
+        """Initialize the entity."""
+        self.flow = flow
+        self._attr_name = flow.alias
+        self._attr_unique_id = flow.id
+        self._attr_is_on = False
+        self._engine: FlowEngine | None = None
+        self._detach: CALLBACK_TYPE | None = None
+        self._attach_count = 0
+        self._last_triggered: datetime | None = None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the attributes."""
+        return {
+            CONF_ID: self.flow.id,
+            ATTR_LAST_TRIGGERED: self._last_triggered,
+            ATTR_MODE: self.flow.mode,
+            ATTR_CURRENT: self._engine.runs if self._engine else 0,
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Prepare the flow and go back to being on or off."""
+        await super().async_added_to_hass()
+        self._engine = FlowEngine(self.hass, self.flow, self._engine_changed)
+        await self._engine.async_setup()
+
+        enable = True
+        if state := await self.async_get_last_state():
+            enable = state.state == STATE_ON
+            if last := state.attributes.get(ATTR_LAST_TRIGGERED):
+                self._last_triggered = (
+                    last if isinstance(last, datetime) else dt_util.parse_datetime(last)
+                )
+        if enable:
+            await self._async_enable()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Stop the flow."""
+        await super().async_will_remove_from_hass()
+        self._attr_is_on = False
+        self._async_detach()
+        # Without engine, a run that ends here no longer writes the state. The
+        # state that was last shown is what comes back after a reload.
+        engine, self._engine = self._engine, None
+        if engine:
+            await engine.async_unload()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Listen for the triggers."""
+        await self._async_enable()
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop listening, and stop what is running."""
+        self._attr_is_on = False
+        self._async_detach()
+        if self._engine:
+            await self._engine.async_stop()
+        self.async_write_ha_state()
+
+    async def async_trigger(
+        self, node: str | None = None, context: Context | None = None
+    ) -> None:
+        """Start the flow by hand, from one of its triggers."""
+        starts = [trigger.id for trigger in self.flow.triggers]
+        if node is None:
+            if len(starts) > 1:
+                raise ServiceValidationError(
+                    f"{self.entity_id} has more than one trigger, pass one as"
+                    f" 'node': {', '.join(starts)}"
+                )
+            node = starts[0]
+        elif node not in starts:
+            raise ServiceValidationError(
+                f"{self.entity_id} has no trigger '{node}', it has: {', '.join(starts)}"
+            )
+        self._start(
+            node, {"trigger": {"platform": None, "id": node}}, context or self._context
+        )
+
+    async def _async_enable(self) -> None:
+        """Turn on, but let nothing fire while Home Assistant is still loading."""
+        if self._attr_is_on:
+            return
+        self._attr_is_on = True
+        if self.hass.state is CoreState.not_running:
+            self.hass.async_add_startup_job(HassJob(self._async_attach))
+        else:
+            await self._async_attach()
+
+    async def _async_attach(self) -> None:
+        """Attach the triggers."""
+        # Switched off or removed before Home Assistant was done starting.
+        if not self._attr_is_on or self._detach:
+            return
+        self._attach_count += 1
+        attempt = self._attach_count
+        detach = await async_initialize_triggers(
+            self.hass,
+            [node.config for node in self.flow.triggers if node.enabled],
+            self._async_triggered,
+            DOMAIN,
+            self.flow.alias,
+            self._log,
+        )
+        # Switched off, or removed, while the triggers were being attached.
+        if detach and (not self._attr_is_on or attempt != self._attach_count):
+            detach()
+            return
+        self._detach = detach
+
+    @callback
+    def _async_detach(self) -> None:
+        """Detach the triggers."""
+        self._attach_count += 1
+        if self._detach:
+            self._detach()
+            self._detach = None
+
+    async def _async_triggered(
+        self, run_variables: dict[str, Any], context: Context | None = None
+    ) -> None:
+        """Handle a trigger that fired."""
+        if self._attr_is_on:
+            self._start(run_variables["trigger"]["id"], run_variables, context)
+
+    @callback
+    def _start(
+        self, node: str, variables: dict[str, Any], parent: Context | None
+    ) -> None:
+        """Start a run."""
+        assert self._engine is not None
+        context = Context(
+            parent_id=parent.id if parent else None,
+            user_id=parent.user_id if parent else None,
+        )
+        state = self.hass.states.get(self.entity_id)
+        variables = {"this": state.as_dict() if state else None, **variables}
+        if not self._engine.async_start(node, variables, context):
+            return
+
+        self._last_triggered = dt_util.utcnow()
+        self.async_set_context(context)
+        event = {
+            ATTR_NAME: self.flow.alias,
+            ATTR_ENTITY_ID: self.entity_id,
+            ATTR_NODE: node,
+        }
+        if source := variables["trigger"].get("description"):
+            event[ATTR_SOURCE] = source
+        self.hass.bus.async_fire(EVENT_FLOW_TRIGGERED, event, context=context)
+        self.async_write_ha_state()
+
+    @callback
+    def _engine_changed(self) -> None:
+        """Show that a run ended."""
+        if self._engine:
+            self.async_write_ha_state()
+
+    def _log(self, level: int, msg: str, **kwargs: Any) -> None:
+        """Log for the trigger helper."""
+        if level > logging.INFO:
+            LOGGER.log(level, "%s flow '%s'", msg, self.flow.alias, **kwargs)

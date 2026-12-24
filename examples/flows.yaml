@@ -1,0 +1,57 @@
+# Two paths that run side by side and come together again. The entities do not
+# exist in every home, replace them before you use this.
+- id: motion_living_room
+  alias: Motion in the living room
+  mode: restart
+  flow:
+    motion:
+      trigger: state
+      entity_id: binary_sensor.living_room_motion
+      to: "on"
+      next: is_dark
+    is_dark:
+      condition: numeric_state
+      entity_id: sensor.living_room_illuminance
+      below: 30
+      then: [light_on, radio_on]
+    light_on:
+      action: light.turn_on
+      target:
+        entity_id: light.living_room
+      next: both_done
+    radio_on:
+      action: media_player.turn_on
+      target:
+        entity_id: media_player.living_room
+      next: both_done
+    both_done:
+      wait_for_all:
+      next: tell
+    tell:
+      action: persistent_notification.create
+      data:
+        message: The living room is ready
+
+# A loop: keep looking every 5 minutes until the door is closed.
+- id: door_open
+  alias: Garage door left open
+  flow:
+    opened:
+      trigger: state
+      entity_id: binary_sensor.garage_door
+      to: "on"
+      next: wait
+    wait:
+      delay:
+        minutes: 5
+      next: still_open
+    still_open:
+      condition: state
+      entity_id: binary_sensor.garage_door
+      state: "on"
+      then: warn
+    warn:
+      action: persistent_notification.create
+      data:
+        message: The garage door is still open
+      next: wait

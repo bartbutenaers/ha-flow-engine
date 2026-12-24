@@ -1,0 +1,181 @@
+"""Flow engine: automations as nodes and connections."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    CONF_ID,
+    SERVICE_RELOAD,
+    SERVICE_TOGGLE,
+    SERVICE_TURN_OFF,
+    SERVICE_TURN_ON,
+)
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.entity_component import EntityComponent
+from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.util.hass_dict import HassKey
+import probatio
+
+from .config import FlowConfig, FlowConfigError, async_parse_flow, load_flows_file
+from .const import ATTR_NODE, DOMAIN, FLOWS_FILE, LOGGER
+from .entity import FlowEntity
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+SERVICE_TRIGGER = "trigger"
+
+
+class FlowManager:
+    """Keep the flow entities in step with flows.yaml."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the manager."""
+        self.hass = hass
+        self.component = EntityComponent[FlowEntity](LOGGER, DOMAIN, hass)
+        self._lock = asyncio.Lock()
+        self._issues: set[str] = set()
+
+    async def async_load(self) -> None:
+        """Load flows.yaml. Flows that did not change keep running."""
+        async with self._lock:
+            # An unreadable file raises here, which leaves all flows as they are.
+            raw_flows = await self.hass.async_add_executor_job(
+                load_flows_file, self.hass.config.config_dir
+            )
+            current = {entity.flow.id: entity for entity in self.component.entities}
+            keep, new = await self._async_parse(raw_flows, current)
+
+            for flow_id, entity in current.items():
+                if flow_id not in keep:
+                    await entity.async_remove()
+            await self.component.async_add_entities([FlowEntity(flow) for flow in new])
+            self._forget_deleted(raw_flows)
+
+    def _forget_deleted(self, raw_flows: list[Any]) -> None:
+        """Clean up after flows that are gone from the file, not invalid ones."""
+        ids = {str(raw.get(CONF_ID)) for raw in raw_flows if isinstance(raw, dict)}
+        registry = er.async_get(self.hass)
+        for item in list(registry.entities.values()):
+            if (item.domain, item.platform) == (
+                DOMAIN,
+                DOMAIN,
+            ) and item.unique_id not in ids:
+                registry.async_remove(item.entity_id)
+
+    async def _async_parse(
+        self, raw_flows: list[Any], current: dict[str, FlowEntity]
+    ) -> tuple[set[str], list[FlowConfig]]:
+        """Split the flows in those to keep and those to (re)create."""
+        keep: set[str] = set()
+        new: list[FlowConfig] = []
+        problems: dict[str, tuple[str, str]] = {}
+        ids = Counter(
+            str(raw[CONF_ID])
+            for raw in raw_flows
+            if isinstance(raw, dict) and CONF_ID in raw
+        )
+
+        for index, raw in enumerate(raw_flows):
+            has_id = isinstance(raw, dict) and CONF_ID in raw
+            flow_id = str(raw[CONF_ID]) if has_id else f"#{index + 1}"
+            if ids[flow_id] > 1:
+                problems[flow_id] = (flow_id, "This id is used more than once")
+                continue
+            if (entity := current.get(flow_id)) and entity.flow.raw == raw:
+                keep.add(flow_id)
+                continue
+            try:
+                new.append(await async_parse_flow(self.hass, raw))
+            except FlowConfigError as err:
+                name = (raw.get("alias") if has_id else None) or flow_id
+                problems[flow_id] = (str(name), str(err))
+
+        self._report(problems)
+        return keep, new
+
+    def _report(self, problems: dict[str, tuple[str, str]]) -> None:
+        """Show flows that are not valid under Repairs."""
+        issues = set()
+        for flow_id, (name, error) in problems.items():
+            LOGGER.error("Flow '%s' is not loaded: %s", name, error)
+            issue_id = f"invalid_flow_{flow_id}"
+            issues.add(issue_id)
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="invalid_flow",
+                translation_placeholders={
+                    "name": name,
+                    "error": error,
+                    "file": FLOWS_FILE,
+                },
+            )
+        for issue_id in self._issues - issues:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        self._issues = issues
+
+    async def async_unload(self) -> None:
+        """Remove all flows."""
+        async with self._lock:
+            for entity in list(self.component.entities):
+                await entity.async_remove()
+            self._report({})
+
+
+DATA_MANAGER: HassKey[FlowManager] = HassKey(DOMAIN)
+
+
+async def _async_trigger(entity: FlowEntity, call: ServiceCall) -> None:
+    """Start a flow by hand."""
+    await entity.async_trigger(call.data.get(ATTR_NODE), call.context)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Set up the actions."""
+    manager = hass.data[DATA_MANAGER] = FlowManager(hass)
+    component = manager.component
+    component.register_shutdown()
+    component.async_register_entity_service(SERVICE_TURN_ON, None, "async_turn_on")
+    component.async_register_entity_service(SERVICE_TURN_OFF, None, "async_turn_off")
+    component.async_register_entity_service(SERVICE_TOGGLE, None, "async_toggle")
+    component.async_register_entity_service(
+        SERVICE_TRIGGER, {probatio.Optional(ATTR_NODE): cv.string}, _async_trigger
+    )
+
+    async def async_reload(call: ServiceCall) -> None:
+        """Read flows.yaml again."""
+        if hass.config_entries.async_loaded_entries(DOMAIN):
+            await manager.async_load()
+
+    async_register_admin_service(hass, DOMAIN, SERVICE_RELOAD, async_reload)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Load the flows."""
+    await hass.data[DATA_MANAGER].async_load()
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Stop the flows."""
+    await hass.data[DATA_MANAGER].async_unload()
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Forget the entities. flows.yaml itself stays."""
+    registry = er.async_get(hass)
+    for item in list(registry.entities.values()):
+        if (item.domain, item.platform) == (DOMAIN, DOMAIN):
+            registry.async_remove(item.entity_id)

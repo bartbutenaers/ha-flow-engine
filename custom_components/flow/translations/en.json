@@ -1,0 +1,45 @@
+{
+  "title": "Flow engine",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Flow engine",
+        "description": "Runs the flows in `flows.yaml`, in your configuration folder. This is an experiment."
+      }
+    }
+  },
+  "issues": {
+    "invalid_flow": {
+      "title": "Flow {name} is not loaded",
+      "description": "{error}\n\nFix this in `{file}` and then run the action **Flow engine: Reload**."
+    }
+  },
+  "services": {
+    "turn_on": {
+      "name": "Turn on",
+      "description": "Lets flows react to their triggers."
+    },
+    "turn_off": {
+      "name": "Turn off",
+      "description": "Stops flows, including what is running."
+    },
+    "toggle": {
+      "name": "Toggle",
+      "description": "Turns flows on or off."
+    },
+    "trigger": {
+      "name": "Trigger",
+      "description": "Starts a flow by hand, without waiting for it to end.",
+      "fields": {
+        "node": {
+          "name": "Trigger node",
+          "description": "The trigger to start from. Only needed when the flow has more than one."
+        }
+      }
+    },
+    "reload": {
+      "name": "Reload",
+      "description": "Reads the flows again. Flows that did not change keep running."
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "domain": "flow",
+  "name": "Flow engine",
+  "codeowners": ["@bartbutenaers"],
+  "config_flow": true,
+  "dependencies": [],
+  "after_dependencies": ["logbook"],
+  "documentation": "https://github.com/bartbutenaers/ha-flow-engine",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/bartbutenaers/ha-flow-engine/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
