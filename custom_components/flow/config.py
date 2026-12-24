@@ -39,6 +39,8 @@ from .const import (
     DEFAULT_MAX,
     DEFAULT_MAX_STEPS,
     FLOWS_FILE,
+    LIMIT_MAX,
+    LIMIT_MAX_STEPS,
     LOGGER,
     MODE_SINGLE,
     MODES,
@@ -101,7 +103,10 @@ class FlowConfig:
         return [n for n in self.nodes.values() if n.type is NodeType.TRIGGER]
 
 
-_AT_LEAST_ONE = probatio.All(probatio.Coerce(int), probatio.Range(min=1))
+def _up_to(limit: int) -> Any:
+    """Accept a whole number from 1 to a limit."""
+    return probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=limit))
+
 
 _FLOW_SCHEMA = probatio.Schema(
     {
@@ -109,8 +114,10 @@ _FLOW_SCHEMA = probatio.Schema(
         probatio.Optional(CONF_ALIAS): cv.string,
         probatio.Optional("description"): probatio.Any(None, cv.string),
         probatio.Optional(CONF_MODE, default=MODE_SINGLE): probatio.In(MODES),
-        probatio.Optional(CONF_MAX, default=DEFAULT_MAX): _AT_LEAST_ONE,
-        probatio.Optional(CONF_MAX_STEPS, default=DEFAULT_MAX_STEPS): _AT_LEAST_ONE,
+        probatio.Optional(CONF_MAX, default=DEFAULT_MAX): _up_to(LIMIT_MAX),
+        probatio.Optional(CONF_MAX_STEPS, default=DEFAULT_MAX_STEPS): _up_to(
+            LIMIT_MAX_STEPS
+        ),
         probatio.Required(CONF_FLOW): probatio.All(dict, probatio.Length(min=1)),
         # Only used by the editor, never by the engine.
         probatio.Optional(CONF_LAYOUT): probatio.Any(None, dict),
@@ -125,7 +132,7 @@ def load_flows_file(config_dir: str) -> list[Any]:
         return []
     try:
         data = yaml_util.load_yaml(path, yaml_util.Secrets(Path(config_dir)))
-    except HomeAssistantError as err:
+    except (HomeAssistantError, OSError) as err:
         raise FlowConfigError(f"{FLOWS_FILE} cannot be read: {err}") from err
     if not data:
         return []

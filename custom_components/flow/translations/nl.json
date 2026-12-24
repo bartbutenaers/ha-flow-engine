@@ -12,6 +12,18 @@
     "invalid_flow": {
       "title": "Flow {name} is niet geladen",
       "description": "{error}\n\nPas dit aan in `{file}` en voer daarna de actie **Flow engine: Herladen** uit."
+    },
+    "not_loaded": {
+      "title": "Er zijn geen flows geladen",
+      "description": "{error}\n\nPas dit aan in `{file}` en voer daarna de actie **Flow engine: Herladen** uit. De rest van Home Assistant heeft hier geen last van."
+    },
+    "runaway_flow": {
+      "title": "Flow {name} is uitgezet",
+      "description": "Hij startte {starts} keer binnen {seconds} seconden. Waarschijnlijk blijft de flow zelf, of iets anders, hem triggeren.\n\nPas de flow aan en zet hem daarna weer aan."
+    },
+    "safe_start": {
+      "title": "De flows zijn niet gestart",
+      "description": "Home Assistant herstartte {count} keer na elkaar kort na het opstarten. De flows zijn deze keer overgeslagen, voor het geval een ervan de oorzaak is.\n\nKijk je flows na en voer daarna de actie **Flow engine: Herladen** uit om ze te starten."
     }
   },
   "services": {

@@ -22,10 +22,15 @@ from homeassistant.helpers.trace import script_execution_get, trace_clear
 import probatio
 
 from .config import FlowConfig, Node, NodeType
-from .const import DOMAIN, LOGGER, MODE_PARALLEL, MODE_RESTART, MODE_SINGLE
-
-# How long a restarted run waits for the previous one to clean up.
-_RESTART_GRACE = 5
+from .const import (
+    DOMAIN,
+    LIMIT_PATHS,
+    LOGGER,
+    MODE_PARALLEL,
+    MODE_RESTART,
+    MODE_SINGLE,
+    STOP_TIMEOUT,
+)
 
 
 class FlowError(HomeAssistantError):
@@ -62,6 +67,11 @@ class FlowRun:
     @callback
     def _start_path(self, node_id: str, variables: dict[str, Any]) -> None:
         """Start a path at a node."""
+        if len(self._active) >= LIMIT_PATHS:
+            raise FlowError(
+                f"stopped at node '{node_id}', more than {LIMIT_PATHS} paths run at"
+                " the same time. Is there a loop that keeps splitting?"
+            )
         path = object()
         self._active[path] = node_id
         self._group.create_task(
@@ -94,7 +104,7 @@ class FlowRun:
                 node, variables, self._context
             )
             # Keeps a loop without waiting from blocking Home Assistant.
-            await asyncio.sleep(0)
+            await asyncio.sleep(0.05 if self._steps % 50 == 0 else 0)
 
             current = targets[0] if targets else None
             for target in targets[1:]:
@@ -192,8 +202,16 @@ class FlowEngine:
         for condition in self._conditions.values():
             condition.async_unload()
         self._conditions.clear()
-        for script in self._scripts.values():
-            await script.async_unload()
+        for node_id, script in self._scripts.items():
+            try:
+                async with asyncio.timeout(STOP_TIMEOUT):
+                    await script.async_unload()
+            except TimeoutError:
+                LOGGER.warning(
+                    "Flow '%s': node '%s' does not stop, going on without it",
+                    self.flow.alias,
+                    node_id,
+                )
         self._scripts.clear()
 
     async def async_stop(self) -> None:
@@ -202,7 +220,7 @@ class FlowEngine:
         for run in runs:
             run.cancel()
         if runs:
-            await asyncio.wait(runs, timeout=_RESTART_GRACE)
+            await asyncio.wait(runs, timeout=STOP_TIMEOUT)
 
     @callback
     def async_start(
@@ -250,7 +268,7 @@ class FlowEngine:
     ) -> None:
         """Run the flow and report what went wrong."""
         if previous:
-            await asyncio.wait(previous, timeout=_RESTART_GRACE)
+            await asyncio.wait(previous, timeout=STOP_TIMEOUT)
         run = FlowRun(self, context)
         try:
             if self.flow.mode in (MODE_SINGLE, MODE_RESTART, MODE_PARALLEL):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from datetime import datetime
 import logging
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_NAME, CONF_ID, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, Context, CoreState, HassJob, callback
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity import ToggleEntity
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.trigger import async_initialize_triggers
@@ -24,6 +26,8 @@ from .const import (
     DOMAIN,
     EVENT_FLOW_TRIGGERED,
     LOGGER,
+    RUNAWAY_SECONDS,
+    RUNAWAY_STARTS,
 )
 from .engine import FlowEngine
 
@@ -45,6 +49,8 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         self._detach: CALLBACK_TYPE | None = None
         self._attach_count = 0
         self._last_triggered: datetime | None = None
+        self._starts: deque[float] = deque(maxlen=RUNAWAY_STARTS)
+        self._runaway = False
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -60,7 +66,13 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         """Prepare the flow and go back to being on or off."""
         await super().async_added_to_hass()
         self._engine = FlowEngine(self.hass, self.flow, self._engine_changed)
-        await self._engine.async_setup()
+        try:
+            await self._engine.async_setup()
+        except Exception:
+            # Only this flow is out, shown as unavailable.
+            LOGGER.exception("Flow '%s' cannot be prepared", self.flow.alias)
+            self._attr_available = False
+            return
 
         enable = True
         if state := await self.async_get_last_state():
@@ -77,6 +89,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         await super().async_will_remove_from_hass()
         self._attr_is_on = False
         self._async_detach()
+        ir.async_delete_issue(self.hass, DOMAIN, self._runaway_issue)
         # Without engine, a run that ends here no longer writes the state. The
         # state that was last shown is what comes back after a reload.
         engine, self._engine = self._engine, None
@@ -85,6 +98,9 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Listen for the triggers."""
+        self._runaway = False
+        self._starts.clear()
+        ir.async_delete_issue(self.hass, DOMAIN, self._runaway_issue)
         await self._async_enable()
         self.async_write_ha_state()
 
@@ -133,14 +149,18 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             return
         self._attach_count += 1
         attempt = self._attach_count
-        detach = await async_initialize_triggers(
-            self.hass,
-            [node.config for node in self.flow.triggers if node.enabled],
-            self._async_triggered,
-            DOMAIN,
-            self.flow.alias,
-            self._log,
-        )
+        try:
+            detach = await async_initialize_triggers(
+                self.hass,
+                [node.config for node in self.flow.triggers if node.enabled],
+                self._async_triggered,
+                DOMAIN,
+                self.flow.alias,
+                self._log,
+            )
+        except Exception:
+            LOGGER.exception("Flow '%s': triggers do not work", self.flow.alias)
+            return
         # Switched off, or removed, while the triggers were being attached.
         if detach and (not self._attr_is_on or attempt != self._attach_count):
             detach()
@@ -167,7 +187,8 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         self, node: str, variables: dict[str, Any], parent: Context | None
     ) -> None:
         """Start a run."""
-        assert self._engine is not None
+        if self._engine is None or self._runaway or self._is_runaway():
+            return
         context = Context(
             parent_id=parent.id if parent else None,
             user_id=parent.user_id if parent else None,
@@ -188,6 +209,50 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             event[ATTR_SOURCE] = source
         self.hass.bus.async_fire(EVENT_FLOW_TRIGGERED, event, context=context)
         self.async_write_ha_state()
+
+    @property
+    def _runaway_issue(self) -> str:
+        """Return the id of the repair issue."""
+        return f"runaway_flow_{self.flow.id}"
+
+    @callback
+    def _is_runaway(self) -> bool:
+        """Switch off a flow that keeps starting, for example by itself."""
+        now = self.hass.loop.time()
+        self._starts.append(now)
+        if (
+            len(self._starts) < RUNAWAY_STARTS
+            or now - self._starts[0] > RUNAWAY_SECONDS
+        ):
+            return False
+
+        self._runaway = True
+        LOGGER.error(
+            "Flow '%s' is switched off, it started %s times within %s seconds",
+            self.flow.alias,
+            RUNAWAY_STARTS,
+            RUNAWAY_SECONDS,
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self._runaway_issue,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="runaway_flow",
+            translation_placeholders={
+                "name": self.flow.alias,
+                "starts": str(RUNAWAY_STARTS),
+                "seconds": str(RUNAWAY_SECONDS),
+            },
+        )
+        # Deaf from this moment on, the rest is cleaned up in a task.
+        self._attr_is_on = False
+        self._async_detach()
+        self.hass.async_create_task(
+            self.async_turn_off(), f"flow {self.flow.id} switch off"
+        )
+        return True
 
     @callback
     def _engine_changed(self) -> None:

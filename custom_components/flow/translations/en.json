@@ -12,6 +12,18 @@
     "invalid_flow": {
       "title": "Flow {name} is not loaded",
       "description": "{error}\n\nFix this in `{file}` and then run the action **Flow engine: Reload**."
+    },
+    "not_loaded": {
+      "title": "No flows are loaded",
+      "description": "{error}\n\nFix this in `{file}` and then run the action **Flow engine: Reload**. The rest of Home Assistant is not affected."
+    },
+    "runaway_flow": {
+      "title": "Flow {name} is switched off",
+      "description": "It started {starts} times within {seconds} seconds. Probably the flow, or something else, keeps triggering it.\n\nFix the flow and then turn it on again."
+    },
+    "safe_start": {
+      "title": "Flows are left out",
+      "description": "Home Assistant restarted {count} times in a row shortly after it started. The flows were left out this time, in case one of them is the cause.\n\nCheck your flows and then run the action **Flow engine: Reload** to start them."
     }
   },
   "services": {

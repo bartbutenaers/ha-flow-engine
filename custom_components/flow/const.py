@@ -27,6 +27,25 @@ MODES = [MODE_SINGLE, MODE_RESTART, MODE_QUEUED, MODE_PARALLEL]
 DEFAULT_MAX = 10
 # Safety net against endless loops, counted per run.
 DEFAULT_MAX_STEPS = 1000
+# Ceilings for what flows.yaml may ask.
+LIMIT_MAX = 100
+LIMIT_MAX_STEPS = 100_000
+# Paths of one run that move at the same time. A loop that keeps splitting would
+# otherwise block Home Assistant.
+LIMIT_PATHS = 100
+
+# A flow that starts this often within this many seconds is switched off.
+RUNAWAY_STARTS = 100
+RUNAWAY_SECONDS = 10
+
+# After this many starts of Home Assistant in a row that did not last, the next
+# one leaves the flows out.
+SHORT_STARTS = 3
+STABLE_AFTER = 120
+
+# How long to wait for something that does not want to load or stop.
+LOAD_TIMEOUT = 30
+STOP_TIMEOUT = 5
 
 ATTR_NODE = "node"
 ATTR_SOURCE = "source"

@@ -757,3 +757,197 @@ async def test_examples_are_valid(hass, caplog):
     for raw in yaml_util.load_yaml(str(path)):
         await flow_config.async_parse_flow(hass, raw)
     assert "no trigger leads to" not in caplog.text
+
+
+def issue(hass, issue_id):
+    """Return a repair issue."""
+    return ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+
+async def test_unreadable_file_at_start_can_be_reloaded(hass, calls):
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    with patch("custom_components.flow.load_flows_file", side_effect=OSError("disk")):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    assert "disk" in issue(hass, "not_loaded").translation_placeholders["error"]
+    await reload(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
+    assert issue(hass, "not_loaded") is None
+    await go(hass)
+    assert names(calls) == ["a"]
+
+
+async def test_bug_in_one_flow_leaves_the_others(hass, calls):
+    good = {
+        "id": "good",
+        "alias": "Good",
+        "flow": {"start": {**START, "next": "a"}, "a": act("good")},
+    }
+    real = flow_config.async_parse_flow
+
+    async def parse(hass, raw):
+        if raw["id"] == "one":
+            raise RuntimeError("bug")
+        return await real(hass, raw)
+
+    with patch("custom_components.flow.async_parse_flow", parse):
+        await load(hass, flow({"start": START}), good)
+    assert issue(hass, "invalid_flow_one").translation_placeholders["error"] == "bug"
+    await go(hass)
+    assert names(calls) == ["good"]
+
+
+async def test_flow_that_cannot_be_prepared_is_unavailable(hass, calls):
+    broken = flow(
+        {
+            "start": {**START, "next": "c"},
+            "c": {"condition": "state", "entity_id": "a.b", "state": "on"},
+        }
+    )
+    good = {
+        "id": "good",
+        "alias": "Good",
+        "flow": {"start": {**START, "next": "a"}, "a": act("good")},
+    }
+    with patch(
+        "custom_components.flow.engine.async_condition_from_config",
+        side_effect=RuntimeError("bug"),
+    ):
+        await load(hass, broken, good)
+    assert hass.states.get("flow.flow_one").state == "unavailable"
+    await go(hass)
+    assert names(calls) == ["good"]
+
+
+@pytest.mark.parametrize("mode", ["single", "parallel", "restart", "queued"])
+async def test_flow_that_triggers_itself_is_switched_off(hass, calls, mode):
+    """Fires its own trigger, without end."""
+    good = {
+        "id": "good",
+        "alias": "Good",
+        "flow": {
+            "start": {"trigger": "event", "event_type": "other", "next": "a"},
+            "a": act("good"),
+        },
+    }
+    nodes = {
+        "start": {**START, "next": "again"},
+        "again": {"event": "go", "next": "twice"},
+        "twice": {"event": "go"},
+    }
+    await load(hass, flow(nodes, mode=mode), good)
+    hass.bus.async_fire("go")
+    for _ in range(3000):
+        await asyncio.sleep(0)
+        if hass.states.get("flow.flow_one").state == "off":
+            break
+    if mode == "single":
+        # Rejected starts end this one by themselves.
+        return
+    await settle(hass)
+    state = hass.states.get("flow.flow_one")
+    assert state.state == "off"
+    assert state.attributes["current"] == 0
+    assert issue(hass, "runaway_flow_one")
+    await go(hass, "other")
+    assert names(calls) == ["good"]
+    await hass.services.async_call(
+        DOMAIN, "turn_on", {"entity_id": "flow.flow_one"}, blocking=True
+    )
+    assert issue(hass, "runaway_flow_one") is None
+
+
+async def test_unexpected_error_in_a_node(hass, calls, caplog):
+    async def bug(call):
+        raise ValueError("oops")
+
+    hass.services.async_register("test", "bug", bug)
+    await load(
+        hass, flow({"start": {**START, "next": "a"}, "a": {"action": "test.bug"}})
+    )
+    await go(hass)
+    assert "Unexpected error in flow 'Flow one'" in caplog.text
+    state = hass.states.get("flow.flow_one")
+    assert (state.state, state.attributes["current"]) == ("on", 0)
+
+
+async def test_action_that_never_stops_does_not_block_reload(hass, calls):
+    release = asyncio.Event()
+
+    async def stubborn(call):
+        while not release.is_set():
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                continue
+
+    hass.services.async_register("test", "stubborn", stubborn)
+    with (
+        patch("custom_components.flow.engine.STOP_TIMEOUT", 0.05),
+        patch("custom_components.flow.load_flows_file") as load_file,
+    ):
+        load_file.return_value = [
+            flow({"start": {**START, "next": "a"}, "a": {"action": "test.stubborn"}})
+        ]
+        entry = MockConfigEntry(domain=DOMAIN)
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        hass.bus.async_fire("go")
+        for _ in range(20):
+            await asyncio.sleep(0)
+        load_file.return_value = [
+            flow({"start": {**START, "next": "a"}, "a": act("new")})
+        ]
+        async with asyncio.timeout(3):
+            await hass.services.async_call(DOMAIN, "reload", blocking=True)
+        hass.bus.async_fire("go")
+        for _ in range(80):
+            await asyncio.sleep(0)
+        assert names(calls) == ["new"]
+        release.set()
+        await hass.async_block_till_done()
+
+
+async def test_restart_loop_leaves_flows_out(hass, hass_storage, calls):
+    hass_storage["flow.starts"] = {
+        "version": 1,
+        "key": "flow.starts",
+        "data": {"count": 3},
+    }
+    hass.set_state(CoreState.not_running)
+    one = flow({"start": {**START, "next": "a"}, "a": act("a")})
+    await load(hass, one)
+    await hass.async_start()
+    await go(hass)
+    assert names(calls) == []
+    assert issue(hass, "safe_start")
+    await reload(hass, one)
+    assert issue(hass, "safe_start") is None
+    await go(hass)
+    assert names(calls) == ["a"]
+
+
+async def test_stable_start_is_forgotten(hass, hass_storage, freezer):
+    hass.set_state(CoreState.not_running)
+    await load(hass, flow({"start": START}))
+    assert hass_storage["flow.starts"]["data"]["count"] == 1
+    await hass.async_start()
+    await later(hass, freezer, 121)
+    assert hass_storage["flow.starts"]["data"]["count"] == 0
+
+
+async def test_loop_that_keeps_splitting_is_stopped(hass, calls, caplog):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "a"},
+                "a": act("a", next=["a", "b"]),
+                "b": act("b", next="a"),
+            },
+            max_steps=100000,
+        ),
+    )
+    await go(hass)
+    assert "more than 100 paths" in caplog.text
+    assert len(calls) < 1000
+    assert hass.states.get("flow.flow_one").attributes["current"] == 0

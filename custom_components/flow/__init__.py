@@ -14,22 +14,35 @@ from homeassistant.const import (
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
 )
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_component import EntityComponent
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 import probatio
 
 from .config import FlowConfig, FlowConfigError, async_parse_flow, load_flows_file
-from .const import ATTR_NODE, DOMAIN, FLOWS_FILE, LOGGER
+from .const import (
+    ATTR_NODE,
+    DOMAIN,
+    FLOWS_FILE,
+    LOAD_TIMEOUT,
+    LOGGER,
+    SHORT_STARTS,
+    STABLE_AFTER,
+)
 from .entity import FlowEntity
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SERVICE_TRIGGER = "trigger"
+ISSUE_NOT_LOADED = "not_loaded"
+ISSUE_SAFE_START = "safe_start"
 
 
 class FlowManager:
@@ -41,6 +54,12 @@ class FlowManager:
         self.component = EntityComponent[FlowEntity](LOGGER, DOMAIN, hass)
         self._lock = asyncio.Lock()
         self._issues: set[str] = set()
+        self._store: Store[dict[str, int]] = Store(hass, 1, f"{DOMAIN}.starts")
+
+    @property
+    def has_problems(self) -> bool:
+        """Return if the last load left something out."""
+        return bool(self._issues)
 
     async def async_load(self) -> None:
         """Load flows.yaml. Flows that did not change keep running."""
@@ -57,6 +76,62 @@ class FlowManager:
                     await entity.async_remove()
             await self.component.async_add_entities([FlowEntity(flow) for flow in new])
             self._forget_deleted(raw_flows)
+            for issue_id in (ISSUE_NOT_LOADED, ISSUE_SAFE_START):
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    async def async_load_safely(self) -> None:
+        """Load flows.yaml, and report instead of raise when that fails.
+
+        The integration itself stays loaded, so the reload action still works.
+        """
+        try:
+            await self.async_load()
+        except Exception as err:
+            if isinstance(err, FlowConfigError):
+                LOGGER.error("No flows are loaded: %s", err)
+            else:
+                LOGGER.exception("Unexpected error while loading the flows")
+            self._create_issue(
+                ISSUE_NOT_LOADED,
+                ISSUE_NOT_LOADED,
+                {"error": str(err) or type(err).__name__, "file": FLOWS_FILE},
+            )
+
+    async def async_is_start_allowed(self) -> bool:
+        """Count this start of Home Assistant, and say if flows may take part.
+
+        A flow that makes Home Assistant crash or restart would do so again after
+        every start. This breaks that circle.
+        """
+        try:
+            data = await self._store.async_load() or {}
+            count = int(data.get("count", 0))
+            await self._store.async_save({"count": count + 1})
+        except Exception:
+            LOGGER.exception("Cannot keep track of the starts of Home Assistant")
+            return True
+        if count < SHORT_STARTS:
+            return True
+        LOGGER.error("Home Assistant keeps restarting, the flows are left out")
+        self._create_issue(ISSUE_SAFE_START, ISSUE_SAFE_START, {"count": str(count)})
+        return False
+
+    async def async_start_was_stable(self, *_: Any) -> None:
+        """Forget the short starts."""
+        await self._store.async_save({"count": 0})
+
+    @callback
+    def _create_issue(self, issue_id: str, key: str, values: dict[str, str]) -> None:
+        """Show a problem under Repairs."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key=key,
+            translation_placeholders=values,
+        )
 
     def _forget_deleted(self, raw_flows: list[Any]) -> None:
         """Clean up after flows that are gone from the file, not invalid ones."""
@@ -92,10 +167,14 @@ class FlowManager:
                 keep.add(flow_id)
                 continue
             try:
-                new.append(await async_parse_flow(self.hass, raw))
-            except FlowConfigError as err:
+                async with asyncio.timeout(LOAD_TIMEOUT):
+                    new.append(await async_parse_flow(self.hass, raw))
+            except Exception as err:
+                # Whatever it is, the other flows must still load.
+                if not isinstance(err, FlowConfigError):
+                    LOGGER.exception("Unexpected error in flow '%s'", flow_id)
                 name = (raw.get("alias") if has_id else None) or flow_id
-                problems[flow_id] = (str(name), str(err))
+                problems[flow_id] = (str(name), str(err) or type(err).__name__)
 
         self._report(problems)
         return keep, new
@@ -107,18 +186,10 @@ class FlowManager:
             LOGGER.error("Flow '%s' is not loaded: %s", name, error)
             issue_id = f"invalid_flow_{flow_id}"
             issues.add(issue_id)
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
+            self._create_issue(
                 issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.ERROR,
-                translation_key="invalid_flow",
-                translation_placeholders={
-                    "name": name,
-                    "error": error,
-                    "file": FLOWS_FILE,
-                },
+                "invalid_flow",
+                {"name": name, "error": error, "file": FLOWS_FILE},
             )
         for issue_id in self._issues - issues:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -130,6 +201,8 @@ class FlowManager:
             for entity in list(self.component.entities):
                 await entity.async_remove()
             self._report({})
+            for issue_id in (ISSUE_NOT_LOADED, ISSUE_SAFE_START):
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
 
 DATA_MANAGER: HassKey[FlowManager] = HassKey(DOMAIN)
@@ -163,7 +236,24 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Load the flows."""
-    await hass.data[DATA_MANAGER].async_load()
+    manager = hass.data[DATA_MANAGER]
+    if hass.is_running:
+        await manager.async_load_safely()
+        return True
+
+    allowed = await manager.async_is_start_allowed()
+    if allowed:
+        await manager.async_load_safely()
+
+    async def async_started(hass: HomeAssistant) -> None:
+        """Try again what failed because other integrations were not ready."""
+        entry.async_on_unload(
+            async_call_later(hass, STABLE_AFTER, manager.async_start_was_stable)
+        )
+        if allowed and manager.has_problems:
+            await manager.async_load_safely()
+
+    entry.async_on_unload(async_at_started(hass, async_started))
     return True
 
 
