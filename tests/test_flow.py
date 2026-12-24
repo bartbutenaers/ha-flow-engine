@@ -753,9 +753,10 @@ async def test_file(hass, tmp_path):
 
 async def test_examples_are_valid(hass, caplog):
     assert await async_setup_component(hass, "homeassistant", {})
-    path = Path(__file__).parent.parent / "examples" / "flows.yaml"
-    for raw in yaml_util.load_yaml(str(path)):
-        await flow_config.async_parse_flow(hass, raw)
+    examples = Path(__file__).parent.parent / "examples"
+    for path in examples.glob("*.yaml"):
+        for raw in yaml_util.load_yaml(str(path)):
+            await flow_config.async_parse_flow(hass, raw)
     assert "no trigger leads to" not in caplog.text
 
 

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Run Home Assistant on http://localhost:8123 with this code and fake devices.
+# Its settings and flows are in dev/, which git ignores.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p dev
+if [ ! -f dev/configuration.yaml ]; then
+  cat > dev/configuration.yaml <<'YAML'
+frontend:
+config:
+history:
+logbook:
+demo:
+logger:
+  default: warning
+  logs:
+    custom_components.flow: debug
+YAML
+fi
+[ -f dev/flows.yaml ] || cp examples/try_me.yaml dev/flows.yaml
+# Lets Home Assistant find custom_components in this folder.
+export PYTHONPATH="$PWD"
+exec .venv/bin/hass --config dev "$@"

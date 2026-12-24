@@ -1,0 +1,29 @@
+# Works in every Home Assistant: start it with the action flow.trigger. You get one
+# notification at once, and two more after 10 seconds.
+- id: first_test
+  alias: First test
+  flow:
+    start:
+      trigger: event
+      event_type: flow_test
+      next: [fast, wait]
+    fast:
+      action: persistent_notification.create
+      data:
+        message: The fast path is done
+      next: together
+    wait:
+      delay: 10
+      next: slow
+    slow:
+      action: persistent_notification.create
+      data:
+        message: The slow path is done
+      next: together
+    together:
+      wait_for_all:
+      next: end
+    end:
+      action: persistent_notification.create
+      data:
+        message: Both paths are done

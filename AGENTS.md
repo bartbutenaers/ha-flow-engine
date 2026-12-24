@@ -15,6 +15,7 @@ Read these before you change anything:
 ```bash
 scripts/setup       # once: makes .venv with Home Assistant and the test tools
 scripts/check       # format, lint, types and tests, the same as on GitHub
+scripts/develop     # Home Assistant on http://localhost:8123, with dev/flows.yaml
 scripts/live_check  # sabotages a real Home Assistant in a temporary folder
 ```
 

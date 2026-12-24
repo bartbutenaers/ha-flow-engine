@@ -1,0 +1,40 @@
+name: Dev container
+
+# Slow, so only when something in it changes.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .devcontainer/**
+      - .github/workflows/devcontainer.yml
+      - scripts/setup
+      - scripts/develop
+      - requirements_test.txt
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  devcontainer:
+    name: Build, check and start Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: devcontainers/ci@v0.3
+        with:
+          push: never
+          runCmd: |
+            set -e
+            scripts/check
+            scripts/develop > dev/output.txt 2>&1 &
+            for _ in $(seq 60); do
+              if curl -sf -o /dev/null http://localhost:8123; then
+                echo "Home Assistant answers"
+                exit 0
+              fi
+              sleep 5
+            done
+            cat dev/output.txt
+            exit 1

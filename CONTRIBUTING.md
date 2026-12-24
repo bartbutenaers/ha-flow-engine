@@ -3,6 +3,20 @@
 This is an experiment and not ready for use. Please open an issue before you start
 on something large, above all when it changes the format.
 
+## Getting started
+
+The easy way, also on Windows: Visual Studio Code with the extension Dev Containers,
+and Docker. Open this folder and choose **Reopen in Container**. That sets up
+everything; the first time takes some minutes. Then **Terminal > Run Task** offers:
+
+- **Run Home Assistant:** on http://localhost:8123, with fake devices. Its flows are in
+  `dev/flows.yaml`. Stop it with Ctrl+C and run it again after a change to the code
+- **Check everything**
+- **Sabotage Home Assistant**
+
+Without a container you need Linux or macOS, [uv](https://docs.astral.sh/uv/) and
+`scripts/setup`.
+
 ## Every pull request
 
 `scripts/check` runs everything below, except for the last two. GitHub runs it too.

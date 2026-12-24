@@ -1,0 +1,26 @@
+{
+  "name": "Flow engine",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13-bookworm",
+  "remoteUser": "vscode",
+  // Volumes: much faster than a folder on Windows, and safe for the database.
+  "mounts": [
+    "source=${localWorkspaceFolderBasename}-venv,target=${containerWorkspaceFolder}/.venv,type=volume",
+    "source=${localWorkspaceFolderBasename}-dev,target=${containerWorkspaceFolder}/dev,type=volume"
+  ],
+  "postCreateCommand": "sudo chown vscode:vscode .venv dev && pip install --user uv && bash scripts/setup",
+  "forwardPorts": [8123],
+  "portsAttributes": {
+    "8123": { "label": "Home Assistant", "onAutoForward": "notify" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "charliermarsh.ruff", "redhat.vscode-yaml"],
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python",
+        "editor.formatOnSave": true,
+        "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" },
+        "yaml.customTags": ["!secret scalar", "!include scalar"]
+      }
+    }
+  }
+}
