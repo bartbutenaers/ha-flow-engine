@@ -22,9 +22,10 @@ are removed when automations are reloaded, and the trace commands only accept
 | `__init__.py` | Loading, reloading, Repairs, actions |
 | `convert.py` | Turns a classic automation into a flow |
 | `importer.py` | Lists the automations, and adds one to `flows.yaml` |
+| `editor.py` | Changes connections and places of a flow in `flows.yaml` |
 | `logbook.py` | Tells the logbook which flow did something |
 | `run_log.py` | Remembers the last runs, in memory |
-| `websocket_api.py` | `flow/list` and `flow/runs` for the panel, administrators only |
+| `websocket_api.py` | The commands for the panel, such as `flow/list` and `flow/save`. Administrators only |
 | `panel.py` | Puts the panel in the sidebar |
 | `frontend/` | The panel after building. The source is in `frontend/src` at the top |
 
@@ -62,6 +63,30 @@ into plain values, and errors are swallowed.
 - `flow/subscribe` tells when a run starts or ends, and then the panel gets the runs
   again. During a run it asks every second.
 - The panel is optional: flows also run without the frontend, or when it breaks.
+
+## Editing
+
+The panel keeps a draft and sends all connections and places at once with `flow/save`.
+`flow-canvas.ts` only tells what the person did, `flow-view.ts` changes the draft.
+
+People also write `flows.yaml` by hand, so `editor.py` only writes the lines of the
+connections and the `layout` again. PyYAML tells where those are. Comments and `!secret`
+stay. A comment inside a part that is written again is lost: between the targets of one
+connection, in the `layout`, or in a node on one line with `{}`.
+
+Before anything is written:
+
+- the flow with its changes is validated, as when it is loaded
+- the flow in the file must still be the one that is loaded, otherwise the change of
+  somebody else would be lost
+- the new text is read back from a file next to it, and must hold exactly what is wanted.
+  That also refuses what `editor.py` does not understand, such as `!include` or an alias
+
+The flow is then loaded again, which stops its runs. It stays on or off. When only the
+places changed it just goes on.
+
+`portsOf` in `layout.ts` has to match `_ALLOWED_LINKS` in `config.py`. Saved places are
+only used on a wide screen, because a phone draws from top to bottom.
 
 ## Classic automations
 
@@ -141,4 +166,5 @@ missed.
 
 ## Not there yet
 
-Changing flows in the panel. For now it only shows them.
+Adding and removing nodes in the panel, and changing their settings. For now it only
+changes connections and places.

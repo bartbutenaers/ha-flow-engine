@@ -18,7 +18,7 @@ again; flows that did not change keep running.
 | `trigger_variables` | Values for templates in triggers, as in automations | |
 | `max_steps` | Nodes in one run before it is stopped, up to 100000 | 1000 |
 | `flow` | The nodes, by node id. Required | |
-| `layout` | Place of every node in the panel, as `node_id: [x, y]`. Without it, or when a node is missing, the panel arranges them itself. The engine ignores it | |
+| `layout` | Place of every node in the panel, as `node_id: [x, y]`. The panel writes it when a flow is edited on a wide screen. Without it, or when a node is missing, the panel arranges them itself. The engine ignores it | |
 
 ## A node
 

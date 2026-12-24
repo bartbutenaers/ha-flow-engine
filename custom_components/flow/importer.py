@@ -104,7 +104,12 @@ def append_flow(config_dir: str, flow: Mapping[str, Any]) -> None:
     if text and not text.endswith("\n"):
         text += "\n"
     text += to_yaml(flow)
+    write_flows(config_dir, text, [*present, flow])
 
+
+def write_flows(config_dir: str, text: str, wanted: list[Any]) -> None:
+    """Write flows.yaml, but only if it then holds exactly what is wanted."""
+    path = Path(config_dir) / FLOWS_FILE
     # Read it back from a file next to it, because it can refer to other files.
     draft = path.with_name(f"{FLOWS_FILE}.new")
     try:
@@ -114,9 +119,9 @@ def append_flow(config_dir: str, flow: Mapping[str, Any]) -> None:
         result = None
     finally:
         draft.unlink(missing_ok=True)
-    if result != [*present, flow]:
+    if result != wanted:
         raise HomeAssistantError(
-            f"{FLOWS_FILE} is written in a way that a flow cannot be added to"
+            f"{FLOWS_FILE} is written in a way that the panel cannot change"
         )
     write_utf8_file_atomic(str(path), text)
 

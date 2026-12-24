@@ -1,10 +1,10 @@
 /** One flow: the drawing, its last runs, and what happened at a node. */
 
-import { mdiArrowLeft, mdiPlay } from "@mdi/js";
+import { mdiArrowLeft, mdiClose, mdiGraphOutline, mdiPencil, mdiPlay } from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
+import { customElement, property, query, state } from "lit/decorators.js";
 
-import "./flow-canvas.ts";
+import { type FlowCanvas, linkText } from "./flow-canvas.ts";
 import {
   clock,
   describeNode,
@@ -14,8 +14,9 @@ import {
   runDuration,
   toYaml,
 } from "./explain.ts";
+import { portsOf } from "./layout.ts";
 import { text, type TextKey } from "./strings.ts";
-import type { Flow, Hass, Run } from "./types.ts";
+import type { Connection, Flow, Hass, Run } from "./types.ts";
 import { icon, navigate, outcomeIcon, styles } from "./ui.ts";
 
 const POLL = 1000;
@@ -32,6 +33,14 @@ export class FlowView extends LitElement {
   @state() private _choice = "latest";
   @state() private _node?: string;
   @state() private _start?: string;
+
+  /** The flow as it is being edited, and the one that this started with. */
+  @state() private _draft?: Flow;
+  @state() private _original?: Flow;
+  @state() private _saving = false;
+  @state() private _leaving = false;
+  @state() private _saveError?: string;
+  @query("flow-canvas") private _canvas!: FlowCanvas;
 
   private _timer?: ReturnType<typeof setTimeout>;
   private _unsubscribe?: Promise<() => void>;
@@ -69,15 +78,80 @@ export class FlowView extends LitElement {
       this._choice = "latest";
       this._node = undefined;
       this._start = undefined;
+      this._stopEditing();
     }
+    // This is what was saved.
+    if (changed.has("flow") && this._saved) this._stopEditing();
     if (this._node && !this.flow.nodes[this._node]) this._node = undefined;
     if (this._start && !this.flow.nodes[this._start]) this._start = undefined;
 
     if (changed.has("flow")) void this._load();
   }
 
+  /** Saved, but the panel still has to get it. */
+  private _saved = false;
+
+  private _edit(): void {
+    // Fixed places, or everything would move with each connection.
+    const layout = this.narrow ? this.flow.layout : this._canvas.places;
+    this._original = this._draft = { ...this.flow, layout };
+  }
+
+  private _stopEditing(): void {
+    this._draft = this._original = this._saveError = undefined;
+    this._saving = this._saved = this._leaving = false;
+  }
+
+  private get _relinked(): boolean {
+    return this._draft?.nodes !== this._original?.nodes;
+  }
+
+  private get _dirty(): boolean {
+    return this._relinked || this._draft?.layout !== this._original?.layout;
+  }
+
+  private _link({ from, port, to }: Connection, add: boolean): void {
+    const draft = this._draft!;
+    const node = draft.nodes[from]!;
+    const others = (node.links[port] ?? []).filter((id) => id !== to);
+    const links = { ...node.links, [port]: add ? [...others, to] : others };
+    this._draft = { ...draft, nodes: { ...draft.nodes, [from]: { ...node, links } } };
+  }
+
+  private _cancel(): void {
+    if (this._dirty && !this._leaving) this._leaving = true;
+    else this._stopEditing();
+  }
+
+  private async _save(): Promise<void> {
+    if (!this._dirty) {
+      this._stopEditing();
+      return;
+    }
+    const { flow_id, nodes } = this._draft!;
+    const links = Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, node.links]));
+    this._saving = true;
+    this._leaving = false;
+    this._saveError = undefined;
+    try {
+      // On a phone the nodes have other places, that are not kept.
+      const layout = this.narrow ? {} : { layout: this._canvas.places };
+      await this.hass.callWS({ type: "flow/save", flow_id, links, ...layout });
+      this._saved = true;
+    } catch (err) {
+      this._saving = false;
+      this._saveError = String((err as { message?: string })?.message ?? err);
+    }
+  }
+
+  /** The browser asks if the page may be closed. */
+  private _unload = (event: BeforeUnloadEvent): void => {
+    if (this._dirty) event.preventDefault();
+  };
+
   override connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener("beforeunload", this._unload);
     if (this.hasUpdated) this._subscribe();
   }
 
@@ -103,6 +177,7 @@ export class FlowView extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     clearTimeout(this._timer);
+    window.removeEventListener("beforeunload", this._unload);
     void this._unsubscribe?.then((stop) => stop()).catch(() => undefined);
     this._unsubscribe = undefined;
   }
@@ -145,69 +220,180 @@ export class FlowView extends LitElement {
   }
 
   protected override render() {
-    const flow = this.flow;
-    const state = this.hass.states[flow.entity_id]?.state;
-    const starts = this._starts;
+    const draft = this._draft;
     return html`
-      <header>
-        <button class="round" title=${this._text("back")} aria-label=${this._text("back")}
-          @click=${() => navigate(this.base)}>
-          ${icon(mdiArrowLeft)}
-        </button>
-        <h1>${flow.alias}</h1>
-        <label class="switch">
-          <input type="checkbox" role="switch" .checked=${state === "on"}
-            ?disabled=${state !== "on" && state !== "off"}
-            aria-label=${this._text("switch", { name: flow.alias })}
-            @change=${this._toggle} />
-          <span class="track"></span>
-        </label>
-      </header>
+      <header>${draft ? this._editHeader(draft) : this._viewHeader()}</header>
       <main>
         <flow-canvas
+          .editing=${Boolean(draft)}
           .hass=${this.hass}
-          .flow=${flow}
-          .run=${this._run}
+          .flow=${draft ?? this.flow}
+          .run=${draft ? undefined : this._run}
           .selected=${this._node}
           .narrow=${this.narrow}
           @node-selected=${(event: CustomEvent<string | undefined>) => {
             this._node = event.detail;
           }}
+          @node-moved=${({ detail: { id, x, y } }: CustomEvent) => {
+            this._draft = { ...draft!, layout: { ...draft!.layout, [id]: [x, y] } };
+          }}
+          @connected=${(event: CustomEvent<Connection>) => this._link(event.detail, true)}
+          @disconnected=${(event: CustomEvent<Connection>) => this._link(event.detail, false)}
         ></flow-canvas>
-        <aside>
-          ${this._node ? this._details(this._node) : nothing}
-          <section class="card">
-            <div class="start">
-              ${starts.length > 1
-                ? html`
-                    <select aria-label=${this._text("start_from")}
-                      @change=${(event: Event) => {
-                        this._start = (event.target as HTMLSelectElement).value;
-                      }}>
-                      ${starts.map(
-                        (id) => html`
-                          <option value=${id} ?selected=${id === this._start}>
-                            ${nodeTitle(id, flow.nodes[id]!)}
-                          </option>
-                        `,
-                      )}
-                    </select>
-                  `
-                : nothing}
-              <button class="main" ?disabled=${state === "unavailable"} @click=${this._startFlow}>
-                ${icon(mdiPlay)} ${this._text("start")}
-              </button>
-            </div>
-            <h2>${this._text("runs")}</h2>
-            ${this._runs.length
-              ? html`
-                  <div class="runs">${this._runs.map((run) => this._runRow(run))}</div>
-                  <p class="hint">${this._text(this._node ? "runs_help" : "pick_node")}</p>
-                `
-              : html`<p class="hint">${this._text("no_runs")}</p>`}
-          </section>
-        </aside>
+        <aside>${draft ? this._editAside(draft) : this._viewAside()}</aside>
       </main>
+    `;
+  }
+
+  private get _outdated(): boolean {
+    return !this._saving && this.flow.nodes !== this._original?.nodes;
+  }
+
+  private _editHeader(draft: Flow) {
+    return html`
+      <button class="round" title=${this._text("cancel")} aria-label=${this._text("cancel")}
+        ?disabled=${this._saving} @click=${this._cancel}>
+        ${icon(mdiClose)}
+      </button>
+      <h1>${this._text("edit_title", { name: draft.alias })}</h1>
+      <button class="main" ?disabled=${this._saving || this._outdated} @click=${this._save}>
+        ${this._text("save")}
+      </button>
+    `;
+  }
+
+  private _editAside(draft: Flow) {
+    const busy = this._relinked && this._runs.some((run) => !run.finished);
+    const error = this._outdated
+      ? this._text("edit_changed")
+      : this._saveError && this._text("edit_failed", { error: this._saveError });
+    return html`
+      ${this._leaving
+        ? html`
+            <section class="card" role="alert">
+              <p>${this._text("edit_leave")}</p>
+              <div class="start">
+                <button class="plain" @click=${this._stopEditing}>${this._text("edit_discard")}</button>
+                <button class="main" @click=${() => (this._leaving = false)}>
+                  ${this._text("edit_continue")}
+                </button>
+              </div>
+            </section>
+          `
+        : nothing}
+      ${error ? html`<section class="card error" role="alert">${error}</section>` : nothing}
+      ${busy ? html`<section class="card" role="status">${this._text("edit_busy")}</section>` : nothing}
+      ${this._node ? this._connections(draft, this._node) : nothing}
+      <section class="card">
+        <p class="hint">${this._text(this.narrow ? "edit_help_phone" : "edit_help")}</p>
+        <p class="hint">${this._text("edit_settings")}</p>
+        ${this.narrow
+          ? nothing
+          : html`
+              <button class="plain" @click=${this._arrange}>
+                ${icon(mdiGraphOutline)} ${this._text("arrange")}
+              </button>
+            `}
+      </section>
+    `;
+  }
+
+  /** Let the panel choose the places again. */
+  private async _arrange(): Promise<void> {
+    this._draft = { ...this._draft!, layout: null };
+    await this.updateComplete;
+    await this._canvas.updateComplete;
+    if (this._draft) this._draft = { ...this._draft, layout: this._canvas.places };
+  }
+
+  private _connections(draft: Flow, id: string) {
+    const node = draft.nodes[id]!;
+    const all = portsOf(node).flatMap((port) =>
+      (node.links[port] ?? []).map((to): Connection => ({ from: id, port, to })),
+    );
+    return html`
+      <section class="card">
+        <h2>${nodeTitle(id, node)}</h2>
+        <h3>${this._text("connections")}</h3>
+        ${all.length
+          ? all.map((link) => {
+              const name = nodeTitle(link.to, draft.nodes[link.to]!);
+              const remove = this._text("disconnect", { name });
+              return html`
+                <div class="connection">
+                  <span class="hint">${this._text(linkText(node, link.port))}</span>
+                  <span>${name}</span>
+                  <button class="round" title=${remove} aria-label=${remove}
+                    @click=${() => this._link(link, false)}>
+                    ${icon(mdiClose)}
+                  </button>
+                </div>
+              `;
+            })
+          : html`<p class="hint">${this._text("connections_none")}</p>`}
+      </section>
+    `;
+  }
+
+  private _viewHeader() {
+    const flow = this.flow;
+    const state = this.hass.states[flow.entity_id]?.state;
+    return html`
+      <button class="round" title=${this._text("back")} aria-label=${this._text("back")}
+        @click=${() => navigate(this.base)}>
+        ${icon(mdiArrowLeft)}
+      </button>
+      <h1>${flow.alias}</h1>
+      <button class="round" title=${this._text("edit")} aria-label=${this._text("edit")}
+        @click=${this._edit}>
+        ${icon(mdiPencil)}
+      </button>
+      <label class="switch">
+        <input type="checkbox" role="switch" .checked=${state === "on"}
+          ?disabled=${state !== "on" && state !== "off"}
+          aria-label=${this._text("switch", { name: flow.alias })}
+          @change=${this._toggle} />
+        <span class="track"></span>
+      </label>
+    `;
+  }
+
+  private _viewAside() {
+    const flow = this.flow;
+    const state = this.hass.states[flow.entity_id]?.state;
+    const starts = this._starts;
+    return html`
+      ${this._node ? this._details(this._node) : nothing}
+      <section class="card">
+        <div class="start">
+          ${starts.length > 1
+            ? html`
+                <select aria-label=${this._text("start_from")}
+                  @change=${(event: Event) => {
+                    this._start = (event.target as HTMLSelectElement).value;
+                  }}>
+                  ${starts.map(
+                    (id) => html`
+                      <option value=${id} ?selected=${id === this._start}>
+                        ${nodeTitle(id, flow.nodes[id]!)}
+                      </option>
+                    `,
+                  )}
+                </select>
+              `
+            : nothing}
+          <button class="main" ?disabled=${state === "unavailable"} @click=${this._startFlow}>
+            ${icon(mdiPlay)} ${this._text("start")}
+          </button>
+        </div>
+        <h2>${this._text("runs")}</h2>
+        ${this._runs.length
+          ? html`
+              <div class="runs">${this._runs.map((run) => this._runRow(run))}</div>
+              <p class="hint">${this._text(this._node ? "runs_help" : "pick_node")}</p>
+            `
+          : html`<p class="hint">${this._text("no_runs")}</p>`}
+      </section>
     `;
   }
 
@@ -388,6 +574,38 @@ export class FlowView extends LitElement {
         background: var(--busy);
         color: var(--text-primary-color, #fff);
         font-weight: 500;
+      }
+      header .main {
+        flex: none;
+        padding: 0 20px;
+      }
+      .plain {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: none;
+        font-weight: 500;
+      }
+      section > .plain {
+        width: 100%;
+        margin-top: 8px;
+      }
+      section.error {
+        color: var(--bad);
+        overflow-wrap: anywhere;
+      }
+      .connection {
+        display: grid;
+        grid-template-columns: 64px 1fr auto;
+        align-items: center;
+        margin-right: -10px;
+        overflow-wrap: anywhere;
       }
       .main:disabled {
         opacity: 0.4;

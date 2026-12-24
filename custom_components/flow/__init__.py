@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Container
+from collections.abc import Container, Mapping
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -32,6 +32,7 @@ from . import websocket_api
 from .config import FlowConfig, FlowConfigError, async_parse_flow, load_flows_file
 from .const import (
     ATTR_NODE,
+    CONF_LAYOUT,
     DATA_MANAGER,
     DOMAIN,
     EVENT_FLOWS_RELOADED,
@@ -41,6 +42,7 @@ from .const import (
     SHORT_STARTS,
     STABLE_AFTER,
 )
+from .editor import change_flow, save_flow
 from .entity import FlowEntity
 from .importer import append_flow, async_convert
 from .panel import async_hide_panel, async_show_panel
@@ -49,6 +51,16 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SERVICE_TRIGGER = "trigger"
 ISSUE_NOT_LOADED = "not_loaded"
 ISSUE_SAFE_START = "safe_start"
+
+
+def _same(old: Any, new: Any) -> bool:
+    """Return if a flow does the same. Where its nodes are drawn does not matter."""
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return False
+    if not isinstance(new.get(CONF_LAYOUT), dict | None):
+        # Refused after a restart, so do not wait until then to tell.
+        return False
+    return {**old, CONF_LAYOUT: None} == {**new, CONF_LAYOUT: None}
 
 
 class FlowManager:
@@ -101,6 +113,33 @@ class FlowManager:
         # Write down now that it is off. After a crash it would be on otherwise.
         await restore_state.async_get(self.hass).async_dump_states()
         return flow.id
+
+    async def async_save(
+        self,
+        flow_id: str,
+        links: Mapping[str, Mapping[str, list[str]]],
+        layout: Mapping[str, list[int]] | None,
+    ) -> None:
+        """Give a flow other connections and places. It stays on or off."""
+        entity = next(
+            (e for e in self.component.entities if e.flow.id == flow_id), None
+        )
+        if entity is None:
+            raise FlowConfigError(f"There is no flow {flow_id}")
+        old = entity.flow.raw
+        new = change_flow(entity.flow, links, layout)
+        async with asyncio.timeout(LOAD_TIMEOUT):
+            await async_parse_flow(self.hass, new)
+        async with self._lock:
+            await self.hass.async_add_executor_job(
+                save_flow, self.hass.config.config_dir, old, new
+            )
+        was_on = entity.is_on
+        await self.async_load(start_off=() if was_on else {flow_id})
+        for entity in self.component.entities:
+            # With `initial_state: false` it is off now.
+            if entity.flow.id == flow_id and was_on and not entity.is_on:
+                await entity.async_turn_on()
 
     async def async_load_safely(self) -> None:
         """Load flows.yaml, and report instead of raise when that fails.
@@ -187,7 +226,8 @@ class FlowManager:
             if ids[flow_id] > 1:
                 problems[flow_id] = (flow_id, "This id is used more than once")
                 continue
-            if (entity := current.get(flow_id)) and entity.flow.raw == raw:
+            if (entity := current.get(flow_id)) and _same(entity.flow.raw, raw):
+                entity.flow.raw = raw
                 keep.add(flow_id)
                 continue
             try:

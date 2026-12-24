@@ -59,7 +59,7 @@ async def command(hass, handler, **msg):
     await hass.async_block_till_done(wait_background_tasks=True)
     if connection.send_error.called:
         return connection.send_error.call_args.args[2]
-    return connection.send_result.call_args.args[1]
+    return next(iter(connection.send_result.call_args.args[1:]), None)
 
 
 async def test_list_tells_what_is_possible(hass, setup):

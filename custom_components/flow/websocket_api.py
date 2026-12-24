@@ -10,7 +10,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import probatio
 
-from .config import FlowConfig
+from .config import LINKS, FlowConfig
 from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN, SIGNAL_RUNS
 from .importer import async_convert, async_list_automations, to_yaml
 from .run_log import plain
@@ -28,6 +28,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_automations)
     websocket_api.async_register_command(hass, websocket_convert)
     websocket_api.async_register_command(hass, websocket_import)
+    websocket_api.async_register_command(hass, websocket_save)
 
 
 def _graph(flow: FlowConfig) -> dict[str, Any]:
@@ -182,3 +183,34 @@ async def websocket_import(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, str(err))
         return
     connection.send_result(msg["id"], {"flow_id": flow_id})
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/save",
+        probatio.Required("flow_id"): str,
+        # Of all nodes, so a flow that changed in the meantime is noticed.
+        probatio.Required("links"): {str: {probatio.In(LINKS): [str]}},
+        probatio.Optional("layout"): {
+            str: probatio.All([int], probatio.Length(min=2, max=2))
+        },
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Change the connections of a flow, and where its nodes are."""
+    try:
+        await hass.data[DATA_MANAGER].async_save(
+            msg["flow_id"], msg["links"], msg.get("layout")
+        )
+    except (HomeAssistantError, OSError) as err:
+        # A timeout has no text of its own.
+        reason = str(err) or type(err).__name__
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, reason)
+        return
+    connection.send_result(msg["id"])

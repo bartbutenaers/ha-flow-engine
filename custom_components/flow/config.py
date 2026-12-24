@@ -60,7 +60,7 @@ _CONDITION_KEYS = ("condition", "and", "or", "not")
 # These build a tree inside one step, which is what the connections are for.
 _TREE_ACTIONS = ("if", "choose", "parallel", "sequence")
 _WAITS = ("wait_for_trigger", "wait_template")
-_LINKS = (CONF_NEXT, CONF_THEN, CONF_ELSE, CONF_ON_ERROR)
+LINKS = (CONF_NEXT, CONF_THEN, CONF_ELSE, CONF_ON_ERROR)
 _SILENT = "SILENT"
 _LEVELS = logging.getLevelNamesMapping()
 
@@ -245,7 +245,7 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
     kind = _node_type(node_id, config)
 
     links = {
-        key: _targets(node_id, key, config.pop(key)) for key in _LINKS if key in config
+        key: _targets(node_id, key, config.pop(key)) for key in LINKS if key in config
     }
     allowed = _ALLOWED_LINKS[kind]
     if kind is NodeType.ACTION and any(key in config for key in _WAITS):

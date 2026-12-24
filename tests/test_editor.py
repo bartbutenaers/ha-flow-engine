@@ -1,0 +1,253 @@
+"""Tests for changing the connections and places of a flow in flows.yaml."""
+
+from unittest.mock import patch
+
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import yaml as yaml_util
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+from test_flow import names, settle
+from test_import import command
+from test_panel import ask, runs
+
+from custom_components.flow import websocket_api as api
+from custom_components.flow.config import load_flows_file
+from custom_components.flow.const import DATA_MANAGER, DOMAIN
+from custom_components.flow.editor import save_flow
+
+FILE = """# My flows
+- id: other
+  flow: {start: {trigger: event, event_type: x}}
+
+- id: one   # the first
+  alias: One
+  flow:
+    start:
+      trigger: event
+      event_type: go
+      next: is_on   # look first
+    is_on:
+      condition: state
+      entity_id: light.hall
+      state: "on"
+      then:
+        - a
+        - b
+      # Nobody home
+      else: c
+    a: {action: test.mark, data: {name: a}}   # short
+    b:
+      action: test.mark
+      data:
+        name: !secret door
+
+    # The last one
+    c:
+      action: test.mark
+      data:
+        name: |
+          two
+          lines
+    "1": {wait_for_all: }
+
+# At the end
+"""
+
+
+@pytest.fixture
+async def setup(hass, tmp_path):
+    """Load flows from a real file."""
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "secrets.yaml").write_text("door: very-secret\n")
+    path = tmp_path / "flows.yaml"
+    path.write_text(FILE)
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return path
+
+
+def links_of(hass):
+    """Return the connections of the flow, as the panel has them."""
+    flows = ask(hass, api.websocket_list)["flows"]
+    nodes = next(flow["nodes"] for flow in flows if flow["flow_id"] == "one")
+    return {node_id: dict(node["links"]) for node_id, node in nodes.items()}
+
+
+async def save(hass, links, **extra):
+    """Save as the panel does. Returns what went wrong."""
+    return await command(hass, api.websocket_save, flow_id="one", links=links, **extra)
+
+
+async def test_only_the_changed_lines_are_written(hass, setup):
+    calls = async_mock_service(hass, "test", "mark")
+    links = links_of(hass)
+    links["start"]["next"] = ["is_on", "a"]
+    links["is_on"] = {"then": ["c"], "else": []}
+    links["a"] = {"next": ["1"]}
+    links["b"] = {"next": ["a"], "on_error": ["c", "1"]}
+    links["c"] = {"next": ["1"]}
+    links["1"] = {"next": ["b"]}
+    assert await save(hass, links) is None
+    assert setup.read_text() == (
+        FILE.replace("next: is_on ", "next: [is_on, a] ")
+        .replace("then:\n        - a\n        - b\n", "then: c\n")
+        .replace("      else: c\n", "")
+        .replace("{name: a}}", '{name: a}, next: "1"}')
+        .replace(
+            "!secret door\n", '!secret door\n      next: a\n      on_error: [c, "1"]\n'
+        )
+        .replace("lines\n", 'lines\n      next: "1"\n')
+        .replace("{wait_for_all: }", "{wait_for_all:, next: b }")
+    )
+    assert {key: value for key, value in links_of(hass).items()} == {
+        **links,
+        "is_on": {"then": ["c"]},
+    }
+
+    # And back again, by which every way to remove is used.
+    links = {
+        **{key: {} for key in links},
+        "start": {"next": ["is_on"]},
+        "is_on": {"then": ["a", "b"], "else": ["c"]},
+    }
+    assert await save(hass, links) is None
+    assert yaml_util.load_yaml(
+        setup, yaml_util.Secrets(setup.parent)
+    ) == yaml_util.parse_yaml(FILE.replace("!secret door", "very-secret"))
+    assert setup.read_text().count("#") == FILE.count("#")
+
+    hass.states.async_set("light.hall", "off")
+    hass.bus.async_fire("go")
+    await settle(hass)
+    assert names(calls) == ["two\nlines\n"]
+
+
+async def test_moving_nodes_does_not_disturb_the_flow(hass, setup):
+    async_mock_service(hass, "test", "mark")
+    hass.bus.async_fire("go")
+    await settle(hass)
+    entity = next(
+        item
+        for item in hass.data[DATA_MANAGER].component.entities
+        if item.flow.id == "one"
+    )
+    links = links_of(hass)
+    layout = {node_id: [index * 10, -5] for index, node_id in enumerate(links)}
+    assert await save(hass, links, layout=layout) is None
+    text = setup.read_text()
+    assert "\n  layout:\n    start: [0, -5]\n" in text
+    assert '\n    "1": [50, -5]\n\n# At the end\n' in text
+    assert entity.flow.raw["layout"] == layout
+    assert len(runs(hass)) == 1
+
+    layout["a"] = [7, 8]
+    assert await save(hass, links, layout=layout) is None
+    assert setup.read_text() == text.replace("a: [20, -5]", "a: [7, 8]")
+    assert entity.hass is hass
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("initial", [True, False])
+async def test_the_flow_stays_on_or_off(hass, setup, on, initial):
+    setup.write_text(
+        FILE.replace(
+            "alias: One", f"alias: One\n  initial_state: {str(initial).lower()}"
+        )
+    )
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    action = "turn_on" if on else "turn_off"
+    target = {"entity_id": "flow.one"}
+    await hass.services.async_call(DOMAIN, action, target, blocking=True)
+    links = links_of(hass)
+    links["start"] = {}
+    assert await save(hass, links) is None
+    assert hass.states.get("flow.one").state == ("on" if on else "off")
+
+
+async def test_what_is_not_right_is_not_saved(hass, setup):
+    links = links_of(hass)
+    wrong = {**links, "a": {"next": ["start"]}}
+    assert "only start a flow" in await save(hass, wrong)
+    assert "use 'next'" in await save(hass, {**links, "start": {"then": ["a"]}})
+    assert "other nodes" in await save(hass, {"start": {}})
+    gone = await command(hass, api.websocket_save, flow_id="x", links={})
+    assert "no flow x" in gone
+    assert setup.read_text() == FILE
+
+    changed = FILE.replace("event_type: go", "event_type: went")
+    setup.write_text(changed)
+    assert "reload it first" in await save(hass, {**links, "start": {}})
+    assert setup.read_text() == changed
+
+
+SHORT = "[{id: a, flow: {s: {trigger: event, event_type: x, next: b}, b: {event: y}}}]"
+OLD = {
+    "id": "a",
+    "flow": {
+        "s": {"trigger": "event", "event_type": "x", "next": "b"},
+        "b": {"event": "y"},
+    },
+}
+NEW = {
+    **OLD,
+    "flow": {"s": {"trigger": "event", "event_type": "x"}, "b": {"event": "y"}},
+    "layout": {"s": [1, 2], "b": [3, 4]},
+}
+
+
+def test_everything_on_one_line(tmp_path):
+    path = tmp_path / "flows.yaml"
+    path.write_text(SHORT)
+    save_flow(str(tmp_path), OLD, NEW)
+    assert path.read_text() == (
+        "[{id: a, flow: {s: {trigger: event, event_type: x}, b: {event: y}},"
+        " layout: {s: [1, 2], b: [3, 4]}}]"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "!include_dir_list flows",
+        "- !include flows/a.yaml",
+        "- id: a\n  flow: !include nodes.yaml",
+        # An alias says nothing about where it is used.
+        "- id: a\n  flow:\n    s: {trigger: event, event_type: &y y, next: b}\n"
+        "    b:\n      event: *y\n",
+        "- id: a\n  flow:\n    s: &s\n      trigger: event\n      event_type: x\n"
+        "      ? next\n      : b\n    b: {event: y}\n",
+    ],
+)
+def test_a_file_that_cannot_be_changed_stays_as_it_is(tmp_path, text):
+    path = tmp_path / "flows.yaml"
+    path.write_text(text)
+    (tmp_path / "flows").mkdir()
+    (tmp_path / "flows" / "a.yaml").write_text(SHORT[1:-1])
+    (tmp_path / "nodes.yaml").write_text(
+        "s: {trigger: event, event_type: x, next: b}\nb: {event: y}"
+    )
+    (old,) = load_flows_file(str(tmp_path))
+    nodes = {**old["flow"], "s": {**old["flow"]["s"]}}
+    del nodes["s"]["next"]
+    new = {**old, "flow": nodes, "layout": NEW["layout"]}
+    with pytest.raises(HomeAssistantError, match="cannot change"):
+        save_flow(str(tmp_path), old, new)
+    assert path.read_text() == text
+    assert not (tmp_path / "flows.yaml.new").exists()
+
+
+async def test_a_wrong_layout_is_told_at_once(hass, setup):
+    setup.write_text(FILE.replace("alias: One", "alias: One\n  layout: wide"))
+    await hass.services.async_call(DOMAIN, "reload", blocking=True)
+    assert "layout" in hass.data[DATA_MANAGER].problems["one"][1]
+
+
+async def test_a_check_that_takes_too_long(hass, setup):
+    with patch("custom_components.flow.async_parse_flow", side_effect=TimeoutError):
+        assert await save(hass, links_of(hass)) == "TimeoutError"
+    assert setup.read_text() == FILE

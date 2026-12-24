@@ -97,6 +97,28 @@ const en = {
   convert_add: "Add, switched off",
   convert_warning:
     "The flow is added switched off. Switch off the automation before you switch on the flow, otherwise everything happens twice.",
+  edit: "Edit",
+  save: "Save",
+  cancel: "Cancel",
+  edit_title: "Editing {name}",
+  edit_help:
+    "Drag a node to move it. Drag from a dot to another node to connect them. Choose a line to remove it.",
+  edit_help_phone:
+    "Tap a dot and then the node it leads to. Tap a line to remove it. Moving nodes works on a wide screen.",
+  edit_settings: "The settings of a node cannot be changed here yet.",
+  edit_busy: "This flow is running. Saving other connections stops that.",
+  edit_changed: "This flow was changed somewhere else. Choose Cancel and start again.",
+  edit_failed: "Not saved: {error}",
+  edit_leave: "Your changes are not saved.",
+  edit_discard: "Discard",
+  edit_continue: "Keep editing",
+  arrange: "Arrange",
+  connect: "{name}: connect “{port}”",
+  connect_to: "Choose the node that comes after {name}",
+  connections: "Leads to",
+  connections_none: "This node leads nowhere yet.",
+  disconnect: "Remove the connection to {name}",
+  port_next: "next",
 };
 
 const nl: typeof en = {
@@ -196,6 +218,28 @@ const nl: typeof en = {
   convert_add: "Toevoegen, uitgeschakeld",
   convert_warning:
     "De flow wordt uitgeschakeld toegevoegd. Zet de automatisering uit voor je de flow aanzet, anders gebeurt alles dubbel.",
+  edit: "Bewerken",
+  save: "Opslaan",
+  cancel: "Annuleren",
+  edit_title: "{name} bewerken",
+  edit_help:
+    "Sleep een node om hem te verplaatsen. Sleep van een bolletje naar een andere node om ze te verbinden. Kies een lijn om ze te verwijderen.",
+  edit_help_phone:
+    "Tik op een bolletje en dan op de node die erna komt. Tik op een lijn om ze te verwijderen. Nodes verplaatsen kan op een breed scherm.",
+  edit_settings: "De instellingen van een node kan je hier nog niet wijzigen.",
+  edit_busy: "Deze flow is bezig. Andere verbindingen opslaan stopt dat.",
+  edit_changed: "Deze flow is ergens anders gewijzigd. Kies Annuleren en begin opnieuw.",
+  edit_failed: "Niet opgeslagen: {error}",
+  edit_leave: "Je wijzigingen zijn niet opgeslagen.",
+  edit_discard: "Weggooien",
+  edit_continue: "Verder bewerken",
+  arrange: "Netjes schikken",
+  connect: "{name}: “{port}” verbinden",
+  connect_to: "Kies de node die na {name} komt",
+  connections: "Gaat naar",
+  connections_none: "Deze node gaat nog nergens naartoe.",
+  disconnect: "Verbinding naar {name} verwijderen",
+  port_next: "verder",
 };
 
 export type TextKey = keyof typeof en;

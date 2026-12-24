@@ -6,7 +6,7 @@
  * same code draws from left to right and, on a phone, from top to bottom.
  */
 
-import type { FlowNodes, Port } from "./types.ts";
+import type { FlowNode, FlowNodes, Port } from "./types.ts";
 
 export interface Size {
   width: number;
@@ -23,12 +23,22 @@ export interface Link {
   port: Port;
   to: string;
   path: string;
+}
+
+/** Where a connection leaves a node, also when there is none yet. */
+export interface Exit {
+  from: string;
+  port: Port;
+  at: Point;
   label: Point;
 }
 
 export interface Drawing extends Size {
   nodes: Map<string, Point>;
   links: Link[];
+  exits: Exit[];
+  /** How far everything was moved from the saved places. */
+  origin: Point;
 }
 
 interface Edge {
@@ -60,6 +70,24 @@ const SIDE: Record<Port, number> = { next: 0, then: -0.25, else: 0.25, on_error:
 /** How far the line for errors goes down before it turns. */
 const DROP = 14;
 const SWEEPS = 8;
+
+/** The connections a node can have, the same as `_ALLOWED_LINKS` in config.py. */
+export function portsOf({ type, config }: FlowNode): Port[] {
+  switch (type) {
+    case "condition":
+    case "repeat":
+      return ["then", "else"];
+    case "stop":
+      return [];
+    case "trigger":
+    case "wait_for_all":
+      return ["next"];
+    default: {
+      const waits = "wait_for_trigger" in config || "wait_template" in config;
+      return waits && "timeout" in config ? PORTS.filter((port) => port !== "then") : ["next", "on_error"];
+    }
+  }
+}
 
 export function edgesOf(nodes: FlowNodes): Edge[] {
   const edges: Edge[] = [];
@@ -220,23 +248,24 @@ export function draw(
   vertical = false,
   layout: Record<string, unknown> | null = null,
 ): Drawing {
-  if (!Object.keys(nodes).length) return { width: 0, height: 0, nodes: new Map(), links: [] };
+  if (!Object.keys(nodes).length) {
+    return { width: 0, height: 0, nodes: new Map(), links: [], exits: [], origin: { x: 0, y: 0 } };
+  }
   const mainSize = vertical ? size.height : size.width;
   const crossSize = vertical ? size.width : size.height;
   const edges = edgesOf(nodes);
-  const items = arrange(nodes, edges, crossSize);
 
   // Middle of every node on both axes.
   const middle = new Map<string, Spot>();
-  for (const item of items.values()) {
-    middle.set(item.id, [item.layer * (mainSize + GAP_LAYER) + mainSize / 2, item.cross]);
-  }
   const saved = vertical ? undefined : savedPlaces(nodes, layout);
   if (saved) {
-    for (const edge of edges) edge.via = [];
-    middle.clear();
+    markLoops(nodes, edges);
     for (const [id, { x, y }] of saved) {
       middle.set(id, [x + mainSize / 2, y + crossSize / 2]);
+    }
+  } else {
+    for (const item of arrange(nodes, edges, crossSize).values()) {
+      middle.set(item.id, [item.layer * (mainSize + GAP_LAYER) + mainSize / 2, item.cross]);
     }
   }
 
@@ -245,8 +274,9 @@ export function draw(
   const topmost =
     Math.min(...ids.map((id) => middle.get(id)![1] - crossSize / 2), ...[...middle.values()].map((spot) => spot[1]));
   const hasLoop = edges.some((edge) => edge.back);
+  const shift: Spot = [(hasLoop ? 40 : 0) - leftmost, -topmost];
   for (const [id, [main, cross]] of middle) {
-    middle.set(id, [main - leftmost + (hasLoop ? 40 : 0), cross - topmost]);
+    middle.set(id, [main + shift[0], cross + shift[1]]);
   }
   const spots = [...middle.values()];
   let mainEnd = Math.max(...spots.map((spot) => spot[0])) + mainSize / 2 + (hasLoop ? 40 : 0);
@@ -273,13 +303,14 @@ export function draw(
       ? [fromMain + mainSize / 2 + 8, fromCross + crossSize / 2 + DROP]
       : [fromMain + mainSize / 2, fromCross + SIDE[edge.port] * crossSize];
     const end: Spot = [toMain - mainSize / 2, toCross];
-    const label = point(failed ? [fromMain + 34, start[1]] : [start[0] + 20, start[1]]);
-    const base = { from: edge.from, port: edge.port, to: edge.to, label };
+    const base = { from: edge.from, port: edge.port, to: edge.to };
 
     // Saved places can also put the next node on the wrong side.
     if (edge.back || end[0] < start[0] + 10) {
-      crossEnd += GAP_LANE;
-      const lane = crossEnd;
+      // Below everything, or in between when one is well below the other.
+      const between = saved && Math.abs(toCross - fromCross) > crossSize + 2 * GAP_LANE;
+      if (!between) crossEnd += GAP_LANE;
+      const lane = between ? (fromCross + toCross) / 2 : crossEnd;
       const corners: Spot[] = [
         ...exit,
         start,
@@ -313,13 +344,26 @@ export function draw(
     return { ...base, path };
   });
 
+  const exits = ids.flatMap((from) =>
+    portsOf(nodes[from]!).map((port): Exit => {
+      const [main, cross] = middle.get(from)!;
+      // Errors leave in the middle of the bottom, see above.
+      const at: Spot =
+        port === "on_error"
+          ? [main, cross + crossSize / 2]
+          : [main + mainSize / 2, cross + SIDE[port] * crossSize];
+      const label: Spot = port === "on_error" ? [main + 34, at[1] + DROP] : [at[0] + 20, at[1]];
+      return { from, port, at: point(at), label: point(label) };
+    }),
+  );
+
   const places = new Map<string, Point>();
   for (const id of ids) {
     const { x, y } = point(middle.get(id)!);
     places.set(id, { x: x - size.width / 2, y: y - size.height / 2 });
   }
   const end = point([mainEnd, crossEnd]);
-  return { width: end.x, height: end.y, nodes: places, links };
+  return { width: end.x, height: end.y, nodes: places, links, exits, origin: point(shift) };
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;

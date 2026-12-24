@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { draw, edgesOf } from "../src/layout.ts";
+import { draw, edgesOf, portsOf } from "../src/layout.ts";
 import type { FlowNode, FlowNodes, NodeType } from "../src/types.ts";
 
 const SIZE = { width: 230, height: 84 };
@@ -115,4 +115,45 @@ test("a large flow is drawn quickly", () => {
   const before = performance.now();
   draw(many, SIZE);
   assert.ok(performance.now() - before < 1000);
+});
+
+test("every connection starts at the dot of its node", () => {
+  for (const vertical of [false, true]) {
+    const { links, exits } = draw(big, SIZE, vertical);
+    for (const link of links) {
+      const { at } = exits.find((exit) => exit.from === link.from && exit.port === link.port)!;
+      const [x, y] = numbers(link.path);
+      assert.ok(Math.hypot(at.x - x!, at.y - y!) < 0.2, `${link.from} ${link.port}`);
+    }
+  }
+});
+
+test("the dots of a node are the connections it can have", () => {
+  assert.deepEqual(portsOf(node("stop")), []);
+  assert.deepEqual(portsOf(node("condition")), ["then", "else"]);
+  assert.deepEqual(portsOf(node("action")), ["next", "on_error"]);
+  const wait = { ...node("action"), config: { wait_template: "x" } };
+  assert.deepEqual(portsOf(wait), ["next", "on_error"]);
+  wait.config = { wait_template: "x", timeout: 5 } as typeof wait.config;
+  assert.deepEqual(portsOf(wait), ["next", "else", "on_error"]);
+});
+
+test("the origin tells how far saved places were moved", () => {
+  const layout = { start: [100, 70], wait: [400, 50], open: [800, 60], warn: [1200, 300] };
+  const { nodes, origin } = draw(loop, SIZE, false, layout);
+  for (const [id, [x, y]] of Object.entries(layout)) {
+    assert.deepEqual(nodes.get(id), { x: x! + origin.x, y: y! + origin.y });
+  }
+  // So what is saved again stays the same.
+  const again = Object.fromEntries([...nodes].map(([id, { x, y }]) => [id, [x, y]]));
+  assert.deepEqual(draw(loop, SIZE, false, again).nodes, nodes);
+});
+
+test("a line to a node below and to the left goes in between", () => {
+  const pair = { a: node("trigger", { next: ["b"] }), b: node("action") };
+  const drawing = draw(pair, SIZE, false, { a: [300, 0], b: [250, 300] });
+  const [a, b] = [drawing.nodes.get("a")!, drawing.nodes.get("b")!];
+  const ys = numbers(drawing.links[0]!.path).filter((_, index) => index % 2);
+  assert.ok(ys.some((y) => y > a.y + SIZE.height && y < b.y));
+  assert.ok(ys.every((y) => y <= b.y + SIZE.height / 2 + 0.1));
 });

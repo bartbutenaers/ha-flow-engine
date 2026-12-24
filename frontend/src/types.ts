@@ -90,6 +90,13 @@ export interface Run extends RunSummary {
   links: [string, Port, string][];
 }
 
+/** One line in the drawing. */
+export interface Connection {
+  from: string;
+  port: Port;
+  to: string;
+}
+
 /** The part of Home Assistant's `hass` object that is used here. */
 export interface EntityState {
   entity_id: string;
