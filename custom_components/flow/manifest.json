@@ -1,10 +1,16 @@
 {
   "domain": "flow",
   "name": "Flow engine",
-  "codeowners": ["@bartbutenaers"],
+  "after_dependencies": [
+    "device_automation",
+    "logbook",
+    "webhook"
+  ],
+  "codeowners": [
+    "@bartbutenaers"
+  ],
   "config_flow": true,
   "dependencies": [],
-  "after_dependencies": ["device_automation", "logbook", "webhook"],
   "documentation": "https://github.com/bartbutenaers/ha-flow-engine",
   "integration_type": "service",
   "iot_class": "calculated",
