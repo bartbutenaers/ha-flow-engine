@@ -1,0 +1,294 @@
+# Classic automations, played in the engine of Home Assistant and in ours.
+# `done` is what both must do. The actions test.mark, test.boom and test.answer
+# exist in the test, and `set` changes a state.
+- name: conditions in front
+  automation:
+    triggers: {trigger: event, event_type: go}
+    conditions:
+      - {condition: state, entity_id: input.a, state: "on"}
+      - "{{ states('sensor.n') | int > 3 }}"
+    actions: {action: test.mark, data: {name: x}}
+  play: [{event: go}, {state: [sensor.n, "1"]}, {event: go}]
+  done: [x]
+- name: old names
+  automation:
+    trigger: {platform: event, event_type: go}
+    condition: {condition: state, entity_id: input.a, state: "on"}
+    action: [{service: test.mark, data: {name: x}}]
+  play: [{event: go}]
+  done: [x]
+- name: a refused trigger leaves the run alone in restart mode
+  automation:
+    mode: restart
+    triggers: [{trigger: event, event_type: go}]
+    conditions: [{condition: state, entity_id: input.a, state: "on"}]
+    actions: [{delay: 5}, {action: test.mark, data: {name: x}}]
+  play: [{event: go}, {state: [input.a, "off"]}, {event: go}, {wait: 6}]
+  done: [x]
+- name: restart
+  automation:
+    mode: restart
+    triggers: [{trigger: event, event_type: go}]
+    actions: [{delay: 5}, {action: test.mark, data: {name: "{{ trigger.event.data.n }}"}}]
+  play: [{event: go, data: {n: 1}}, {wait: 3}, {event: go, data: {n: 2}}, {wait: 3}, {wait: 3}]
+  done: [2]
+- name: queued
+  automation:
+    mode: queued
+    max: 2
+    max_exceeded: silent
+    triggers: [{trigger: event, event_type: go}]
+    actions: [{delay: 5}, {action: test.mark, data: {name: "{{ trigger.event.data.n }}"}}]
+  play: [{event: go, data: {n: 1}}, {event: go, data: {n: 2}}, {event: go, data: {n: 3}}, {wait: 6}, {wait: 6}, {wait: 6}]
+  done: [1, 2]
+- name: variables and trigger ids
+  automation:
+    triggers:
+      - {trigger: event, event_type: go, id: same}
+      - {trigger: event, event_type: go2, id: same}
+      - {trigger: event, event_type: go3}
+    variables: {n: "{{ trigger.id }}", twice: "{{ n ~ n }}"}
+    conditions: [{condition: trigger, id: [same, "2"]}]
+    actions:
+      - {action: test.mark, data: {name: "{{ twice }} {{ trigger.idx }}"}}
+      - variables: {n: changed}
+      - {action: test.mark, data: {name: "{{ n }}"}}
+  play: [{event: go}, {event: go2}, {event: go3}]
+  done: [samesame 0, changed, samesame 1, changed, "22 2", changed]
+- name: trigger variables
+  automation:
+    trigger_variables: {which: go}
+    triggers: {trigger: event, event_type: "{{ which }}"}
+    actions: {action: test.mark, data: {name: "{{ which }}"}}
+  play: [{event: go}]
+  done: [go]
+- name: if and else
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - if: [{condition: state, entity_id: input.a, state: "on"}, {condition: state, entity_id: input.b, state: "on"}]
+        then: {action: test.mark, data: {name: both}}
+        else: [{action: test.mark, data: {name: not both}}]
+      - if: "{{ is_state('input.b', 'on') }}"
+        then: [{action: test.mark, data: {name: b}}]
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}, {state: [input.b, "on"]}, {event: go}]
+  done: [not both, after, both, b, after]
+- name: choose
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - choose:
+          - conditions: "{{ trigger.event.data.n == 1 }}"
+            sequence: {action: test.mark, data: {name: one}}
+          - alias: Two
+            conditions: [{condition: template, value_template: "{{ trigger.event.data.n == 2 }}"}]
+            sequence:
+              - {action: test.mark, data: {name: two}}
+              - choose: [{conditions: [{condition: state, entity_id: input.a, state: "on"}], sequence: [{action: test.mark, data: {name: inner}}]}]
+          - conditions: "{{ trigger.event.data.n >= 2 }}"
+            sequence: [{action: test.mark, data: {name: more}}]
+        default: [{action: test.mark, data: {name: default}}]
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go, data: {n: 1}}, {event: go, data: {n: 2}}, {event: go, data: {n: 3}}, {event: go, data: {n: 0}}]
+  done: [one, after, two, inner, after, more, after, default, after]
+- name: a condition between steps ends only its own list
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - sequence:
+          - {action: test.mark, data: {name: 1}}
+          - {condition: state, entity_id: input.b, state: "on"}
+          - {action: test.mark, data: {name: 2}}
+      - {action: test.mark, data: {name: 3}}
+      - or: [{condition: state, entity_id: input.b, state: "on"}]
+      - {action: test.mark, data: {name: 4}}
+  play: [{event: go}]
+  done: [1, 3]
+- name: parallel
+  any_order: true
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - parallel:
+          - {action: test.mark, data: {name: quick}}
+          - sequence: [{delay: 5}, {action: test.mark, data: {name: slow}}]
+          - [{condition: state, entity_id: input.b, state: "on"}, {action: test.mark, data: {name: never}}]
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}, {wait: 6}]
+  done: [quick, slow, after]
+- name: after parallel comes last
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - parallel:
+          - sequence: [{delay: 5}, {variables: {n: 5}}]
+          - parallel: [{delay: 2}, {delay: 3}]
+          - {condition: state, entity_id: input.b, state: "on"}
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}, {wait: 4}, {event: other}, {wait: 2}]
+  done: [after]
+- name: a variable that a parallel path changes
+  automation:
+    variables: {n: old}
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - parallel:
+          - sequence: [{variables: {n: new}}]
+          - sequence: [{delay: 1}]
+      - {action: test.mark, data: {name: "{{ n }}"}}
+  play: [{event: go}, {wait: 2}]
+  done: [new]
+- name: repeat count
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - repeat: {count: 3, sequence: {action: test.mark, data: {name: "{{ repeat.index }} {{ repeat.first }} {{ repeat.last }}"}}}
+      - repeat: {count: "{{ 0 }}", sequence: [{action: test.mark, data: {name: never}}]}
+      - {action: test.mark, data: {name: "{{ repeat is defined }}"}}
+  play: [{event: go}]
+  done: [1 True False, 2 False False, 3 False True, false]
+- name: repeat in repeat
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      repeat:
+        for_each: [a, b]
+        sequence:
+          - variables: {outer: "{{ repeat.item }}"}
+          - repeat: {count: 2, sequence: [{action: test.mark, data: {name: "{{ outer }}{{ repeat.index }}"}}]}
+          - {action: test.mark, data: {name: "{{ repeat.item }}"}}
+  play: [{event: go}]
+  done: [a1, a2, a, b1, b2, b]
+- name: for each with a condition and a template
+  automation:
+    variables: {names: [x, "", z]}
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - repeat:
+          for_each: "{{ names }}"
+          sequence: [{condition: "{{ repeat.item != '' }}"}, {action: test.mark, data: {name: "{{ repeat.item }}"}}]
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}]
+  done: [x, z, after]
+- name: while without looking at the count
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - repeat:
+          while: {condition: state, entity_id: input.a, state: "on"}
+          sequence: [{delay: 5}, {action: test.mark, data: {name: still}}]
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}, {wait: 6}, {state: [input.a, "off"]}, {wait: 6}]
+  done: [still, still, after]
+- name: while and until in a loop start counting again
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - repeat:
+          count: 2
+          sequence:
+            - repeat: {while: "{{ repeat.index <= 2 }}", sequence: [{action: test.mark, data: {name: "w{{ repeat.index }}"}}]}
+            - repeat: {until: ["{{ repeat.index == 2 }}"], sequence: [{action: test.mark, data: {name: "u{{ repeat.index }}"}}]}
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}]
+  done: [w1, w2, u1, u2, w1, w2, u1, u2, after]
+- name: until with parallel paths inside
+  any_order: true
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - repeat:
+          until: "{{ repeat.index == 2 }}"
+          sequence:
+            - parallel: [{action: test.mark, data: {name: p}}, {delay: 1}]
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}, {wait: 2}, {wait: 2}]
+  done: [p, p, after]
+- name: waiting
+  automation:
+    triggers: {trigger: event, event_type: go}
+    mode: restart
+    actions:
+      - {wait_for_trigger: {trigger: event, event_type: now}, timeout: 5}
+      - {action: test.mark, data: {name: "{{ wait.completed }}"}}
+      - parallel:
+          - {wait_template: "{{ is_state('input.b', 'on') }}", timeout: "00:00:05", continue_on_timeout: false}
+      - {action: test.mark, data: {name: in time}}
+  play: [{event: go}, {event: now}, {state: [input.b, "on"]}, {state: [input.b, "off"]}, {event: go}, {wait: 6}, {wait: 6}]
+  done: [true, in time, false]
+- name: a timeout inside a block stops everything
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - if: []
+        then: [{wait_for_trigger: {trigger: event, event_type: never}, timeout: 5, continue_on_timeout: false}]
+      - {action: test.mark, data: {name: never}}
+  play: [{event: go}, {wait: 6}]
+  done: []
+- name: errors
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - {action: test.boom, data: {name: 1}, continue_on_error: true}
+      - {action: test.mark, data: {name: 2}}
+      - if: []
+        then: {action: test.boom, data: {name: 3}}
+      - {action: test.mark, data: {name: 4}}
+  play: [{event: go}]
+  done: ["boom:1", 2, "boom:3"]
+- name: stop inside a block
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - repeat: {count: 3, sequence: [{action: test.mark, data: {name: once}}, {if: "{{ true }}", then: [{stop: enough}]}]}
+      - {action: test.mark, data: {name: never}}
+  play: [{event: go}]
+  done: [once]
+- name: disabled steps
+  automation:
+    triggers: [{trigger: event, event_type: off_event, enabled: false}, {trigger: event, event_type: go}]
+    conditions: [{condition: state, entity_id: input.b, state: "on", enabled: false}]
+    actions:
+      - {action: test.mark, data: {name: never}, enabled: false}
+      - {condition: state, entity_id: input.b, state: "on", enabled: false}
+      - {if: [], then: [{action: test.mark, data: {name: never}}], enabled: false}
+      - {stop: never, enabled: false}
+      - {action: test.mark, data: {name: "yes {{ trigger.idx }}"}}
+  play: [{event: go}, {event: off_event}]
+  done: [yes 1]
+- name: a response
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - {action: test.answer, data: {name: q}, response_variable: reply}
+      - {action: test.mark, data: {name: "{{ reply.value }}"}}
+  play: [{event: go}]
+  done: ["answer:q", 7]
+- name: empty parts
+  automation:
+    triggers: {trigger: event, event_type: go}
+    conditions: []
+    actions:
+      - parallel: [[], {sequence: []}]
+      - choose: []
+      - {if: "{{ false }}", then: []}
+      - {action: test.mark, data: {name: x}}
+  play: [{event: go}]
+  done: [x]
+- name: a loop ends when its condition cannot be checked
+  automation:
+    triggers: {trigger: event, event_type: go}
+    actions:
+      - repeat:
+          until: [{condition: numeric_state, entity_id: sensor.gone, below: 5}]
+          sequence: [{action: test.mark, data: {name: u}}]
+      - repeat:
+          while: [{condition: numeric_state, entity_id: sensor.gone, below: 5}]
+          sequence: [{action: test.mark, data: {name: w}}]
+      - repeat:
+          until: [{condition: state, entity_id: input.b, state: "on", enabled: false}]
+          sequence: [{action: test.mark, data: {name: d}}]
+      - {action: test.mark, data: {name: after}}
+  play: [{event: go}]
+  done: [u, d, after]

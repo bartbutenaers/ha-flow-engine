@@ -20,6 +20,8 @@ are removed when automations are reloaded, and the trace commands only accept
 | `engine.py` | Runs flows. Knows nothing about entities |
 | `entity.py` | `flow.*` entity: on and off, triggers, starting a run |
 | `__init__.py` | Loading, reloading, Repairs, actions |
+| `convert.py` | Turns a classic automation into a flow |
+| `importer.py` | Lists the automations, and adds one to `flows.yaml` |
 | `logbook.py` | Tells the logbook which flow did something |
 | `run_log.py` | Remembers the last runs, in memory |
 | `websocket_api.py` | `flow/list` and `flow/runs` for the panel, administrators only |
@@ -57,9 +59,40 @@ into plain values, and errors are swallowed.
   buttons.
 - `layout.ts` puts the nodes in layers, without a library. `explain.ts` turns a step into
   a sentence. Both know nothing about the screen, so they are tested without a browser.
-- The state of the flow entity changes when a run starts or ends, and then the panel
-  gets the runs again. During a run it asks every second.
+- `flow/subscribe` tells when a run starts or ends, and then the panel gets the runs
+  again. During a run it asks every second.
 - The panel is optional: flows also run without the frontend, or when it breaks.
+
+## Classic automations
+
+The hope is that Home Assistant runs graphs one day, with classic YAML as another way
+to write one. `convert.py` shows that this works. A tree always fits in a graph; the
+other way around it does not.
+
+It walks through the steps and keeps the loose ends that the next step is tied to:
+
+- `if` and `choose` become conditions, `parallel` becomes paths with a `wait_for_all`,
+  and `repeat` becomes a connection back.
+- A condition between the steps ends only the list it is in. Its `else` leads to what
+  comes after that list.
+- `until` is turned around with `not`. A condition that cannot be checked ends a loop in
+  Home Assistant, and counts as no here, which would keep it going forever.
+
+How we know that it does the same:
+
+- `tests/classic.yaml` holds automations that are played in both engines.
+- `scripts/compare_core` puts our engine in the place of the one of Home Assistant, and
+  runs the script tests of Home Assistant itself. What fails and why is in
+  `scripts/compare_core.txt`; anything else that fails is an error.
+
+Not converted, and refused with a reason: `set_conversation_response`, a response of
+`stop`, a template for `enabled`, and `continue_on_error` on a block. Small
+differences that are left: when something fails in `parallel` the other paths stop at
+once, `wait` is still known after a parallel block, and a variable that is set for the
+first time inside a block is still known after it.
+
+Adding one never touches the automation, and the flow starts switched off: both would
+do the same twice. Values from `secrets.yaml` are never written to `flows.yaml`.
 
 ## Safeguards
 

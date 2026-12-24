@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from collections.abc import Container
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -18,6 +19,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import restore_state
 from homeassistant.helpers.entity_component import EntityComponent
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.service import async_register_admin_service
@@ -40,6 +42,7 @@ from .const import (
     STABLE_AFTER,
 )
 from .entity import FlowEntity
+from .importer import append_flow, async_convert
 from .panel import async_hide_panel, async_show_panel
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -66,7 +69,7 @@ class FlowManager:
         """Return if the last load left something out."""
         return bool(self._issues)
 
-    async def async_load(self) -> None:
+    async def async_load(self, start_off: Container[str] = ()) -> None:
         """Load flows.yaml. Flows that did not change keep running."""
         async with self._lock:
             # An unreadable file raises here, which leaves all flows as they are.
@@ -79,11 +82,25 @@ class FlowManager:
             for flow_id, entity in current.items():
                 if flow_id not in keep:
                     await entity.async_remove()
-            await self.component.async_add_entities([FlowEntity(flow) for flow in new])
+            await self.component.async_add_entities(
+                [FlowEntity(flow, flow.id in start_off) for flow in new]
+            )
             self._forget_deleted(raw_flows)
             for issue_id in (ISSUE_NOT_LOADED, ISSUE_SAFE_START):
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         self.hass.bus.async_fire(EVENT_FLOWS_RELOADED)
+
+    async def async_import(self, entity_id: str) -> str:
+        """Add an automation as a flow that is switched off. Returns the flow id."""
+        raw, flow = await async_convert(self.hass, entity_id)
+        async with self._lock:
+            await self.hass.async_add_executor_job(
+                append_flow, self.hass.config.config_dir, raw
+            )
+        await self.async_load(start_off={flow.id})
+        # Write down now that it is off. After a crash it would be on otherwise.
+        await restore_state.async_get(self.hass).async_dump_states()
+        return flow.id
 
     async def async_load_safely(self) -> None:
         """Load flows.yaml, and report instead of raise when that fails.

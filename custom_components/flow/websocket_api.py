@@ -6,10 +6,13 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import probatio
 
 from .config import FlowConfig
-from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN
+from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN, SIGNAL_RUNS
+from .importer import async_convert, async_list_automations, to_yaml
 from .run_log import plain
 
 if TYPE_CHECKING:
@@ -21,6 +24,10 @@ def async_register(hass: HomeAssistant) -> None:
     """Register the commands."""
     websocket_api.async_register_command(hass, websocket_list)
     websocket_api.async_register_command(hass, websocket_runs)
+    websocket_api.async_register_command(hass, websocket_subscribe)
+    websocket_api.async_register_command(hass, websocket_automations)
+    websocket_api.async_register_command(hass, websocket_convert)
+    websocket_api.async_register_command(hass, websocket_import)
 
 
 def _graph(flow: FlowConfig) -> dict[str, Any]:
@@ -29,9 +36,7 @@ def _graph(flow: FlowConfig) -> dict[str, Any]:
         node.id: {
             "type": node.type,
             "enabled": node.enabled,
-            "next": node.next,
-            "then": node.then,
-            "else": node.otherwise,
+            "links": node.links,
             "config": plain(flow.raw["flow"][node.key]),
         }
         for node in flow.nodes.values()
@@ -100,3 +105,80 @@ def websocket_runs(
     connection.send_error(
         msg["id"], websocket_api.ERR_NOT_FOUND, f"There is no flow {msg['flow_id']}"
     )
+
+
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/subscribe"})
+@websocket_api.require_admin
+@callback
+def websocket_subscribe(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the id of a flow whenever one of its runs starts or ends."""
+
+    @callback
+    def changed(flow_id: str) -> None:
+        connection.send_event(msg["id"], {"flow_id": flow_id})
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+        hass, SIGNAL_RUNS, changed
+    )
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/automations"})
+@websocket_api.require_admin
+@callback
+def websocket_automations(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the automations that could become a flow."""
+    connection.send_result(msg["id"], async_list_automations(hass))
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/convert",
+        probatio.Required("entity_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_convert(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send what an automation would look like, without adding it."""
+    try:
+        raw, flow = await async_convert(hass, msg["entity_id"])
+        text = to_yaml(raw)
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, str(err))
+        return
+    connection.send_result(msg["id"], {"nodes": _graph(flow), "yaml": text})
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/import",
+        probatio.Required("entity_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_import(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add an automation to flows.yaml, switched off."""
+    try:
+        flow_id = await hass.data[DATA_MANAGER].async_import(msg["entity_id"])
+    except (HomeAssistantError, OSError) as err:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, str(err))
+        return
+    connection.send_result(msg["id"], {"flow_id": flow_id})

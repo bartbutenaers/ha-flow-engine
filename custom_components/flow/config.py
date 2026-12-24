@@ -3,14 +3,16 @@
 A node is a plain piece of Home Assistant configuration (a trigger, a condition
 or an action). The only additions are the keys that connect nodes:
 
-- triggers, actions and ``wait_for_all`` nodes use ``next``
-- conditions use ``then`` and ``else``
+- ``next`` is what comes after a trigger, an action and ``wait_for_all``
+- ``then`` and ``else`` are the two sides of a condition and of ``repeat``
+- ``on_error`` is taken when an action fails, ``else`` when a wait takes too long
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+import logging
 import os
 from pathlib import Path
 import re
@@ -22,6 +24,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.condition import async_validate_condition_config
 from homeassistant.helpers.script import async_validate_actions_config
+from homeassistant.helpers.script_variables import ScriptVariables
 from homeassistant.helpers.trigger import async_validate_trigger_config
 from homeassistant.util import yaml as yaml_util
 import probatio
@@ -29,12 +32,18 @@ import probatio
 from .const import (
     CONF_ELSE,
     CONF_FLOW,
+    CONF_INITIAL_STATE,
     CONF_LAYOUT,
     CONF_MAX,
+    CONF_MAX_EXCEEDED,
     CONF_MAX_STEPS,
     CONF_NEXT,
+    CONF_ON_ERROR,
+    CONF_REPEAT,
     CONF_STOP,
     CONF_THEN,
+    CONF_TRIGGER_VARIABLES,
+    CONF_VARIABLES,
     CONF_WAIT_FOR_ALL,
     DEFAULT_MAX,
     DEFAULT_MAX_STEPS,
@@ -49,7 +58,11 @@ from .const import (
 _NODE_ID = re.compile(r"^[a-z0-9_]+$")
 _CONDITION_KEYS = ("condition", "and", "or", "not")
 # These build a tree inside one step, which is what the connections are for.
-_TREE_ACTIONS = ("if", "choose", "parallel", "repeat", "sequence")
+_TREE_ACTIONS = ("if", "choose", "parallel", "sequence")
+_WAITS = ("wait_for_trigger", "wait_template")
+_LINKS = (CONF_NEXT, CONF_THEN, CONF_ELSE, CONF_ON_ERROR)
+_SILENT = "SILENT"
+_LEVELS = logging.getLevelNamesMapping()
 
 
 class FlowConfigError(HomeAssistantError):
@@ -62,8 +75,21 @@ class NodeType(StrEnum):
     TRIGGER = "trigger"
     CONDITION = "condition"
     ACTION = "action"
+    VARIABLES = "variables"
+    REPEAT = "repeat"
     WAIT_FOR_ALL = "wait_for_all"
     STOP = "stop"
+
+
+_ALLOWED_LINKS = {
+    NodeType.TRIGGER: (CONF_NEXT,),
+    NodeType.CONDITION: (CONF_THEN, CONF_ELSE),
+    NodeType.ACTION: (CONF_NEXT, CONF_ON_ERROR),
+    NodeType.VARIABLES: (CONF_NEXT, CONF_ON_ERROR),
+    NodeType.REPEAT: (CONF_THEN, CONF_ELSE),
+    NodeType.WAIT_FOR_ALL: (CONF_NEXT,),
+    NodeType.STOP: (),
+}
 
 
 @dataclass(slots=True)
@@ -75,15 +101,14 @@ class Node:
     key: Any
     type: NodeType
     config: Any
-    next: list[str] = field(default_factory=list)
-    then: list[str] = field(default_factory=list)
-    otherwise: list[str] = field(default_factory=list)
+    # Per connection key, such as `next`, the nodes it leads to.
+    links: dict[str, list[str]] = field(default_factory=dict)
     enabled: bool = True
 
     @property
     def targets(self) -> set[str]:
         """Return every node this node can lead to."""
-        return {*self.next, *self.then, *self.otherwise}
+        return {target for targets in self.links.values() for target in targets}
 
 
 @dataclass(slots=True)
@@ -95,6 +120,10 @@ class FlowConfig:
     mode: str
     max_runs: int
     max_steps: int
+    # A level of the logging module, or nothing to keep quiet.
+    max_exceeded: int | None
+    initial_state: bool | None
+    trigger_variables: ScriptVariables | None
     nodes: dict[str, Node]
     raw: dict[str, Any]
     reachable: dict[str, set[str]]
@@ -120,10 +149,30 @@ _FLOW_SCHEMA = probatio.Schema(
         probatio.Optional(CONF_MAX_STEPS, default=DEFAULT_MAX_STEPS): _up_to(
             LIMIT_MAX_STEPS
         ),
+        probatio.Optional(CONF_MAX_EXCEEDED, default="WARNING"): probatio.All(
+            probatio.Upper, probatio.In([_SILENT, *_LEVELS])
+        ),
+        probatio.Optional(CONF_INITIAL_STATE): cv.boolean,
+        probatio.Optional(CONF_TRIGGER_VARIABLES): cv.SCRIPT_VARIABLES_SCHEMA,
         probatio.Required(CONF_FLOW): probatio.All(dict, probatio.Length(min=1)),
         # Only used by the editor, never by the engine.
         probatio.Optional(CONF_LAYOUT): probatio.Any(None, dict),
     }
+)
+
+
+_REPEAT_SCHEMA = probatio.Any(
+    None,
+    probatio.Schema(
+        {
+            probatio.Exclusive("count", "repeat"): probatio.Any(
+                probatio.All(probatio.Coerce(int), probatio.Range(min=0)), cv.template
+            ),
+            probatio.Exclusive("for_each", "repeat"): probatio.Any(
+                cv.dynamic_template, probatio.All(list, cv.template_complex)
+            ),
+        }
+    ),
 )
 
 
@@ -163,6 +212,10 @@ def _node_type(node_id: str, config: dict[str, Any]) -> NodeType:
         return NodeType.CONDITION
     if CONF_STOP in config:
         return NodeType.STOP
+    if CONF_REPEAT in config:
+        return NodeType.REPEAT
+    if CONF_VARIABLES in config and "action" not in config:
+        return NodeType.VARIABLES
     for key in _TREE_ACTIONS:
         if key in config:
             raise FlowConfigError(
@@ -192,23 +245,22 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
     kind = _node_type(node_id, config)
 
     links = {
-        key: _targets(node_id, key, config.pop(key, None))
-        for key in (CONF_NEXT, CONF_THEN, CONF_ELSE)
-        if key in config
+        key: _targets(node_id, key, config.pop(key)) for key in _LINKS if key in config
     }
-    allowed: tuple[str, ...]
-    if kind is NodeType.CONDITION:
-        allowed = (CONF_THEN, CONF_ELSE)
-    elif kind is NodeType.STOP:
-        allowed = ()
-    else:
-        allowed = (CONF_NEXT,)
+    allowed = _ALLOWED_LINKS[kind]
+    if kind is NodeType.ACTION and any(key in config for key in _WAITS):
+        allowed = (*allowed, CONF_ELSE)
     for key in links:
         if key not in allowed:
             use = " and ".join(f"'{item}'" for item in allowed) or "no connections"
             raise FlowConfigError(
                 f"Node '{node_id}' is a {kind}: use {use}, not '{key}'"
             )
+    if kind is NodeType.ACTION and CONF_ELSE in links:
+        if "timeout" not in config:
+            raise FlowConfigError(f"Node '{node_id}': 'else' needs a 'timeout'")
+        # The connection says what happens then.
+        config["continue_on_timeout"] = True
 
     enabled = config.get(CONF_ENABLED, True)
     if not isinstance(enabled, bool):
@@ -225,9 +277,7 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
         key=raw_id,
         type=kind,
         config=validated,
-        next=links.get(CONF_NEXT, []),
-        then=links.get(CONF_THEN, []),
-        otherwise=links.get(CONF_ELSE, []),
+        links=links,
         enabled=enabled,
     )
 
@@ -237,15 +287,15 @@ async def _async_validate_settings(
 ) -> Any:
     """Have Home Assistant validate the settings of a node."""
     if kind is NodeType.TRIGGER:
-        # The node id doubles as trigger id, so `condition: trigger` works too.
-        config[CONF_ID] = node_id
+        # Without an id of its own, `condition: trigger` can use the node id.
+        config.setdefault(CONF_ID, node_id)
         triggers = await async_validate_trigger_config(hass, cv.TRIGGER_SCHEMA(config))
         if len(triggers) != 1:
             raise FlowConfigError(f"Node '{node_id}' must hold exactly one trigger")
         return triggers[0]
     if kind is NodeType.CONDITION:
         return await async_validate_condition_config(hass, cv.CONDITION_SCHEMA(config))
-    if kind is NodeType.ACTION:
+    if kind in (NodeType.ACTION, NodeType.VARIABLES):
         return await async_validate_actions_config(hass, cv.SCRIPT_SCHEMA([config]))
 
     known = {CONF_ALIAS, CONF_ENABLED, str(kind)}
@@ -255,6 +305,8 @@ async def _async_validate_settings(
         raise FlowConfigError(
             f"Node '{node_id}': unknown setting {', '.join(sorted(map(str, unknown)))}"
         )
+    if kind is NodeType.REPEAT:
+        config[CONF_REPEAT] = _REPEAT_SCHEMA(config[CONF_REPEAT]) or {}
     return config
 
 
@@ -305,6 +357,9 @@ async def async_parse_flow(hass: HomeAssistant, raw: Any) -> FlowConfig:
         mode=data[CONF_MODE],
         max_runs=data[CONF_MAX],
         max_steps=data[CONF_MAX_STEPS],
+        max_exceeded=_LEVELS.get(data[CONF_MAX_EXCEEDED]),
+        initial_state=data.get(CONF_INITIAL_STATE),
+        trigger_variables=data.get(CONF_TRIGGER_VARIABLES),
         nodes=nodes,
         raw=raw,
         reachable=reachable,

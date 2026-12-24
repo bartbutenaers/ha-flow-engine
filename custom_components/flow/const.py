@@ -15,6 +15,8 @@ LOGGER = logging.getLogger(__package__)
 DATA_MANAGER: HassKey[FlowManager] = HassKey(DOMAIN)
 
 PANEL_URL = "flows"
+# Sent with the id of a flow, when something about its runs changed.
+SIGNAL_RUNS = f"{DOMAIN}_runs"
 
 FLOWS_FILE = "flows.yaml"
 EVENT_FLOW_TRIGGERED = "flow_triggered"
@@ -22,12 +24,18 @@ EVENT_FLOWS_RELOADED = "flows_reloaded"
 
 CONF_FLOW = "flow"
 CONF_LAYOUT = "layout"
+CONF_INITIAL_STATE = "initial_state"
 CONF_MAX = "max"
+CONF_MAX_EXCEEDED = "max_exceeded"
 CONF_MAX_STEPS = "max_steps"
 CONF_NEXT = "next"
+CONF_ON_ERROR = "on_error"
+CONF_REPEAT = "repeat"
 CONF_THEN = "then"
 CONF_ELSE = "else"
 CONF_STOP = "stop"
+CONF_TRIGGER_VARIABLES = "trigger_variables"
+CONF_VARIABLES = "variables"
 CONF_WAIT_FOR_ALL = "wait_for_all"
 
 MODE_SINGLE = "single"
@@ -58,6 +66,8 @@ STABLE_AFTER = 120
 # What is remembered of every flow, in memory.
 STORED_RUNS = 10
 STORED_STEPS = 250
+# Times that the conditions behind a trigger said no, kept apart from the real runs.
+STORED_REFUSALS = 5
 
 # How long to wait for something that does not want to load or stop.
 LOAD_TIMEOUT = 30

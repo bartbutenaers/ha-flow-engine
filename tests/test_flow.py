@@ -672,6 +672,11 @@ async def test_unreadable_file_changes_nothing(hass, calls):
         ({"s": START, "a": {"action": "nonsense"}}, "Node 'a'"),
         ({"s": {"trigger": "nonsense"}}, "Node 's'"),
         ({"s": START, "a": {"wait_for_all": None, "x": 1}}, "unknown setting x"),
+        ({"s": START, "a": {"repeat": {"while": 1}}}, "Node 'a'"),
+        ({"s": START, "a": {"repeat": {"count": 1}, "next": "a"}}, "use 'then'"),
+        ({"s": START, "a": {"stop": "x", "next": "a"}}, "no connections"),
+        ({"s": START, "a": {"delay": 1, "else": "a"}}, "'next' and 'on_error'"),
+        ({"s": START, "a": {"wait_template": "{{ 1 }}", "else": "a"}}, "'timeout'"),
     ],
 )
 async def test_invalid_flow_is_reported(hass, calls, nodes, reason):
@@ -952,3 +957,217 @@ async def test_loop_that_keeps_splitting_is_stopped(hass, calls, caplog):
     assert caplog.text.count("more than 100 paths") == 1
     assert len(calls) < 1000
     assert hass.states.get("flow.flow_one").attributes["current"] == 0
+
+
+GATE = {
+    "start": {**START, "next": "gate"},
+    "gate": {
+        "condition": "state",
+        "entity_id": "switch.x",
+        "state": "on",
+        "then": "wait",
+    },
+    "wait": {"delay": 5, "next": "a"},
+    "a": act("a"),
+}
+
+
+@pytest.mark.parametrize("mode", ["restart", "single"])
+async def test_refused_trigger_leaves_the_run_alone(hass, calls, freezer, mode, caplog):
+    events = async_capture_events(hass, EVENT_FLOW_TRIGGERED)
+    hass.states.async_set("switch.x", "on")
+    await load(hass, flow(GATE, mode=mode))
+    await go(hass)
+    hass.states.async_set("switch.x", "off")
+    await go(hass)
+    assert len(events) == 1
+    assert "already running" not in caplog.text
+    await later(hass, freezer, 6)
+    assert names(calls) == ["a"]
+
+
+async def test_many_refusals_are_not_a_runaway(hass, calls):
+    hass.states.async_set("switch.x", "off")
+    await load(hass, flow(GATE))
+    for _ in range(150):
+        hass.bus.async_fire("go")
+    await settle(hass)
+    assert hass.states.get("flow.flow_one").state == "on"
+
+
+async def test_loop_of_only_conditions(hass, calls, caplog):
+    hass.states.async_set("switch.x", "on")
+    gate = {**GATE["gate"], "then": "gate"}
+    await load(hass, flow({"start": GATE["start"], "gate": gate}))
+    await go(hass)
+    assert "loop of only conditions" in caplog.text
+
+
+async def test_repeat(hass, calls):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "times"},
+                "times": {"repeat": {"count": 2}, "then": "each", "else": "end"},
+                "each": {
+                    "repeat": {"for_each": ["x", "y"]},
+                    "then": "a",
+                    "else": "times",
+                },
+                "a": act("{{ repeat.item }}{{ repeat.last }}", next="each"),
+                "end": act("{{ repeat is defined }}"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["xFalse", "yTrue", "xFalse", "yTrue", False]
+
+
+async def test_leaving_a_loop_halfway_starts_it_again(hass, calls):
+    """The outer loop comes back to the inner one, which starts from one."""
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "outer"},
+                "outer": {"repeat": {"count": 2}, "then": "inner"},
+                "inner": {"repeat": {"count": 3}, "then": "a", "else": "never"},
+                "a": act("{{ repeat.index }}", next="enough"),
+                "enough": {
+                    "condition": "template",
+                    "value_template": "{{ repeat.index == 2 }}",
+                    "then": "outer",
+                    "else": "inner",
+                },
+                "never": act("never"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == [1, 2, 1, 2]
+
+
+@pytest.mark.parametrize(
+    ("repeat", "error"),
+    [
+        ({"count": "{{ 'x' }}"}, "invalid literal"),
+        ({"for_each": "{{ 5 }}"}, "must be a list"),
+    ],
+)
+async def test_repeat_that_cannot_count(hass, calls, caplog, repeat, error):
+    nodes = {"start": {**START, "next": "r"}, "r": {"repeat": repeat}}
+    await load(hass, flow(nodes))
+    await go(hass)
+    assert error in caplog.text
+
+
+async def test_repeat_that_is_disabled(hass, calls):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "r"},
+                "r": {"repeat": None, "enabled": False, "then": "a", "else": "b"},
+                "a": act("a"),
+                "b": act("b"),
+            }
+        ),
+    )
+    await go(hass)
+    assert names(calls) == ["b"]
+
+
+@pytest.mark.parametrize("error", [HomeAssistantError("bad"), ValueError("bad")])
+async def test_on_error(hass, calls, error, caplog):
+    async def boom(call):
+        raise error
+
+    hass.services.async_register("test", "boom", boom)
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": ["bad", "missing", "vars"]},
+                "bad": {"action": "test.boom", "next": "never", "on_error": "a"},
+                "missing": {"action": "test.nope", "on_error": "b"},
+                "vars": {"variables": {"n": "{{ 1 / 0 }}"}, "on_error": "c"},
+                "never": act("never"),
+                "a": act("a"),
+                "b": act("b"),
+                "c": act("c"),
+            }
+        ),
+    )
+    await go(hass)
+    assert sorted(names(calls)) == ["a", "b", "c"]
+    assert "node 'bad' failed: bad" in caplog.text
+
+
+async def test_variables_that_fail_stop_the_flow(hass, calls, caplog):
+    nodes = {
+        "start": {**START, "next": "vars"},
+        "vars": {"variables": {"n": "{{ 1 / 0 }}"}, "next": "a"},
+        "a": act("a"),
+    }
+    await load(hass, flow(nodes))
+    await go(hass)
+    assert names(calls) == []
+    assert "node 'vars' failed" in caplog.text
+
+
+@pytest.mark.parametrize(("in_time", "expected"), [(True, "in time"), (False, "late")])
+async def test_else_of_a_wait(hass, calls, freezer, in_time, expected):
+    await load(
+        hass,
+        flow(
+            {
+                "start": {**START, "next": "wait"},
+                "wait": {
+                    "wait_for_trigger": {"trigger": "event", "event_type": "now"},
+                    "timeout": 5,
+                    "next": "a",
+                    "else": "b",
+                },
+                "a": act("in time"),
+                "b": act("late"),
+            }
+        ),
+    )
+    await go(hass)
+    if in_time:
+        await go(hass, "now")
+    await later(hass, freezer, 6)
+    assert names(calls) == [expected]
+
+
+async def test_initial_state(hass, calls):
+    nodes = {"start": {**START, "next": "a"}, "a": act("a")}
+    await load(hass, flow(nodes, initial_state=False))
+    assert hass.states.get("flow.flow_one").state == "off"
+
+
+@pytest.mark.parametrize(
+    ("level", "found"), [("silent", False), ("error", True), (None, True)]
+)
+async def test_max_exceeded(hass, calls, caplog, level, found):
+    extra = {"max_exceeded": level} if level else {}
+    nodes = {"start": {**START, "next": "a"}, "a": {"delay": 5}}
+    await load(hass, flow(nodes, **extra))
+    await go(hass)
+    await go(hass)
+    assert ("already running" in caplog.text) is found
+    if level == "error":
+        assert any(record.levelname == "ERROR" for record in caplog.records)
+
+
+async def test_trigger_variables_that_fail(hass, calls, caplog):
+    nodes = {"start": {**START, "next": "a"}, "a": act("a")}
+    await load(hass, flow(nodes, trigger_variables={"n": "{{ 1 / 0 }}"}))
+    await go(hass)
+    assert "triggers do not work" in caplog.text
+    await hass.services.async_call(
+        DOMAIN, "trigger", {"entity_id": "flow.flow_one"}, blocking=True
+    )
+    await settle(hass)
+    assert names(calls) == []

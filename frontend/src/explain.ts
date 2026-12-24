@@ -120,6 +120,20 @@ export function describeNode(hass: Hass, node: FlowNode): string {
   const names = (ids: unknown) => list(ids).map((id) => entityName(hass, id)).join(", ");
   if (node.type === "wait_for_all") return text(hass.language, "merge");
   if (node.type === "stop") return config["stop"] ? String(config["stop"]) : "";
+  if (node.type === "variables") return Object.keys(config["variables"] ?? {}).join(", ");
+  if (node.type === "repeat") {
+    const repeat = isObject(config["repeat"]) ? config["repeat"] : {};
+    if ("count" in repeat) {
+      return text(hass.language, "repeat_count", { count: String(repeat["count"]) });
+    }
+    if ("for_each" in repeat) {
+      const items = list(repeat["for_each"])
+        .map((item) => (isObject(item) ? "…" : String(item)))
+        .join(", ");
+      return text(hass.language, "repeat_each", { items });
+    }
+    return text(hass.language, "repeat_endless");
+  }
 
   if (node.type === "trigger" || node.type === "condition") {
     const kind = String(
@@ -194,6 +208,16 @@ function explainCondition(hass: Hass, node: FlowNode, step: Step): string {
   });
 }
 
+function explainRepeat(hass: Hass, step: Step): string {
+  const result = step.details["repeat"]?.result ?? {};
+  const { index, count, item, finished } = result as Record<string, string | number>;
+  if (finished) return text(hass.language, "rounds_done", { count: count ?? 0 });
+  if (index === undefined) return "";
+  const key = count === undefined || count === null ? "round" : item === undefined ? "round_of" : "round_item";
+  const shown = isObject(item) || Array.isArray(item) ? "…" : (item ?? "");
+  return text(hass.language, key, { index, count: count ?? "", item: shown });
+}
+
 function explainTrigger(hass: Hass, step: Step): string {
   const time = clock(hass, step.started);
   const trigger = step.details["trigger"];
@@ -224,6 +248,8 @@ export function explainStep(hass: Hass, node: FlowNode, step: Step): string {
     return say(step.outcome === "running" ? "paths_waiting" : "paths_in");
   }
   if (node.type === "stop") return say("stopped");
+  if (node.type === "repeat") return explainRepeat(hass, step);
+  if (step.outcome === "no") return say("too_late");
   if (step.outcome === "running") return say(isWait(node) ? "waiting_since" : "busy_since", { time });
   if (step.outcome === "stopped") return say("timed_out");
   if (isWait(node)) return say("waited", { duration: duration(hass, secondsBetween(step)) });

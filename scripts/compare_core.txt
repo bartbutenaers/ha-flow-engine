@@ -1,0 +1,58 @@
+# Script tests of Home Assistant that do not pass on our engine, and why.
+# scripts/compare_core fails when another test does not pass.
+
+# Not supported, the converter refuses it with a reason.
+test_conversation_response
+test_conversation_response_nested_with_stop
+test_conversation_response_not_set
+test_conversation_response_not_set_subscript_if
+test_conversation_response_subscript_if
+test_conversation_response_template
+test_conversation_response_unset
+test_disabled_actions
+test_enabled_template_error
+test_enabled_template_on_condition_step
+test_enabled_template_uses_state
+test_enabled_template_uses_variables
+test_stop_action_nested_response_variables
+test_stop_action_response_variables
+
+# Different: `wait` is still known after a parallel block.
+test_wait_in_parallel
+
+# Same effect, but the test wants no exception where the engine only logs an error.
+test_repeat_for_each_invalid_template
+test_repeat_for_each_non_list_template
+test_stop_action_subscript
+test_stop_action_with_error
+
+# About the inside of the Script class: its caches, breakpoints and unloading.
+test_async_run_raises_if_unloaded
+test_async_unload_blocks_new_runs_during_stop
+test_async_unload_non_top_level_does_not_touch_data_scripts
+test_async_unload_removes_from_data_scripts
+test_async_unload_stops_running_script
+test_breakpoints_1
+test_breakpoints_2
+test_condition_created_once
+test_disallowed_recursion
+test_embedded_wait_for_trigger_in_automation
+test_last_triggered
+test_multiple_runs_delay
+test_repeat_limits
+test_script_mode_queued_cancel
+test_shutdown_after
+test_start_script_after_shutdown
+
+# About the exact text in the log.
+test_max_exceeded
+test_multiple_runs_repeat_choose
+test_repeat_count
+test_repeat_count_0
+
+# Looks right after a step, when our run needs one more turn of the event loop.
+test_script_mode_2
+test_wait_template_matches_with_zero_timeout
+test_wait_template_with_zero_timeout
+test_wait_trigger_matches_with_zero_timeout
+test_wait_trigger_with_zero_timeout

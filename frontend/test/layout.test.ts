@@ -6,8 +6,8 @@ import type { FlowNode, FlowNodes, NodeType } from "../src/types.ts";
 
 const SIZE = { width: 230, height: 84 };
 
-const node = (type: NodeType, links: Partial<FlowNode> = {}): FlowNode => ({
-  type, enabled: true, next: [], then: [], else: [], config: {}, ...links,
+const node = (type: NodeType, links: FlowNode["links"] = {}): FlowNode => ({
+  type, enabled: true, config: {}, links,
 });
 
 const big: FlowNodes = {
@@ -16,7 +16,7 @@ const big: FlowNodes = {
   c1: node("condition", { then: ["a1"], else: ["c2"] }),
   c2: node("condition", { then: ["a2", "a3"], else: ["stop"] }),
   a1: node("action", { next: ["a4", "all"] }),
-  a2: node("action", { next: ["all"] }),
+  a2: node("action", { next: ["all"], on_error: ["stop"] }),
   a3: node("action", { next: ["a5"] }),
   a4: node("action", { next: ["last"] }),
   a5: node("action", { next: ["all"] }),
@@ -28,7 +28,7 @@ const loop: FlowNodes = {
   start: node("trigger", { next: ["wait"] }),
   wait: node("action", { next: ["open"] }),
   open: node("condition", { then: ["warn"] }),
-  warn: node("action", { next: ["wait", "warn"] }),
+  warn: node("action", { next: ["wait", "warn"], on_error: ["wait"] }),
 };
 
 const numbers = (path: string) => path.match(/-?[\d.]+/g)!.map(Number);
@@ -75,6 +75,19 @@ test("the yes side of a condition is above the no side", () => {
   const { nodes } = draw(big, SIZE);
   assert.ok(nodes.get("a2")!.y < nodes.get("stop")!.y);
   assert.ok(nodes.get("a1")!.y < nodes.get("c2")!.y);
+});
+
+test("an error leaves in the middle of the bottom, or of the side on a phone", () => {
+  for (const vertical of [false, true]) {
+    const drawing = draw(big, SIZE, vertical);
+    const link = drawing.links.find((item) => item.port === "on_error")!;
+    const place = drawing.nodes.get("a2")!;
+    const wanted = vertical
+      ? [place.x + SIZE.width, place.y + SIZE.height / 2]
+      : [place.x + SIZE.width / 2, place.y + SIZE.height];
+    const start = numbers(link.path).slice(0, 2);
+    assert.ok(Math.hypot(start[0]! - wanted[0]!, start[1]! - wanted[1]!) < 0.2);
+  }
 });
 
 test("saved places are used, but only when complete", () => {

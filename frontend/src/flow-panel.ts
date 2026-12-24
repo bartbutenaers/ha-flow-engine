@@ -1,14 +1,25 @@
 /** The Flows item in the sidebar: all flows, or one of them. */
 
-import { mdiAlertCircle, mdiChevronRight, mdiMenu, mdiRefresh, mdiSitemap } from "@mdi/js";
+import {
+  mdiAlertCircle,
+  mdiChevronRight,
+  mdiImport,
+  mdiMenu,
+  mdiRefresh,
+  mdiSitemap,
+} from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
+import "./flow-import.ts";
 import "./flow-view.ts";
 import { clock } from "./explain.ts";
 import { text, type TextKey } from "./strings.ts";
 import type { Flow, FlowList, Hass } from "./types.ts";
 import { icon, navigate, outcomeIcon, styles } from "./ui.ts";
+
+/** Not a flow id, because those cannot be followed by another part. */
+export const IMPORT_PATH = "-/import";
 
 @customElement("flow-panel")
 export class FlowPanel extends LitElement {
@@ -19,7 +30,8 @@ export class FlowPanel extends LitElement {
   @state() private _data?: FlowList;
   @state() private _error?: string;
 
-  private _unsubscribe?: Promise<() => void>;
+  private _unsubscribe: Promise<() => void>[] = [];
+  private _timer?: ReturnType<typeof setTimeout>;
 
   private _text(key: TextKey, values = {}): string {
     return text(this.hass.language, key, values);
@@ -36,8 +48,9 @@ export class FlowPanel extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    void this._unsubscribe?.then((stop) => stop()).catch(() => undefined);
-    this._unsubscribe = undefined;
+    clearTimeout(this._timer);
+    for (const done of this._unsubscribe) done.then((stop) => stop()).catch(() => undefined);
+    this._unsubscribe = [];
   }
 
   protected override firstUpdated(): void {
@@ -45,17 +58,17 @@ export class FlowPanel extends LitElement {
   }
 
   private _connect(): void {
-    this._unsubscribe = this.hass.connection.subscribeEvents(
-      () => void this._load(),
-      "flows_reloaded",
-    );
+    const { connection } = this.hass;
+    const soon = () => {
+      clearTimeout(this._timer);
+      this._timer = setTimeout(() => void this._load(), 200);
+    };
+    this._unsubscribe = [
+      connection.subscribeEvents(soon, "flows_reloaded"),
+      // The result of the last run is in the list.
+      connection.subscribeMessage(soon, { type: "flow/subscribe" }),
+    ];
     void this._load();
-  }
-
-  protected override willUpdate(changed: PropertyValues<this>): void {
-    const old = changed.get("hass");
-    // The result of the last run is in the list, so get it again when one ends.
-    if (old && this._data?.flows.some((flow) => this._changed(old, flow))) void this._load();
   }
 
   private _changed(old: Hass, flow: Flow): boolean {
@@ -98,6 +111,11 @@ export class FlowPanel extends LitElement {
   }
 
   protected override render() {
+    if (this.route?.path === `/${IMPORT_PATH}`) {
+      return html`
+        <flow-import .hass=${this.hass} .base=${this._base} .narrow=${this.narrow}></flow-import>
+      `;
+    }
     const open = this._open;
     const flow = this._data?.flows.find((item) => item.flow_id === open);
     if (open && flow) {
@@ -120,6 +138,10 @@ export class FlowPanel extends LitElement {
           ${icon(mdiMenu)}
         </button>
         <h1>${this._text("flows")}</h1>
+        <button class="round" title=${this._text("convert")} aria-label=${this._text("convert")}
+          @click=${() => navigate(`${this._base}/${IMPORT_PATH}`)}>
+          ${icon(mdiImport)}
+        </button>
         <button class="round" title=${this._text("reload")} aria-label=${this._text("reload")}
           @click=${() => void this.hass.callService("flow", "reload")}>
           ${icon(mdiRefresh)}

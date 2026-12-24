@@ -54,14 +54,18 @@ const GAP_LAYER = 90;
 const GAP_NODE = 32;
 const GAP_LANE = 18;
 const LANE_SIZE = 12;
-const PORTS: Port[] = ["next", "then", "else"];
+const PORTS: Port[] = ["next", "then", "else", "on_error"];
+/** Where a connection leaves the node, as part of its size from the middle. */
+const SIDE: Record<Port, number> = { next: 0, then: -0.25, else: 0.25, on_error: 0.5 };
+/** How far the line for errors goes down before it turns. */
+const DROP = 14;
 const SWEEPS = 8;
 
 export function edgesOf(nodes: FlowNodes): Edge[] {
   const edges: Edge[] = [];
   for (const [from, node] of Object.entries(nodes)) {
     for (const port of PORTS) {
-      for (const to of node[port]) {
+      for (const to of node.links[port] ?? []) {
         if (nodes[to]) edges.push({ from, port, to, back: false, via: [] });
       }
     }
@@ -155,7 +159,7 @@ function arrange(nodes: FlowNodes, edges: Edge[], nodeSize: number): Map<string,
   edges.forEach((edge, index) => {
     if (edge.back) return;
     let previous = edge.from;
-    const pull = edge.port === "then" ? -1 : edge.port === "else" ? 1 : 0;
+    const pull = Math.sign(SIDE[edge.port]) * (edge.port === "on_error" ? 2 : 1);
     for (let layer = layerOf.get(edge.from)! + 1; layer < layerOf.get(edge.to)!; layer++) {
       const id = `#${index}.${layer}`;
       add(id, layer, LANE_SIZE);
@@ -257,10 +261,19 @@ export function draw(
   const links = edges.map((edge): Link => {
     const [fromMain, fromCross] = middle.get(edge.from)!;
     const [toMain, toCross] = middle.get(edge.to)!;
-    const side = edge.port === "then" ? -0.25 : edge.port === "else" ? 0.25 : 0;
-    const start: Spot = [fromMain + mainSize / 2, fromCross + side * crossSize];
+    // Errors leave in the middle of the bottom, everything else at the end.
+    const failed = edge.port === "on_error";
+    const exit: Spot[] = failed
+      ? [
+          [fromMain, fromCross + crossSize / 2],
+          [fromMain, fromCross + crossSize / 2 + DROP],
+        ]
+      : [];
+    const start: Spot = failed
+      ? [fromMain + mainSize / 2 + 8, fromCross + crossSize / 2 + DROP]
+      : [fromMain + mainSize / 2, fromCross + SIDE[edge.port] * crossSize];
     const end: Spot = [toMain - mainSize / 2, toCross];
-    const label = point([start[0] + 20, start[1]]);
+    const label = point(failed ? [fromMain + 34, start[1]] : [start[0] + 20, start[1]]);
     const base = { from: edge.from, port: edge.port, to: edge.to, label };
 
     // Saved places can also put the next node on the wrong side.
@@ -268,6 +281,7 @@ export function draw(
       crossEnd += GAP_LANE;
       const lane = crossEnd;
       const corners: Spot[] = [
+        ...exit,
         start,
         [start[0] + 24, start[1]],
         [start[0] + 24, lane],
@@ -285,7 +299,7 @@ export function draw(
       stops.push([main - mainSize / 2, cross], [main + mainSize / 2, cross]);
     }
     stops.push(end);
-    let path = `M ${xy(start)}`;
+    let path = exit.length ? rounded([...exit, start], xy) : `M ${xy(start)}`;
     for (let index = 1; index < stops.length; index++) {
       const from = stops[index - 1]!;
       const to = stops[index]!;

@@ -11,9 +11,11 @@ import {
   mdiMinusCircle,
   mdiPlay,
   mdiProgressClock,
+  mdiRepeat,
   mdiStop,
   mdiStopCircle,
   mdiTimerSand,
+  mdiVariable,
 } from "@mdi/js";
 import { css, html, svg, type TemplateResult } from "lit";
 
@@ -31,6 +33,10 @@ export function nodeIcon(node: FlowNode): string {
       return mdiFlash;
     case "condition":
       return mdiHelp;
+    case "repeat":
+      return mdiRepeat;
+    case "variables":
+      return mdiVariable;
     case "wait_for_all":
       return mdiCallMerge;
     case "stop":
@@ -45,6 +51,7 @@ export function nodeIcon(node: FlowNode): string {
 }
 
 export const outcomeIcon: Record<Outcome, string> = {
+  not_started: mdiMinusCircle,
   queued: mdiClockOutline,
   running: mdiProgressClock,
   done: mdiCheckCircle,
@@ -169,6 +176,7 @@ export const styles = css`
     color: var(--busy);
   }
   .outcome-no,
+  .outcome-not_started,
   .outcome-skipped,
   .outcome-stopped,
   .outcome-cancelled {

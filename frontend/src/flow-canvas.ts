@@ -9,7 +9,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { describeNode, explainNode, lastStep, nodeTitle } from "./explain.ts";
 import { draw, type Drawing, type Point } from "./layout.ts";
 import { text, type TextKey } from "./strings.ts";
-import type { Flow, Hass, Run } from "./types.ts";
+import type { Flow, FlowNode, Hass, Port, Run } from "./types.ts";
 import { icon, nodeIcon, outcomeIcon, styles } from "./ui.ts";
 
 const NODE = { width: 230, height: 84 };
@@ -18,6 +18,14 @@ const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2;
 /** Movement in pixels before a press on a node becomes a drag. */
 const SLOP = 5;
+
+/** The word next to a connection. `next` speaks for itself. */
+function linkText(node: FlowNode, port: Port): TextKey {
+  if (port === "on_error") return "error";
+  if (node.type === "repeat") return port === "then" ? "again" : "finished";
+  if (node.type === "condition") return port === "then" ? "yes" : "no";
+  return "late";
+}
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
@@ -85,11 +93,18 @@ export class FlowCanvas extends LitElement {
     );
     // Rather start at the triggers than make everything too small to read.
     const zoom = clamp(whole, all ? MIN_ZOOM : 0.85, 1);
-    const place = (space: number, size: number, start: boolean) =>
-      start && size * zoom > space - 2 * MARGIN ? MARGIN : (space - size * zoom) / 2;
+    const first = Object.keys(this.flow.nodes).find(
+      (id) => this.flow.nodes[id]!.type === "trigger",
+    );
+    const trigger = (first && drawing.nodes.get(first)) || { x: 0, y: 0 };
+    // What does not fit starts at the beginning, or has the trigger in the middle.
+    const place = (space: number, size: number, start: boolean, at: number, half: number) => {
+      if (size * zoom <= space - 2 * MARGIN) return (space - size * zoom) / 2;
+      return start ? MARGIN : space / 2 - (at + half) * zoom;
+    };
     this._view = {
-      x: place(width, drawing.width, !this.narrow),
-      y: place(height, drawing.height, this.narrow),
+      x: place(width, drawing.width, !this.narrow, trigger.x, NODE.width / 2),
+      y: place(height, drawing.height, this.narrow, trigger.y, NODE.height / 2),
       zoom,
     };
   }
@@ -214,7 +229,7 @@ export class FlowCanvas extends LitElement {
         <div class="world" style="transform: translate(${x}px, ${y}px) scale(${zoom})">
           <svg class="links" width=${drawing.width} height=${drawing.height} aria-hidden="true">
             <defs>
-              ${["", "-taken"].map(
+              ${["", "-taken", "-failed"].map(
                 (kind) => svg`
                   <marker id="arrow${kind}" viewBox="0 0 10 10" refX="9" refY="5"
                     markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
@@ -224,14 +239,15 @@ export class FlowCanvas extends LitElement {
             </defs>
             ${links.map(
               (link) => svg`
-                <path class=${link.taken ? "link taken" : "link"} d=${link.path}
-                  marker-end="url(#arrow${link.taken ? "-taken" : ""})"></path>`,
+                <path class=${`link${link.taken ? " taken" : ""}${link.port === "on_error" ? " failed" : ""}`}
+                  d=${link.path}
+                  marker-end="url(#arrow${link.port === "on_error" ? "-failed" : link.taken ? "-taken" : ""})"></path>`,
             )}
           </svg>
           ${[...labels.values()].map(
-            ({ label, port }) => html`
+            ({ label, port, from }) => html`
               <span class="label" style="left:${label.x}px;top:${label.y}px">
-                ${this._text(port === "then" ? "yes" : "no")}
+                ${this._text(linkText(this.flow.nodes[from]!, port))}
               </span>
             `,
           )}
@@ -346,6 +362,12 @@ export class FlowCanvas extends LitElement {
         stroke: var(--ok);
         stroke-width: 3.5;
       }
+      .link.failed {
+        stroke: var(--bad);
+      }
+      .arrow-failed {
+        fill: var(--bad);
+      }
       .arrow {
         fill: var(--quiet);
       }
@@ -354,8 +376,9 @@ export class FlowCanvas extends LitElement {
       }
       .label {
         position: absolute;
-        transform: translate(-50%, -50%);
-        padding: 0 6px;
+        transform: translate(-10px, -50%);
+        padding: 0 4px;
+        white-space: nowrap;
         border-radius: 8px;
         background: var(--primary-background-color, #fafafa);
         color: var(--quiet);
@@ -377,9 +400,11 @@ export class FlowCanvas extends LitElement {
       .type-trigger {
         --tint: var(--amber-color, #c77700);
       }
-      .type-condition {
+      .type-condition,
+      .type-repeat {
         --tint: var(--purple-color, #926bc7);
       }
+      .type-variables,
       .type-wait_for_all,
       .type-stop {
         --tint: var(--quiet);

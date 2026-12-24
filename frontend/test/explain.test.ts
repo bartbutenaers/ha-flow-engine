@@ -21,7 +21,7 @@ const hass = (language = "nl") =>
   }) as unknown as Hass;
 
 const node = (type: NodeType, config: Settings): FlowNode => ({
-  type, enabled: true, next: [], then: [], else: [], config,
+  type, enabled: true, links: {}, config,
 });
 const step = (outcome: Outcome, details: Step["details"] = {}, error: string | null = null): Step => ({
   node: "n",
@@ -79,6 +79,19 @@ test("triggers, actions and waits", () => {
     explainStep(hass(), node("wait_for_all", {}), step("running")),
     "Wacht op de andere paden",
   );
+});
+
+test("repeating and waiting too long", () => {
+  const repeat = node("repeat", { repeat: { count: 3 } });
+  const round = (result: Settings) =>
+    explainStep(hass(), repeat, step("yes", { repeat: { result } }));
+  assert.equal(round({ index: 2, count: 3 }), "Ronde 2 van 3");
+  assert.equal(round({ index: 2, count: 3, item: "a" }), "Ronde 2 van 3: a");
+  assert.equal(round({ index: 2, count: null }), "Ronde 2");
+  assert.equal(round({ finished: true, count: 3 }), "Klaar na 3 keer");
+  assert.equal(describeNode(hass(), repeat), "3 keer");
+  const wait = node("action", { wait_for_trigger: [], timeout: 5 });
+  assert.equal(explainStep(hass(), wait, step("no")), "Te lang gewacht");
 });
 
 test("a node that was not reached says so", () => {

@@ -29,6 +29,7 @@ _MAX_DEPTH = 6
 class Outcome(StrEnum):
     """How a run or a step is going, or ended."""
 
+    NOT_STARTED = "not_started"
     QUEUED = "queued"
     RUNNING = "running"
     DONE = "done"

@@ -34,6 +34,7 @@ export class FlowView extends LitElement {
   @state() private _start?: string;
 
   private _timer?: ReturnType<typeof setTimeout>;
+  private _unsubscribe?: Promise<() => void>;
 
   private _text(key: TextKey, values = {}): string {
     return text(this.hass.language, key, values);
@@ -72,15 +73,38 @@ export class FlowView extends LitElement {
     if (this._node && !this.flow.nodes[this._node]) this._node = undefined;
     if (this._start && !this.flow.nodes[this._start]) this._start = undefined;
 
-    const state = (hass?: Hass) => hass?.states[this.flow.entity_id];
-    if (changed.has("flow") || state(changed.get("hass")) !== state(this.hass)) {
-      void this._load();
-    }
+    if (changed.has("flow")) void this._load();
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.hasUpdated) this._subscribe();
+  }
+
+  protected override firstUpdated(): void {
+    this._subscribe();
+  }
+
+  private _subscribe(): void {
+    this._unsubscribe = this.hass.connection.subscribeMessage<{ flow_id: string }>(
+      ({ flow_id }) => {
+        if (flow_id === this.flow.flow_id) this._soon();
+      },
+      { type: "flow/subscribe" },
+    );
+  }
+
+  /** Several runs can start or end at once, get them together. */
+  private _soon(delay = 100): void {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => void this._load(), delay);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     clearTimeout(this._timer);
+    void this._unsubscribe?.then((stop) => stop()).catch(() => undefined);
+    this._unsubscribe = undefined;
   }
 
   private async _load(): Promise<void> {
@@ -95,10 +119,7 @@ export class FlowView extends LitElement {
       return;
     }
     // Nodes do not announce that they are done, only whole runs do.
-    clearTimeout(this._timer);
-    if (this.isConnected && this._runs.some((run) => !run.finished)) {
-      this._timer = setTimeout(() => void this._load(), POLL);
-    }
+    if (this.isConnected && this._runs.some((run) => !run.finished)) this._soon(POLL);
   }
 
   private _startFlow(): void {

@@ -9,8 +9,9 @@ from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_NAME, CONF_ID, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, Context, CoreState, HassJob, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError, TemplateError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity import ToggleEntity
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.trigger import async_initialize_triggers
@@ -28,6 +29,7 @@ from .const import (
     LOGGER,
     RUNAWAY_SECONDS,
     RUNAWAY_STARTS,
+    SIGNAL_RUNS,
 )
 from .engine import FlowEngine
 from .run_log import RunLog
@@ -40,9 +42,10 @@ class FlowEntity(ToggleEntity, RestoreEntity):
     _attr_icon = "mdi:sitemap"
     _unrecorded_attributes = frozenset({ATTR_LAST_TRIGGERED, ATTR_MODE, ATTR_CURRENT})
 
-    def __init__(self, flow: FlowConfig) -> None:
+    def __init__(self, flow: FlowConfig, start_off: bool = False) -> None:
         """Initialize the entity."""
         self.flow = flow
+        self._start_off = start_off
         self._attr_name = flow.alias
         self._attr_unique_id = flow.id
         self._attr_is_on = False
@@ -56,7 +59,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
     @property
     def run_logs(self) -> list[RunLog]:
         """Return the last runs, newest first."""
-        return list(self._engine.logs) if self._engine else []
+        return self._engine.logs if self._engine else []
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -87,7 +90,9 @@ class FlowEntity(ToggleEntity, RestoreEntity):
                 self._last_triggered = (
                     last if isinstance(last, datetime) else dt_util.parse_datetime(last)
                 )
-        if enable:
+        if self.flow.initial_state is not None:
+            enable = self.flow.initial_state
+        if enable and not self._start_off:
             await self._async_enable()
 
     async def async_will_remove_from_hass(self) -> None:
@@ -134,9 +139,8 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             raise ServiceValidationError(
                 f"{self.entity_id} has no trigger '{node}', it has: {', '.join(starts)}"
             )
-        self._start(
-            node, {"trigger": {"platform": None, "id": node}}, context or self._context
-        )
+        trigger = {"platform": None, "id": self.flow.nodes[node].config[CONF_ID]}
+        self._start(node, {"trigger": trigger}, context or self._context)
 
     async def _async_enable(self) -> None:
         """Turn on, but let nothing fire while Home Assistant is still loading."""
@@ -156,13 +160,19 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         self._attach_count += 1
         attempt = self._attach_count
         try:
+            variables = None
+            if self.flow.trigger_variables:
+                variables = self.flow.trigger_variables.async_render(
+                    self.hass, None, limited=True
+                )
             detach = await async_initialize_triggers(
                 self.hass,
-                [node.config for node in self.flow.triggers if node.enabled],
+                [node.config for node in self.flow.triggers],
                 self._async_triggered,
                 DOMAIN,
                 self.flow.alias,
                 self._log,
+                variables=variables,
             )
         except Exception:
             LOGGER.exception("Flow '%s': triggers do not work", self.flow.alias)
@@ -186,14 +196,16 @@ class FlowEntity(ToggleEntity, RestoreEntity):
     ) -> None:
         """Handle a trigger that fired."""
         if self._attr_is_on:
-            self._start(run_variables["trigger"]["id"], run_variables, context)
+            # Ids do not have to be unique, the position is.
+            index = int(run_variables["trigger"]["idx"].split(".")[0])
+            self._start(self.flow.triggers[index].id, run_variables, context)
 
     @callback
     def _start(
         self, node: str, variables: dict[str, Any], parent: Context | None
     ) -> None:
         """Start a run."""
-        if self._engine is None or self._runaway or self._is_runaway():
+        if self._engine is None or self._runaway:
             return
         context = Context(
             parent_id=parent.id if parent else None,
@@ -201,7 +213,19 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         )
         state = self.hass.states.get(self.entity_id)
         variables = {"this": state.as_dict() if state else None, **variables}
-        if not self._engine.async_start(node, variables, context):
+        if self.flow.trigger_variables:
+            try:
+                variables = self.flow.trigger_variables.async_render(
+                    self.hass, variables
+                )
+            except TemplateError as err:
+                LOGGER.error("Flow '%s' stopped: %s", self.flow.alias, err)
+                return
+        start = self._engine.async_prepare(node, variables)
+        if not start.paths:
+            self._runs_changed()
+            return
+        if self._is_runaway() or not self._engine.async_start(start, context):
             return
 
         self._last_triggered = dt_util.utcnow()
@@ -215,6 +239,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             event[ATTR_SOURCE] = source
         self.hass.bus.async_fire(EVENT_FLOW_TRIGGERED, event, context=context)
         self.async_write_ha_state()
+        self._runs_changed()
 
     @property
     def _runaway_issue(self) -> str:
@@ -265,6 +290,12 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         """Show that a run ended."""
         if self._engine:
             self.async_write_ha_state()
+            self._runs_changed()
+
+    @callback
+    def _runs_changed(self) -> None:
+        """Tell the panel to look again."""
+        async_dispatcher_send(self.hass, SIGNAL_RUNS, self.flow.id)
 
     def _log(self, level: int, msg: str, **kwargs: Any) -> None:
         """Log for the trigger helper."""

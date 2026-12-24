@@ -1,8 +1,16 @@
 /** What the integration sends, see websocket_api.py and run_log.py. */
 
-export type NodeType = "trigger" | "condition" | "action" | "wait_for_all" | "stop";
-export type Port = "next" | "then" | "else";
+export type NodeType =
+  | "trigger"
+  | "condition"
+  | "action"
+  | "variables"
+  | "repeat"
+  | "wait_for_all"
+  | "stop";
+export type Port = "next" | "then" | "else" | "on_error";
 export type Outcome =
+  | "not_started"
   | "queued"
   | "running"
   | "done"
@@ -18,9 +26,7 @@ export type Settings = Record<string, unknown>;
 export interface FlowNode {
   type: NodeType;
   enabled: boolean;
-  next: string[];
-  then: string[];
-  else: string[];
+  links: Partial<Record<Port, string[]>>;
   config: Settings;
 }
 
@@ -50,6 +56,12 @@ export interface Problem {
   flow_id: string;
   name: string;
   error: string;
+}
+
+export interface Automation {
+  entity_id: string;
+  name: string;
+  problem: string | null;
 }
 
 export interface FlowList {
@@ -93,6 +105,10 @@ export interface Hass {
   locale?: { time_format?: string; time_zone?: string };
   connection: {
     subscribeEvents(callback: () => void, event: string): Promise<() => void>;
+    subscribeMessage<T>(
+      callback: (message: T) => void,
+      message: Record<string, unknown>,
+    ): Promise<() => void>;
   };
   callWS<T>(message: Record<string, unknown>): Promise<T>;
   callService(

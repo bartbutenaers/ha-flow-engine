@@ -1,5 +1,6 @@
 """Tests for the runs that are remembered, and the panel that shows them."""
 
+from collections import Counter
 from collections.abc import Mapping
 from datetime import time
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from custom_components.flow.const import (
     DATA_MANAGER,
     DOMAIN,
     EVENT_FLOWS_RELOADED,
+    STORED_REFUSALS,
     STORED_RUNS,
     STORED_STEPS,
 )
@@ -176,13 +178,29 @@ async def test_only_the_last_runs_and_steps_are_kept(hass, calls):
         flow(
             {
                 "start": {**START, "next": "a"},
-                "a": {"condition": "state", "entity_id": "x.y", "state": "on"},
+                "a": {
+                    "condition": "state",
+                    "entity_id": "x.y",
+                    "state": "on",
+                    "then": "b",
+                },
+                "b": act("b"),
             }
         ),
     )
+    hass.states.async_set("x.y", "on")
     for _ in range(STORED_RUNS + 3):
         await go(hass)
     assert len(runs(hass)) == STORED_RUNS
+    # Times that nothing had to be done do not push out the real runs.
+    hass.states.async_set("x.y", "off")
+    for _ in range(STORED_REFUSALS + 3):
+        await go(hass)
+    assert Counter(run["outcome"] for run in runs(hass)) == {
+        "done": STORED_RUNS,
+        "not_started": STORED_REFUSALS,
+    }
+    assert runs(hass)[0]["outcome"] == "not_started"
 
     loop = {"start": {**START, "next": "a"}, "a": act("a", next="a")}
     await reload(hass, flow(loop, max_steps=STORED_STEPS + 50))
@@ -210,14 +228,16 @@ async def test_details_can_never_break_a_run(hass, calls):
 
 async def test_list(hass, calls):
     reloaded = async_capture_events(hass, EVENT_FLOWS_RELOADED)
-    one = flow({1: START, "a": act("a", alias="Nice")}, layout={"a": [1, 2]})
+    one = flow(
+        {1: {**START, "next": "a"}, "a": act("a", alias="Nice")}, layout={"a": [1, 2]}
+    )
     await load(hass, one, {"id": "bad", "alias": "Bad", "flow": {"a": act("a")}})
     await go(hass)
     result = ask(hass, api.websocket_list)
     (item,) = result["flows"]
     assert item["entity_id"] == "flow.flow_one"
     assert item["layout"] == {"a": [1, 2]}
-    assert item["nodes"]["1"]["config"] == START
+    assert item["nodes"]["1"]["links"] == {"next": ["a"]}
     assert item["nodes"]["a"]["config"]["alias"] == "Nice"
     assert item["last_run"]["outcome"] == "done"
     assert result["problems"] == [
@@ -298,3 +318,15 @@ async def test_flows_run_without_panel(hass, calls):
     await go(hass)
     assert len(calls) == 1
     assert hass.data[DATA_MANAGER].component.get_entity("flow.flow_one")
+
+
+async def test_subscribe(hass, calls):
+    await load(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
+    connection = Mock(user=Mock(is_admin=True), subscriptions={})
+    api.websocket_subscribe(hass, connection, {"id": 1})
+    await go(hass)
+    sent = [call.args[1] for call in connection.send_event.call_args_list]
+    assert sent == [{"flow_id": "one"}] * 2
+    connection.subscriptions[1]()
+    await go(hass)
+    assert connection.send_event.call_count == 2
