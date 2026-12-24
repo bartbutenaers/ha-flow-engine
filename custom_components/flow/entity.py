@@ -30,6 +30,7 @@ from .const import (
     RUNAWAY_STARTS,
 )
 from .engine import FlowEngine
+from .run_log import RunLog
 
 
 class FlowEntity(ToggleEntity, RestoreEntity):
@@ -51,6 +52,11 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         self._last_triggered: datetime | None = None
         self._starts: deque[float] = deque(maxlen=RUNAWAY_STARTS)
         self._runaway = False
+
+    @property
+    def run_logs(self) -> list[RunLog]:
+        """Return the last runs, newest first."""
+        return list(self._engine.logs) if self._engine else []
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

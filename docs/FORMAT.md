@@ -15,7 +15,7 @@ again; flows that did not change keep running.
 | `max` | Runs at the same time for `queued` and `parallel`, up to 100 | 10 |
 | `max_steps` | Nodes in one run before it is stopped, up to 100000 | 1000 |
 | `flow` | The nodes, by node id. Required | |
-| `layout` | For the editor. The engine ignores it | |
+| `layout` | Place of every node in the panel, as `node_id: [x, y]`. Without it, or when a node is missing, the panel arranges them itself. The engine ignores it | |
 
 ## A node
 

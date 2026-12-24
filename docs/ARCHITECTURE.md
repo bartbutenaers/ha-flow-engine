@@ -21,6 +21,10 @@ are removed when automations are reloaded, and the trace commands only accept
 | `entity.py` | `flow.*` entity: on and off, triggers, starting a run |
 | `__init__.py` | Loading, reloading, Repairs, actions |
 | `logbook.py` | Tells the logbook which flow did something |
+| `run_log.py` | Remembers the last runs, in memory |
+| `websocket_api.py` | `flow/list` and `flow/runs` for the panel, administrators only |
+| `panel.py` | Puts the panel in the sidebar |
+| `frontend/` | The panel after building. The source is in `frontend/src` at the top |
 
 ## A run
 
@@ -33,6 +37,29 @@ are removed when automations are reloaded, and the trace commands only accept
 - `wait_for_all` uses the graph: a node is held while any other path, moving or
   waiting, can still reach it. Two of them in one loop would hold each other; then
   the one that was reached first goes on.
+
+## What is remembered of a run
+
+The last `STORED_RUNS` runs of a flow, with per visited node the time, the outcome and
+what the trace helpers of Home Assistant noted, such as the value that a condition
+measured. Of a run with many steps only the last `STORED_STEPS` are kept; the counts and
+the connections that were followed are for all of it. It is gone after a restart, and
+when the flow changes, because the nodes may be different then.
+
+Noting things may never make a run fail, so everything in there is cut short and turned
+into plain values, and errors are swallowed.
+
+## The panel
+
+- It uses Lit and the colors of the theme. It does not use the components of the Home
+  Assistant frontend, because those are not made for use from outside and load at
+  different moments. In the frontend itself they would replace the own switch and
+  buttons.
+- `layout.ts` puts the nodes in layers, without a library. `explain.ts` turns a step into
+  a sentence. Both know nothing about the screen, so they are tested without a browser.
+- The state of the flow entity changes when a run starts or ends, and then the panel
+  gets the runs again. During a run it asks every second.
+- The panel is optional: flows also run without the frontend, or when it breaks.
 
 ## Safeguards
 
@@ -64,6 +91,9 @@ Not covered: running out of memory, or code of Home Assistant itself that blocks
 - When an entity is removed, do not write its state again: it would come back as
   switched off after a reload.
 
+- With the `freezer` of the tests, `asyncio.sleep` with a real time never ends. Do not
+  use it in a test that has to wait for a loop.
+
 ## Testing
 
 `tests/run.py` starts `pytest`, because Home Assistant 2026.12 must be imported
@@ -78,5 +108,4 @@ missed.
 
 ## Not there yet
 
-Traces of a run, and the editor in the sidebar: first to look at flows and traces,
-then to change flows.
+Changing flows in the panel. For now it only shows them.

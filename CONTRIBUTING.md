@@ -11,18 +11,21 @@ everything; the first time takes some minutes. Then **Terminal > Run Task** offe
 
 - **Run Home Assistant:** on http://localhost:8123, with fake devices. Its flows are in
   `dev/flows.yaml`. Stop it with Ctrl+C and run it again after a change to the code
+- **Build the panel after every change**, if you work on `frontend/src`. Reload the
+  integration in Home Assistant and then the page in the browser to see it
 - **Check everything**
 - **Sabotage Home Assistant**
 
-Without a container you need Linux or macOS, [uv](https://docs.astral.sh/uv/) and
-`scripts/setup`.
+Without a container you need Linux or macOS, [uv](https://docs.astral.sh/uv/),
+[Node.js](https://nodejs.org/) 22 and `scripts/setup`.
 
 ## Every pull request
 
 `scripts/check` runs everything below, except for the last two. GitHub runs it too.
 
 - **Format and lint:** `ruff`
-- **Types:** `mypy --strict`
+- **Types:** `mypy --strict`, and `tsc` for the panel
+- **The panel is built:** `flow-panel.js` belongs to what is in `frontend/src`
 - **Tests:** all pass, and at least 95% of the code is covered
 - **Home Assistant's own checks** (`hassfest`) on the manifest, actions, icons and
   translations; these only run on GitHub
@@ -32,7 +35,8 @@ Further:
 
 - One subject for each pull request.
 - A bug fix comes with a test that fails without the fix.
-- New text for users goes in `translations/en.json` and `translations/nl.json`.
+- New text for users goes in `translations/en.json` and `translations/nl.json`, or for
+  the panel in `frontend/src/strings.ts`. In English and Dutch.
 - A change to the format goes together with `docs/FORMAT.md`.
 - Raise `version` in `manifest.json` when the integration itself changes.
 

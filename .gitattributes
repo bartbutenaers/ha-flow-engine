@@ -1,2 +1,3 @@
 # Scripts must keep these line endings, also when checked out on Windows.
 * text=auto eol=lf
+custom_components/flow/frontend/*.js linguist-generated=true -diff

@@ -16,6 +16,7 @@ Read these before you change anything:
 scripts/setup       # once: makes .venv with Home Assistant and the test tools
 scripts/check       # format, lint, types and tests, the same as on GitHub
 scripts/develop     # Home Assistant on http://localhost:8123, with dev/flows.yaml
+npm --prefix frontend run build  # after a change in frontend/src
 scripts/live_check  # sabotages a real Home Assistant in a temporary folder
 ```
 
@@ -35,6 +36,8 @@ directly, see "Testing" in the architecture document.
   `docs/FORMAT.md` in the same change.
 - Nodes hold plain Home Assistant settings. Do not invent own names for something
   that Home Assistant already has.
+- Look at the panel in a browser after a change to it: wide, as on a phone, and in the
+  dark theme. Texts are in English and Dutch, in `frontend/src/strings.ts`.
 - Keep it small. A person has to understand and defend every line.
 - Never install this on, or restart, somebody's Home Assistant without a clear yes
   for that one time.

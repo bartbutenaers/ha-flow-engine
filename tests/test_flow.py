@@ -949,6 +949,6 @@ async def test_loop_that_keeps_splitting_is_stopped(hass, calls, caplog):
         ),
     )
     await go(hass)
-    assert "more than 100 paths" in caplog.text
+    assert caplog.text.count("more than 100 paths") == 1
     assert len(calls) < 1000
     assert hass.states.get("flow.flow_one").attributes["current"] == 0

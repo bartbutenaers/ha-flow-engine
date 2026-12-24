@@ -1,12 +1,24 @@
 """Constants for the flow engine."""
 
+from __future__ import annotations
+
 import logging
+from typing import TYPE_CHECKING
+
+from homeassistant.util.hass_dict import HassKey
+
+if TYPE_CHECKING:
+    from . import FlowManager
 
 DOMAIN = "flow"
 LOGGER = logging.getLogger(__package__)
+DATA_MANAGER: HassKey[FlowManager] = HassKey(DOMAIN)
+
+PANEL_URL = "flows"
 
 FLOWS_FILE = "flows.yaml"
 EVENT_FLOW_TRIGGERED = "flow_triggered"
+EVENT_FLOWS_RELOADED = "flows_reloaded"
 
 CONF_FLOW = "flow"
 CONF_LAYOUT = "layout"
@@ -42,6 +54,10 @@ RUNAWAY_SECONDS = 10
 # one leaves the flows out.
 SHORT_STARTS = 3
 STABLE_AFTER = 120
+
+# What is remembered of every flow, in memory.
+STORED_RUNS = 10
+STORED_STEPS = 250
 
 # How long to wait for something that does not want to load or stop.
 LOAD_TIMEOUT = 30

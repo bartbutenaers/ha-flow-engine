@@ -1,6 +1,7 @@
 {
   "name": "Flow engine",
   "image": "mcr.microsoft.com/devcontainers/python:3.13-bookworm",
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
   "remoteUser": "vscode",
   // Volumes: much faster than a folder on Windows, and safe for the database.
   "mounts": [

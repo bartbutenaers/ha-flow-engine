@@ -8,6 +8,12 @@
       "problemMatcher": []
     },
     {
+      "label": "Build the panel after every change",
+      "type": "shell",
+      "command": "npm --prefix frontend run watch",
+      "problemMatcher": []
+    },
+    {
       "label": "Check everything",
       "type": "shell",
       "command": "scripts/check",

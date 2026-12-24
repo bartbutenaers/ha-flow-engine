@@ -10,6 +10,7 @@ on:
       - scripts/setup
       - scripts/develop
       - requirements_test.txt
+      - frontend/package-lock.json
   pull_request:
     paths: *paths
 

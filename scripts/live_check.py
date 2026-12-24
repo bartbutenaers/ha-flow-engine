@@ -17,7 +17,9 @@ COMPONENT = Path(__file__).resolve().parent.parent / "custom_components" / "flow
 MAX_DELAY = 0.25
 CRASHED = 3
 
+# A port of its own, so this also works next to scripts/develop.
 CONFIGURATION = """
+http: {server_port: 18123}
 input_boolean: {a: , b: , plain: , proof: }
 automation:
   - alias: Plain automation

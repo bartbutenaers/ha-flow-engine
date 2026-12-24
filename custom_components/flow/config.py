@@ -71,6 +71,8 @@ class Node:
     """One node of a flow."""
 
     id: str
+    # As written in flows.yaml, where `1:` is a number.
+    key: Any
     type: NodeType
     config: Any
     next: list[str] = field(default_factory=list)
@@ -177,6 +179,7 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
             "YAML reads a node id like on, off, yes or no as true or false,"
             " choose another id"
         )
+    raw_id = node_id
     node_id = str(node_id)
     if not _NODE_ID.match(node_id):
         raise FlowConfigError(
@@ -219,6 +222,7 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
         raise FlowConfigError(f"Node '{node_id}': {err}") from err
     return Node(
         id=node_id,
+        key=raw_id,
         type=kind,
         config=validated,
         next=links.get(CONF_NEXT, []),

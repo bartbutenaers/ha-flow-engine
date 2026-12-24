@@ -24,13 +24,15 @@ from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.util.hass_dict import HassKey
 import probatio
 
+from . import websocket_api
 from .config import FlowConfig, FlowConfigError, async_parse_flow, load_flows_file
 from .const import (
     ATTR_NODE,
+    DATA_MANAGER,
     DOMAIN,
+    EVENT_FLOWS_RELOADED,
     FLOWS_FILE,
     LOAD_TIMEOUT,
     LOGGER,
@@ -38,6 +40,7 @@ from .const import (
     STABLE_AFTER,
 )
 from .entity import FlowEntity
+from .panel import async_hide_panel, async_show_panel
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SERVICE_TRIGGER = "trigger"
@@ -54,6 +57,8 @@ class FlowManager:
         self.component = EntityComponent[FlowEntity](LOGGER, DOMAIN, hass)
         self._lock = asyncio.Lock()
         self._issues: set[str] = set()
+        # Flows that did not load: id, then name and reason.
+        self.problems: dict[str, tuple[str, str]] = {}
         self._store: Store[dict[str, int]] = Store(hass, 1, f"{DOMAIN}.starts")
 
     @property
@@ -78,6 +83,7 @@ class FlowManager:
             self._forget_deleted(raw_flows)
             for issue_id in (ISSUE_NOT_LOADED, ISSUE_SAFE_START):
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        self.hass.bus.async_fire(EVENT_FLOWS_RELOADED)
 
     async def async_load_safely(self) -> None:
         """Load flows.yaml, and report instead of raise when that fails.
@@ -91,6 +97,7 @@ class FlowManager:
                 LOGGER.error("No flows are loaded: %s", err)
             else:
                 LOGGER.exception("Unexpected error while loading the flows")
+            self.problems = {FLOWS_FILE: (FLOWS_FILE, str(err) or type(err).__name__)}
             self._create_issue(
                 ISSUE_NOT_LOADED,
                 ISSUE_NOT_LOADED,
@@ -181,6 +188,7 @@ class FlowManager:
 
     def _report(self, problems: dict[str, tuple[str, str]]) -> None:
         """Show flows that are not valid under Repairs."""
+        self.problems = problems
         issues = set()
         for flow_id, (name, error) in problems.items():
             LOGGER.error("Flow '%s' is not loaded: %s", name, error)
@@ -205,9 +213,6 @@ class FlowManager:
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
 
-DATA_MANAGER: HassKey[FlowManager] = HassKey(DOMAIN)
-
-
 async def _async_trigger(entity: FlowEntity, call: ServiceCall) -> None:
     """Start a flow by hand."""
     await entity.async_trigger(call.data.get(ATTR_NODE), call.context)
@@ -216,6 +221,7 @@ async def _async_trigger(entity: FlowEntity, call: ServiceCall) -> None:
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the actions."""
     manager = hass.data[DATA_MANAGER] = FlowManager(hass)
+    websocket_api.async_register(hass)
     component = manager.component
     component.register_shutdown()
     component.async_register_entity_service(SERVICE_TURN_ON, None, "async_turn_on")
@@ -237,6 +243,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Load the flows."""
     manager = hass.data[DATA_MANAGER]
+    await async_show_panel(hass)
     if hass.is_running:
         await manager.async_load_safely()
         return True
@@ -259,6 +266,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Stop the flows."""
+    async_hide_panel(hass)
     await hass.data[DATA_MANAGER].async_unload()
     return True
 
