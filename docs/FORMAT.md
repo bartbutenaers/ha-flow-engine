@@ -1,0 +1,56 @@
+# The format of flows.yaml
+
+`flows.yaml` sits next to `configuration.yaml` and holds a list of flows. See
+[examples/flows.yaml](../examples/flows.yaml). The action `flow.reload` reads it
+again; flows that did not change keep running.
+
+## A flow
+
+| Key | Meaning | Default |
+|---|---|---|
+| `id` | Unique, required, never changes | |
+| `alias` | Name, also used for the entity id | the `id` |
+| `description` | Free text | |
+| `mode` | `single`, `restart`, `queued` or `parallel`, as in automations | `single` |
+| `max` | Runs at the same time for `queued` and `parallel`, up to 100 | 10 |
+| `max_steps` | Nodes in one run before it is stopped, up to 100000 | 1000 |
+| `flow` | The nodes, by node id. Required | |
+| `layout` | For the editor. The engine ignores it | |
+
+## A node
+
+The key is the node id: lowercase letters, digits and `_`. YAML reads `on`, `off`,
+`yes` and `no` as true or false, so those are refused.
+
+The value is a plain trigger, condition or action of Home Assistant, plus where to
+go from there:
+
+| Node | Recognized by | Leads on with |
+|---|---|---|
+| Trigger | `trigger` | `next` |
+| Condition | `condition`, `and`, `or`, `not` | `then`, `else` |
+| Action, `delay`, `wait_for_trigger` | anything else | `next` |
+| Merge | `wait_for_all` | `next` |
+| Stop | `stop`, optionally with `error: true` | nothing |
+
+- `next`, `then` and `else` hold one node id or a list. A list splits the path.
+- A path without a next node ends. The run ends when all its paths did.
+- Nothing can lead to a trigger. Loops are allowed.
+- `if`, `choose`, `parallel`, `repeat` and `sequence` are refused: they hide a tree
+  inside a node, which is what the connections are for.
+
+## What happens
+
+- **Two paths reach the same node:** it runs twice, unless it is `wait_for_all`.
+- **`wait_for_all`** goes on once no other path of this run can still arrive. A path
+  that was cut off by a condition is not waited for. Variables are merged, and the
+  path that arrived last wins.
+- **A condition that cannot be checked**, for example on a missing entity, counts as
+  not met. An `if` in Home Assistant does the same.
+- **An action that fails** stops the whole run, other paths included. Use
+  `continue_on_error: true` to go on.
+- **A wait that times out** with `continue_on_timeout: false` ends only its path.
+- **`stop`** ends the whole run.
+- **`enabled: false`** skips a node. A condition then counts as met.
+- **The trigger id** is the node id, so `condition: trigger` works with it.
+- **Switching a flow off**, and a restart of Home Assistant, stops running flows.

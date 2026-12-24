@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Make .venv with the Home Assistant version we test with. Needs uv.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+uv venv --python 3.14 --allow-existing .venv
+export VIRTUAL_ENV="$PWD/.venv"
+uv pip install --prerelease=allow -r requirements_test.txt
+# Last, and on its own: the test tools ask for an older version.
+uv pip install --prerelease=allow homeassistant==2026.12.3

@@ -1,0 +1,48 @@
+# Contributing
+
+This is an experiment and not ready for use. Please open an issue before you start
+on something large, above all when it changes the format.
+
+## Every pull request
+
+`scripts/check` runs everything below, except for the last two. GitHub runs it too.
+
+- **Format and lint:** `ruff`
+- **Types:** `mypy --strict`
+- **Tests:** all pass, and at least 95% of the code is covered
+- **Home Assistant's own checks** (`hassfest`) on the manifest, actions, icons and
+  translations; these only run on GitHub
+- **You understand it.** You can explain every line in your own words
+
+Further:
+
+- One subject for each pull request.
+- A bug fix comes with a test that fails without the fix.
+- New text for users goes in `translations/en.json` and `translations/nl.json`.
+- A change to the format goes together with `docs/FORMAT.md`.
+- Raise `version` in `manifest.json` when the integration itself changes.
+
+## AI
+
+AI tools are welcome as an aid. The same rules apply as at Home Assistant, in the
+[AI policy](https://contributors.home-assistant.io/start/ai-policy/) of the Open
+Home Foundation: review and understand all of it yourself, and do not let an agent
+open pull requests or answer reviews on its own.
+
+## Towards Home Assistant core
+
+The background is
+[roadmap issue 65](https://github.com/OpenHomeFoundation/roadmap/issues/65). It is
+an idea there, nothing has been decided. The intended order:
+
+1. A working demonstration here: engine first, then the editor.
+2. Discuss the format there. It matters more than this code.
+3. Agree on the architecture before any code is sent in.
+4. Small pull requests, written and defended by a person.
+
+This code cannot be sent in as it is: a large part was written with AI. What that
+means for choices made here:
+
+- The editor uses Lit and TypeScript, like the Home Assistant frontend. No React.
+- The engine does not know about entities, so it can move to another place.
+- Names, and safeguards that suit an experiment, may well not make it.

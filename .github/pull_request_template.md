@@ -1,0 +1,13 @@
+## What changes, and why
+
+
+
+## Checklist
+
+- [ ] I understand every line and can explain it, also what AI wrote
+- [ ] `scripts/check` passes
+- [ ] I ran `scripts/live_check`, if this touches loading, starting, stopping or limits
+- [ ] New behavior, and every new way to fail, has a test
+- [ ] `docs/` is up to date, above all `docs/FORMAT.md` if the format changes
+- [ ] Texts for users are in English and Dutch
+- [ ] `version` in `manifest.json` is raised, if the integration itself changes

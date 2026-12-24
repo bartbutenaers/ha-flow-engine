@@ -1,0 +1,47 @@
+# Instructions for AI assistants
+
+Flow engine is a custom integration for Home Assistant: automations as nodes and
+connections, next to the standard automations. It is an experiment. The hope is
+that Home Assistant adopts the idea one day, so work the way core works.
+
+Read these before you change anything:
+
+- [docs/FORMAT.md](docs/FORMAT.md): what `flows.yaml` looks like and what it means
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code works, and why
+- [CONTRIBUTING.md](CONTRIBUTING.md): what every change must meet
+
+## Commands
+
+```bash
+scripts/setup       # once: makes .venv with Home Assistant and the test tools
+scripts/check       # format, lint, types and tests, the same as on GitHub
+scripts/live_check  # sabotages a real Home Assistant in a temporary folder
+```
+
+One test: `.venv/bin/python tests/run.py -k test_modes`. Do not call `pytest`
+directly, see "Testing" in the architecture document.
+
+## Rules
+
+- Run `scripts/check` before you say that something works. Also run
+  `scripts/live_check` after a change to loading, starting, stopping or limits.
+- Check Home Assistant APIs in the installed source, under
+  `.venv/lib/python3*/site-packages/homeassistant`. The trigger and condition
+  helpers change often, so memory and older examples are regularly wrong.
+- A flow that goes wrong must never take Home Assistant down. Every new way to
+  fail needs a safeguard and a test that makes it fail.
+- Do not change the format without the owner's agreement, and update
+  `docs/FORMAT.md` in the same change.
+- Nodes hold plain Home Assistant settings. Do not invent own names for something
+  that Home Assistant already has.
+- Keep it small. A person has to understand and defend every line.
+- Never install this on, or restart, somebody's Home Assistant without a clear yes
+  for that one time.
+- Never open an issue or pull request, or post a comment, at a Home Assistant
+  project. See "Towards Home Assistant core" in CONTRIBUTING.md.
+- There is no README on purpose: nobody should start using this yet.
+- Write code, comments, documents and commit messages in English. Answer people in
+  their own language.
+
+When you learn something that the next person would trip over, add it to the
+document it belongs in, as part of the same change.

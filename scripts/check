@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Everything a pull request must pass, except for hassfest.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+bin=.venv/bin
+$bin/ruff format --check .
+$bin/ruff check .
+$bin/mypy
+$bin/python tests/run.py -q --cov=custom_components.flow --cov-report=term-missing --cov-fail-under=95 "$@"

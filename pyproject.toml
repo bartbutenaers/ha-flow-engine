@@ -10,3 +10,10 @@ ignore = ["RUF012"]
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
 known-first-party = ["custom_components"]
+
+[tool.mypy]
+files = ["custom_components/flow"]
+python_version = "3.14"
+strict = true
+ignore_missing_imports = true
+follow_imports = "silent"
