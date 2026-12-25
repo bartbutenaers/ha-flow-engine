@@ -35,7 +35,7 @@ export function linkText(node: FlowNode, port: Port): TextKey {
   return "late";
 }
 
-/** The middle of a line. */
+/** The middle of a line, for the button that removes it. */
 function halfway(d: string): Point {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", d);
@@ -110,6 +110,7 @@ export class FlowCanvas extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    // Home Assistant can take the panel away and put it back.
     if (this.hasUpdated) this._resize.observe(this._stage);
   }
 
@@ -126,6 +127,7 @@ export class FlowCanvas extends LitElement {
   private _fit(all = false): void {
     const { width, height } = this._stage.getBoundingClientRect();
     const drawing = this._drawing;
+    // Not on the screen yet.
     if (!width || !height || !drawing.width) return;
     const whole = Math.min(
       (width - 2 * MARGIN) / drawing.width,
@@ -225,6 +227,7 @@ export class FlowCanvas extends LitElement {
   private _connect(to: string | undefined): void {
     const exit = this._from;
     this._from = this._pointer = undefined;
+    // A trigger can only start a flow. To itself is most likely a slip of the hand.
     if (!exit || !to || to === exit.from || this.flow.nodes[to]?.type === "trigger") return;
     this._tell("connected", { from: exit.from, port: exit.port, to });
   }
@@ -261,6 +264,7 @@ export class FlowCanvas extends LitElement {
     if (!this._dragging && this._pressed) {
       if (Math.hypot(point.x - this._pressed.x, point.y - this._pressed.y) < SLOP) return;
       this._dragging = true;
+      // Keep following it outside of the drawing.
       this._stage.setPointerCapture(event.pointerId);
     }
     const others = [...this._pointers].filter(([id]) => id !== event.pointerId);
@@ -303,6 +307,7 @@ export class FlowCanvas extends LitElement {
     // The stage has the pointer, so look for what is under it.
     const root = this.renderRoot as ShadowRoot;
     this._connect(
+      // When the browser breaks it off, nobody chose a node.
       event.type === "pointerup"
         ? this._idAt(root.elementFromPoint(event.clientX, event.clientY))
         : undefined,

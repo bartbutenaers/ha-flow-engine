@@ -49,6 +49,8 @@ directly, see "Testing" in the architecture document.
 - Never open an issue or pull request, or post a comment, at a Home Assistant
   project. See "Towards Home Assistant core" in CONTRIBUTING.md.
 - There is no README on purpose: nobody should start using this yet.
+- Comment the code, so that somebody can review it quickly. Short, in simple words, and
+  only where it helps. Say why something is needed, not how it works: the code shows that.
 - Write code, comments, documents and commit messages in English. Answer people in
   their own language.
 

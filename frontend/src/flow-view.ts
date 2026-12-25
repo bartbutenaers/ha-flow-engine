@@ -19,6 +19,7 @@ import { text, type TextKey } from "./strings.ts";
 import type { Connection, Flow, Hass, Run } from "./types.ts";
 import { icon, navigate, outcomeIcon, styles } from "./ui.ts";
 
+/** How often to look at a flow that is running. */
 const POLL = 1000;
 
 @customElement("flow-view")
@@ -113,12 +114,14 @@ export class FlowView extends LitElement {
   private _link({ from, port, to }: Connection, add: boolean): void {
     const draft = this._draft!;
     const node = draft.nodes[from]!;
+    // A copy, so Cancel can go back to how it was.
     const others = (node.links[port] ?? []).filter((id) => id !== to);
     const links = { ...node.links, [port]: add ? [...others, to] : others };
     this._draft = { ...draft, nodes: { ...draft.nodes, [from]: { ...node, links } } };
   }
 
   private _cancel(): void {
+    // One wrong click must not lose the work.
     if (this._dirty && !this._leaving) this._leaving = true;
     else this._stopEditing();
   }
@@ -152,6 +155,7 @@ export class FlowView extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("beforeunload", this._unload);
+    // Home Assistant can take the panel away and put it back.
     if (this.hasUpdated) this._subscribe();
   }
 
@@ -187,6 +191,7 @@ export class FlowView extends LitElement {
     const flowId = this.flow.flow_id;
     try {
       const runs = await this.hass.callWS<Run[]>({ type: "flow/runs", flow_id: flowId });
+      // The person went to another flow in the meantime.
       if (flowId !== this.flow.flow_id) return;
       this._runs = runs;
     } catch {
@@ -245,6 +250,7 @@ export class FlowView extends LitElement {
     `;
   }
 
+  /** Changed by somebody else, and saving would undo that. */
   private get _outdated(): boolean {
     return !this._saving && this.flow.nodes !== this._original?.nodes;
   }
@@ -301,6 +307,7 @@ export class FlowView extends LitElement {
   /** Let the panel choose the places again. */
   private async _arrange(): Promise<void> {
     this._draft = { ...this._draft!, layout: null };
+    // The drawing first has to choose the places, then they can be kept.
     await this.updateComplete;
     await this._canvas.updateComplete;
     if (this._draft) this._draft = { ...this._draft, layout: this._canvas.places };

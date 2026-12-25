@@ -37,10 +37,12 @@ _SETTINGS = (
     "initial_state",
     "trigger_variables",
 )
+# Anything else is refused. Leaving it out would silently change what happens.
 _KNOWN = {
     *_SETTINGS,
     "id",
     "alias",
+    # These two do not change what an automation does, so a flow goes without.
     "trace",
     "hide_entity",
     "variables",
@@ -52,6 +54,7 @@ _OLD_NAMES = {"trigger": "triggers", "condition": "conditions", "action": "actio
 _GROUPS = ("and", "or", "not")
 # YAML reads these as something else than text.
 _RESERVED = {"on", "off", "yes", "no", "true", "false", "null", "y", "n"}
+# An alias can be a whole sentence.
 _MAX_ID = 40
 
 
@@ -79,6 +82,7 @@ def convert_automation(raw: Mapping[str, Any]) -> dict[str, Any]:
         # A classic automation has no limit of its own.
         flow[CONF_MAX_STEPS] = LIMIT_MAX_STEPS
     flow[CONF_FLOW] = nodes
+    # The automation is still in use, so it must not change along.
     return deepcopy(flow)
 
 
@@ -130,7 +134,7 @@ class _Builder:
             self._nodes[node_id].setdefault(key, []).append(target)
 
     def _drop_last_merges(self) -> None:
-        """Remove the merges that nothing comes after."""
+        """Remove the merges that nothing comes after, they only clutter the drawing."""
         while last := [
             node_id
             for node_id, node in self._nodes.items()
@@ -230,6 +234,7 @@ class _Builder:
             if key in step:
                 if step.get("enabled") is False:
                     return ends
+                # One node cannot catch the errors of everything inside.
                 if step.get("continue_on_error"):
                     raise ConvertError(f"'continue_on_error' on '{key}'")
                 return add(step, ends)
@@ -267,6 +272,7 @@ class _Builder:
         done: list[_End] = []
         for option in _as_list(step["choose"]):
             conditions = _as_list(option.get("conditions"))
+            # Keep the name that somebody gave this option.
             if len(conditions) == 1 and option.get("alias"):
                 only = conditions[0]
                 if isinstance(only, Mapping):

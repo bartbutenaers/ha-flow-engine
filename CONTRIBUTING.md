@@ -33,6 +33,7 @@ Without a container you need Linux or macOS, [uv](https://docs.astral.sh/uv/),
 
 Further:
 
+- Comments are short and simple, and say why something is needed. Not how it works.
 - One subject for each pull request.
 - A bug fix comes with a test that fails without the fix.
 - New text for users goes in `translations/en.json` and `translations/nl.json`, or for

@@ -22,6 +22,7 @@ from .convert import ConvertError, convert_automation
 if TYPE_CHECKING:
     from homeassistant.components.automation.entity import BaseAutomationEntity
 
+# A shorter one, such as `on`, would be found everywhere by accident.
 _SHORTEST_SECRET = 4
 
 
@@ -30,6 +31,7 @@ def _automations(hass: HomeAssistant) -> list[BaseAutomationEntity]:
     """Return the automations that Home Assistant has loaded."""
     if "automation" not in hass.config.components:
         return []
+    # Not everybody uses automations, so do not load them for nothing.
     from homeassistant.components.automation.const import DATA_COMPONENT
 
     return list(hass.data[DATA_COMPONENT].entities)
@@ -79,6 +81,7 @@ async def async_convert(
 def to_yaml(flow: Mapping[str, Any]) -> str:
     """Return a flow as text, as an item of a list."""
     text = yaml_util.dump([flow])
+    # Better refuse than add a flow that does something else.
     if yaml_util.parse_yaml(text) != [flow]:
         raise ConvertError("This automation cannot be written as YAML")
     return text
@@ -123,6 +126,7 @@ def write_flows(config_dir: str, text: str, wanted: list[Any]) -> None:
         raise HomeAssistantError(
             f"{FLOWS_FILE} is written in a way that the panel cannot change"
         )
+    # Atomic, so a crash can never leave half a file.
     write_utf8_file_atomic(str(path), text)
 
 

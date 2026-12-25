@@ -40,6 +40,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     _attr_should_poll = False
     _attr_icon = "mdi:sitemap"
+    # These change with every run, which would fill the database.
     _unrecorded_attributes = frozenset({ATTR_LAST_TRIGGERED, ATTR_MODE, ATTR_CURRENT})
 
     def __init__(self, flow: FlowConfig, start_off: bool = False) -> None:
@@ -109,6 +110,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Listen for the triggers."""
+        # Somebody switched it on again, so it gets another chance.
         self._runaway = False
         self._starts.clear()
         ir.async_delete_issue(self.hass, DOMAIN, self._runaway_issue)
@@ -207,11 +209,13 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         """Start a run."""
         if self._engine is None or self._runaway:
             return
+        # Lets people see afterwards what this run changed, and what caused it.
         context = Context(
             parent_id=parent.id if parent else None,
             user_id=parent.user_id if parent else None,
         )
         state = self.hass.states.get(self.entity_id)
+        # Templates can use `this`, the same as in an automation.
         variables = {"this": state.as_dict() if state else None, **variables}
         if self.flow.trigger_variables:
             try:
@@ -223,6 +227,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
                 return
         start = self._engine.async_prepare(node, variables)
         if not start.paths:
+            # The panel also shows when a condition said no.
             self._runs_changed()
             return
         if self._is_runaway() or not self._engine.async_start(start, context):
@@ -230,6 +235,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
         self._last_triggered = dt_util.utcnow()
         self.async_set_context(context)
+        # For the logbook, and for people who want to react to it.
         event = {
             ATTR_NAME: self.flow.alias,
             ATTR_ENTITY_ID: self.entity_id,

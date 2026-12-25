@@ -43,6 +43,7 @@ export class FlowPanel extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    // Home Assistant can take the panel away and put it back.
     if (this.hasUpdated) this._connect();
   }
 
@@ -59,6 +60,7 @@ export class FlowPanel extends LitElement {
 
   private _connect(): void {
     const { connection } = this.hass;
+    // Changes often come together, so get them in one go.
     const soon = () => {
       clearTimeout(this._timer);
       this._timer = setTimeout(() => void this._load(), 200);
@@ -75,6 +77,7 @@ export class FlowPanel extends LitElement {
     return old.states[flow.entity_id] !== this.hass.states[flow.entity_id];
   }
 
+  /** `hass` changes many times a second, most of that is not about flows. */
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
     if (this._open || changed.size > 1 || !changed.has("hass")) return true;
     const old = changed.get("hass");
@@ -190,6 +193,7 @@ export class FlowPanel extends LitElement {
       <div class="row">
         <a href=${path}
           @click=${(event: MouseEvent) => {
+            // These open a new tab, leave that to the browser.
             if (event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault();
             navigate(path);

@@ -37,6 +37,7 @@ def change_flow(
         for key in LINKS:
             targets = links[node.id].get(key, [])
             if targets == node.links.get(key, []):
+                # Leave it as it was written, such as a list with one node.
                 continue
             settings.pop(key, None)
             if targets:
@@ -58,9 +59,11 @@ def save_flow(config_dir: str, old: dict[str, Any], new: dict[str, Any]) -> None
     try:
         # Not the loader of Home Assistant, because only this one tells exactly
         # where everything is.
+        # One by one, because the first moves the text that the second looks for.
         for find_edits in (_link_edits, _layout_edits):
             root = yaml.compose(text, Loader=yaml.SafeLoader)
             edits = find_edits(text, root.value[index], old, new)
+            # From the back, so the places of the other changes stay right.
             for start, end, piece in sorted(edits, reverse=True):
                 text = text[:start] + piece + text[end:]
     except (AttributeError, IndexError, TypeError, ValueError, yaml.YAMLError) as err:
@@ -150,6 +153,7 @@ def _mapping_edits(
         return start, end, text[start:end]
 
     if mapping.flow_style:
+        # On one line the commas change too.
         inside = ", ".join([*(piece(pair)[2] for pair in kept), *added])
         return [(pairs[0][0].start_mark.index, _end(pairs[-1][1]), inside)]
 

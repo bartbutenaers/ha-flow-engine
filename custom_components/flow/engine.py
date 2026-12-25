@@ -56,7 +56,9 @@ from .run_log import Outcome, RunLog, Step, plain
 
 # Nodes that only look or remember. They can run before there is a run.
 _LEAD_IN = (NodeType.TRIGGER, NodeType.CONDITION, NodeType.VARIABLES)
+# These run without a pause, so a loop would block Home Assistant.
 _LEAD_IN_STEPS = 250
+# Not None, because a variable can be None.
 _MISSING = object()
 
 
@@ -79,6 +81,7 @@ class _Loop:
     outer: Any
 
 
+# Not the time, because two changes can happen at the same moment.
 _order = count()
 
 
@@ -151,6 +154,7 @@ class FlowRun:
         except* _StopRun:
             self._log.finish(Outcome.STOPPED)
         finally:
+            # Otherwise the panel shows them as waiting forever.
             for step in self._waiting_steps.values():
                 step.finish(Outcome.CANCELLED)
 
@@ -159,6 +163,7 @@ class FlowRun:
         """Let a path go its way."""
         if len(self._at) >= LIMIT_PATHS:
             raise _too_many_paths(path.node)
+        # Before it starts, or a wait_for_all node could go on without it.
         self._at[id(path)] = path.node
         self._group.create_task(
             self._async_walk(path), name=f"flow {self._flow.id} {path.node}"
@@ -182,6 +187,7 @@ class FlowRun:
                     " endless loop? Raise max_steps if this is intended"
                 )
             with self._log.step_for(node.id) as step:
+                # Otherwise this node also gets the details of the one before.
                 trace_clear()
                 port = await self._engine.async_execute(node, path, self._context, step)
                 targets = self._engine.follow(node, port, self._log)
@@ -261,6 +267,7 @@ class FlowEngine:
         self._conditions: dict[str, ConditionChecker] = {}
         self._scripts: dict[str, Script] = {}
         self._runs: list[asyncio.Task[None]] = []
+        # A lock lets waiting runs go in the order they came.
         self._queue = asyncio.Lock()
         self._logs: deque[RunLog] = deque(maxlen=STORED_RUNS)
         self._refusals: deque[RunLog] = deque(maxlen=STORED_REFUSALS)
@@ -293,6 +300,7 @@ class FlowEngine:
                     # Errors are reported once, by the run.
                     log_exceptions=False,
                     script_mode=MODE_PARALLEL,
+                    # Several paths can be at one node, and none of them may be refused.
                     max_runs=self.flow.max_steps * self.flow.max_runs,
                     running_description="flow node",
                 )
@@ -321,6 +329,7 @@ class FlowEngine:
         for run in runs:
             run.cancel()
         if runs:
+            # Not forever, because Home Assistant can be waiting for this.
             await asyncio.wait(runs, timeout=STOP_TIMEOUT)
 
     @callback
@@ -351,6 +360,7 @@ class FlowEngine:
                 if len(todo) + len(start.paths) > LIMIT_PATHS:
                     raise _too_many_paths(node.id)
         except Exception as err:
+            # A broken flow must not disturb what fired the trigger.
             self._report(err, start.log)
             start.paths.clear()
         if not start.paths:
@@ -411,6 +421,7 @@ class FlowEngine:
     ) -> None:
         """Run the flow and report what went wrong."""
         if previous:
+            # The old run must not undo what the new one does.
             await asyncio.wait(previous, timeout=STOP_TIMEOUT)
         run = FlowRun(self, context, start)
         try:
@@ -533,6 +544,7 @@ class FlowEngine:
         total = loop.count
         if total is not None and index > total:
             path.loops.pop(node.id, None)
+            # The loop around this one needs its own count back.
             if loop.outer is _MISSING:
                 path.variables.pop(CONF_REPEAT, None)
             else:
@@ -592,6 +604,7 @@ class FlowEngine:
         except (HomeAssistantError, probatio.Invalid) as err:
             return self._failed(node, step, err)
         except Exception as err:
+            # The flow says what to do when this fails, whatever the reason.
             if node.links.get(CONF_ON_ERROR):
                 return self._failed(node, step, err)
             raise
@@ -600,6 +613,7 @@ class FlowEngine:
         if result is None or script_execution_get() == "aborted":
             step.finish(Outcome.STOPPED)
             raise _StopRun
+        # Later nodes can use a response, or what a wait found.
         path.write(dict(result.variables))
         if node.links.get(CONF_ELSE) and not path.variables["wait"]["completed"]:
             step.finish(Outcome.NO)

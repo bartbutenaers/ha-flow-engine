@@ -28,6 +28,7 @@ export class FlowImport extends LitElement {
     return text(this.hass.language, key, values);
   }
 
+  /** `hass` changes many times a second, and nothing here needs that. */
   protected override shouldUpdate(changed: Map<PropertyKey, unknown>): boolean {
     return changed.size > 1 || !changed.has("hass") || !this.hasUpdated;
   }
@@ -49,7 +50,9 @@ export class FlowImport extends LitElement {
         type: "flow/convert",
         entity_id: automation.entity_id,
       });
+      // The person chose another one in the meantime.
       if (this._chosen !== automation) return;
+      // It is not a flow yet, but the drawing needs one.
       const flow: Flow = {
         flow_id: automation.entity_id,
         entity_id: "",

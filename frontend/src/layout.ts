@@ -101,7 +101,7 @@ export function edgesOf(nodes: FlowNodes): Edge[] {
   return edges;
 }
 
-/** Mark the connections that close a loop, starting from the triggers. */
+/** Mark the connections that close a loop. With those, the layers would never end. */
 function markLoops(nodes: FlowNodes, edges: Edge[]): string[] {
   const out = new Map<string, Edge[]>();
   for (const edge of edges) {
@@ -110,6 +110,7 @@ function markLoops(nodes: FlowNodes, edges: Edge[]): string[] {
   const state = new Map<string, "open" | "closed">();
   const order: string[] = [];
   const ids = Object.keys(nodes);
+  // Loose nodes too, because people make those while they are editing.
   const starts = [
     ...ids.filter((id) => nodes[id]!.type === "trigger"),
     ...ids.filter((id) => !edges.some((edge) => edge.to === id)),
@@ -187,6 +188,7 @@ function arrange(nodes: FlowNodes, edges: Edge[], nodeSize: number): Map<string,
   edges.forEach((edge, index) => {
     if (edge.back) return;
     let previous = edge.from;
+    // What goes wrong is drawn lower, so the lines cross less.
     const pull = Math.sign(SIDE[edge.port]) * (edge.port === "on_error" ? 2 : 1);
     for (let layer = layerOf.get(edge.from)! + 1; layer < layerOf.get(edge.to)!; layer++) {
       const id = `#${index}.${layer}`;
@@ -227,7 +229,7 @@ function arrange(nodes: FlowNodes, edges: Edge[], nodeSize: number): Map<string,
   return items;
 }
 
-/** Use the places from flows.yaml, if every node has one. */
+/** Use the places from flows.yaml. All or none, or nodes would end up on each other. */
 function savedPlaces(
   nodes: FlowNodes,
   layout: Record<string, unknown> | null,
@@ -274,6 +276,7 @@ export function draw(
   const topmost =
     Math.min(...ids.map((id) => middle.get(id)![1] - crossSize / 2), ...[...middle.values()].map((spot) => spot[1]));
   const hasLoop = edges.some((edge) => edge.back);
+  // A line that goes back needs some room at the side.
   const shift: Spot = [(hasLoop ? 40 : 0) - leftmost, -topmost];
   for (const [id, [main, cross]] of middle) {
     middle.set(id, [main + shift[0], cross + shift[1]]);
@@ -347,7 +350,6 @@ export function draw(
   const exits = ids.flatMap((from) =>
     portsOf(nodes[from]!).map((port): Exit => {
       const [main, cross] = middle.get(from)!;
-      // Errors leave in the middle of the bottom, see above.
       const at: Spot =
         port === "on_error"
           ? [main, cross + crossSize / 2]
@@ -366,6 +368,7 @@ export function draw(
   return { width: end.x, height: end.y, nodes: places, links, exits, origin: point(shift) };
 }
 
+/** Nobody sees the difference, and the page gets smaller. */
 const round = (value: number) => Math.round(value * 10) / 10;
 
 /** Straight lines with round corners. */

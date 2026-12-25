@@ -1,4 +1,7 @@
-"""Commands for the Flows panel. Only for administrators."""
+"""Commands for the Flows panel.
+
+Only for administrators, because a flow can control everything in the house.
+"""
 
 from __future__ import annotations
 

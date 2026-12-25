@@ -21,6 +21,7 @@ from homeassistant.util.ulid import ulid_now
 
 from .const import LOGGER, STORED_STEPS
 
+# Everything is kept in memory and sent to the browser, so keep it small.
 _MAX_TEXT = 500
 _MAX_ITEMS = 50
 _MAX_DEPTH = 6

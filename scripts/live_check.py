@@ -14,7 +14,9 @@ import tempfile
 import time
 
 COMPONENT = Path(__file__).resolve().parent.parent / "custom_components" / "flow"
+# Seconds. With more than this, people notice that everything hangs.
 MAX_DELAY = 0.25
+# Tells a crash on purpose from any other problem.
 CRASHED = 3
 
 # A port of its own, so this also works next to scripts/develop.

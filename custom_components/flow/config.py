@@ -126,6 +126,7 @@ class FlowConfig:
     trigger_variables: ScriptVariables | None
     nodes: dict[str, Node]
     raw: dict[str, Any]
+    # Worked out once, because runs need it after every step.
     reachable: dict[str, set[str]]
 
     @property
@@ -179,6 +180,7 @@ _REPEAT_SCHEMA = probatio.Any(
 def load_flows_file(config_dir: str) -> list[Any]:
     """Read flows.yaml. Runs in the executor."""
     path = os.path.join(config_dir, FLOWS_FILE)
+    # Normal for somebody who has no flows yet.
     if not os.path.exists(path):
         return []
     try:
@@ -199,6 +201,7 @@ def _targets(node_id: str, key: str, value: Any) -> list[str]:
     values = value if isinstance(value, list) else [value]
     if not all(isinstance(item, str) for item in values):
         raise FlowConfigError(f"Node '{node_id}': '{key}' must hold node ids")
+    # A target that is there twice would also run twice.
     return list(dict.fromkeys(values))
 
 
@@ -241,6 +244,7 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
     if not isinstance(raw, dict):
         raise FlowConfigError(f"Node '{node_id}' must hold settings")
 
+    # A copy, because `raw` is compared with the file later on.
     config = dict(raw)
     kind = _node_type(node_id, config)
 
@@ -290,6 +294,7 @@ async def _async_validate_settings(
         # Without an id of its own, `condition: trigger` can use the node id.
         config.setdefault(CONF_ID, node_id)
         triggers = await async_validate_trigger_config(hass, cv.TRIGGER_SCHEMA(config))
+        # The panel and the runs show which node started, so each needs its own.
         if len(triggers) != 1:
             raise FlowConfigError(f"Node '{node_id}' must hold exactly one trigger")
         return triggers[0]
@@ -298,6 +303,7 @@ async def _async_validate_settings(
     if kind in (NodeType.ACTION, NodeType.VARIABLES):
         return await async_validate_actions_config(hass, cv.SCRIPT_SCHEMA([config]))
 
+    # Home Assistant does not know these nodes, so typos have to be found here.
     known = {CONF_ALIAS, CONF_ENABLED, str(kind)}
     if kind is NodeType.STOP:
         known.add("error")
@@ -370,6 +376,7 @@ async def async_parse_flow(hass: HomeAssistant, raw: Any) -> FlowConfig:
     used = {node.id for node in flow.triggers}
     for node in flow.triggers:
         used |= reachable[node.id]
+    # Not an error, because somebody can still be working on it.
     if loose := sorted(set(nodes) - used):
         LOGGER.warning(
             "Flow '%s': no trigger leads to %s", flow.alias, ", ".join(loose)

@@ -91,6 +91,7 @@ class FlowManager:
             current = {entity.flow.id: entity for entity in self.component.entities}
             keep, new = await self._async_parse(raw_flows, current)
 
+            # The old ones go first, because a changed flow uses the same id again.
             for flow_id, entity in current.items():
                 if flow_id not in keep:
                     await entity.async_remove()
@@ -128,12 +129,14 @@ class FlowManager:
             raise FlowConfigError(f"There is no flow {flow_id}")
         old = entity.flow.raw
         new = change_flow(entity.flow, links, layout)
+        # Never write something that would not load.
         async with asyncio.timeout(LOAD_TIMEOUT):
             await async_parse_flow(self.hass, new)
         async with self._lock:
             await self.hass.async_add_executor_job(
                 save_flow, self.hass.config.config_dir, old, new
             )
+        # A flow with other connections becomes a new entity, which does not know this.
         was_on = entity.is_on
         await self.async_load(start_off=() if was_on else {flow_id})
         for entity in self.component.entities:
@@ -172,6 +175,7 @@ class FlowManager:
             await self._store.async_save({"count": count + 1})
         except Exception:
             LOGGER.exception("Cannot keep track of the starts of Home Assistant")
+            # Our own problem is no reason to leave the flows out.
             return True
         if count < SHORT_STARTS:
             return True
@@ -198,6 +202,7 @@ class FlowManager:
 
     def _forget_deleted(self, raw_flows: list[Any]) -> None:
         """Clean up after flows that are gone from the file, not invalid ones."""
+        # A typo must not cost a flow its area, its name or its history.
         ids = {str(raw.get(CONF_ID)) for raw in raw_flows if isinstance(raw, dict)}
         registry = er.async_get(self.hass)
         for item in list(registry.entities.values()):
@@ -231,6 +236,7 @@ class FlowManager:
                 keep.add(flow_id)
                 continue
             try:
+                # Home Assistant can be waiting for this to start.
                 async with asyncio.timeout(LOAD_TIMEOUT):
                     new.append(await async_parse_flow(self.hass, raw))
             except Exception as err:
@@ -281,6 +287,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register(hass)
     component = manager.component
     component.register_shutdown()
+    # Here and not with the entry, so automations that use them stay valid.
     component.async_register_entity_service(SERVICE_TURN_ON, None, "async_turn_on")
     component.async_register_entity_service(SERVICE_TURN_OFF, None, "async_turn_off")
     component.async_register_entity_service(SERVICE_TOGGLE, None, "async_toggle")
@@ -301,6 +308,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Load the flows."""
     manager = hass.data[DATA_MANAGER]
     await async_show_panel(hass)
+    # It runs already, so this is not a start that can fail.
     if hass.is_running:
         await manager.async_load_safely()
         return True

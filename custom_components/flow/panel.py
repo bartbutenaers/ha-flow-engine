@@ -12,6 +12,7 @@ from .const import DOMAIN, LOGGER, PANEL_URL
 
 _SCRIPT = Path(__file__).parent / "frontend" / "flow-panel.js"
 _SCRIPT_URL = f"/{DOMAIN}_static/flow-panel.js"
+# An address can be registered only once, also after a reload.
 _DATA_SERVED: HassKey[bool] = HassKey(f"{DOMAIN}_panel_served")
 
 
@@ -19,6 +20,7 @@ async def async_show_panel(hass: HomeAssistant) -> None:
     """Add the panel. Flows run without it, so a problem here is only logged."""
     if "frontend" not in hass.config.components:
         return
+    # Only here, because flows also work without a frontend.
     from homeassistant.components import panel_custom
     from homeassistant.components.http import StaticPathConfig
 
