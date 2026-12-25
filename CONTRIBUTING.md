@@ -16,6 +16,11 @@ everything; the first time takes some minutes. Then **Terminal > Run Task** offe
 - **Check everything**
 - **Sabotage Home Assistant**
 
+This also works in the browser, without installing anything: on GitHub choose **Code >
+Codespaces > Create codespace on main**. Start **Run Home Assistant** in the same way, and
+open port 8123 from the tab **Ports**. Leave that port on private, so only you can see it.
+Stop the codespace when you are done, because the free hours go on until then.
+
 Without a container you need Linux or macOS, [uv](https://docs.astral.sh/uv/),
 [Node.js](https://nodejs.org/) 22 and `scripts/setup`.
 

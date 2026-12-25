@@ -16,6 +16,17 @@ logger:
   logs:
     custom_components.flow: debug
 YAML
+  # GitHub Codespaces shows it through a proxy, which Home Assistant refuses otherwise.
+  if [ -n "${CODESPACES:-}" ]; then
+    cat >> dev/configuration.yaml <<'YAML'
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1
+    - 172.16.0.0/12
+YAML
+  fi
 fi
 [ -f dev/flows.yaml ] || cp examples/try_me.yaml dev/flows.yaml
 # Lets Home Assistant find custom_components in this folder.
