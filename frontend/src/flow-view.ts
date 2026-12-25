@@ -25,6 +25,7 @@ import {
   runDuration,
   toYaml,
 } from "./explain.ts";
+import "./flow-properties.ts";
 import "./flow-settings.ts";
 import type { Kind } from "./flow-settings.ts";
 import { portsOf } from "./layout.ts";
@@ -55,6 +56,7 @@ export class FlowView extends LitElement {
   @state() private _history: Flow[] = [];
   @state() private _saving = false;
   @state() private _leaving = false;
+  @state() private _deleting = false;
   @state() private _saveError?: string;
   @query("flow-canvas") private _canvas!: FlowCanvas;
 
@@ -96,6 +98,7 @@ export class FlowView extends LitElement {
       this._node = undefined;
       this._start = undefined;
       this._stopEditing();
+      if (!this.flow.flow_id) this._begin();
     }
     // This is what was saved.
     if (changed.has("flow") && this._saved) this._stopEditing();
@@ -115,6 +118,14 @@ export class FlowView extends LitElement {
   /** The nodes in the panel when this started, to notice other changes. */
   private _shown?: FlowNodes;
 
+  /** Start with an empty flow. */
+  private _begin(): void {
+    const alias = this._text("new_flow");
+    const layout = this.narrow ? null : {};
+    this._shown = this.flow.nodes;
+    this._original = this._draft = { ...this.flow, alias, layout, properties: { alias } };
+  }
+
   private async _edit(): Promise<void> {
     const { flow } = this;
     try {
@@ -128,7 +139,8 @@ export class FlowView extends LitElement {
       const layout = this.narrow ? flow.layout : this._canvas.places;
       this._version = full.version;
       this._shown = flow.nodes;
-      this._original = this._draft = { ...flow, nodes, layout };
+      const { properties } = full;
+      this._original = this._draft = { ...flow, nodes, layout, properties };
     } catch (err) {
       this._saveError = String((err as { message?: string })?.message ?? err);
     }
@@ -177,11 +189,12 @@ export class FlowView extends LitElement {
     this._draft = this._original = this._saveError = this._shown = undefined;
     this._history = [];
     this._subject = undefined;
-    this._saving = this._saved = this._leaving = false;
+    this._saving = this._saved = this._leaving = this._deleting = false;
   }
 
   private get _rebuilt(): boolean {
-    return this._draft?.nodes !== this._original?.nodes;
+    const [now, old] = [this._draft, this._original];
+    return now?.nodes !== old?.nodes || now?.properties !== old?.properties;
   }
 
   private get _dirty(): boolean {
@@ -200,15 +213,38 @@ export class FlowView extends LitElement {
   private _cancel(): void {
     // One wrong click must not lose the work.
     if (this._dirty && !this._leaving) this._leaving = true;
-    else this._stopEditing();
+    else this._leave();
+  }
+
+  private _leave(): void {
+    if (this.flow.flow_id) this._stopEditing();
+    else navigate(this.base);
+  }
+
+  private async _delete(): Promise<void> {
+    this._saving = true;
+    this._deleting = false;
+    try {
+      const { flow_id } = this.flow;
+      await this.hass.callWS({ type: "flow/delete", flow_id, version: this._version });
+      navigate(this.base, true);
+    } catch (err) {
+      this._saving = false;
+      const error = String((err as { message?: string })?.message ?? err);
+      this._saveError = this._text("delete_failed", { error });
+    }
   }
 
   private async _save(): Promise<void> {
-    if (!this._dirty) {
+    if (this.flow.flow_id && !this._dirty) {
       this._stopEditing();
       return;
     }
-    const { flow_id, layout } = this._draft!;
+    if (!Object.values(this._draft!.nodes).some((node) => node.type === "trigger")) {
+      this._saveError = this._text("new_flow_help");
+      return;
+    }
+    const { flow_id, layout, properties } = this._draft!;
     const old = this._original!;
     const nodes = Object.fromEntries(
       Object.entries(this._draft!.nodes).map(([id, { links, config }]) => [
@@ -223,13 +259,14 @@ export class FlowView extends LitElement {
     try {
       // On a phone the nodes are shown in other places, that are not kept.
       const places = this.narrow ? layout : this._canvas.places;
-      await this.hass.callWS({
-        type: "flow/save",
-        flow_id,
-        version: this._version,
-        nodes,
-        ...(places && { layout: places }),
-      });
+      const change = { nodes, properties, ...(places && { layout: places }) };
+      if (!flow_id) {
+        const added = await this.hass.callWS<{ flow_id: string }>({ type: "flow/create", ...change });
+        // Going back must not lead to an empty flow again.
+        navigate(`${this.base}/${encodeURIComponent(added.flow_id)}`, true);
+        return;
+      }
+      await this.hass.callWS({ type: "flow/save", flow_id, version: this._version, ...change });
       this._saved = true;
     } catch (err) {
       this._saving = false;
@@ -240,7 +277,7 @@ export class FlowView extends LitElement {
 
   /** The browser asks if the page may be closed. */
   private _unload = (event: BeforeUnloadEvent): void => {
-    if (this._dirty) event.preventDefault();
+    if (this._dirty && !this._saving) event.preventDefault();
   };
 
   override connectedCallback(): void {
@@ -279,6 +316,7 @@ export class FlowView extends LitElement {
 
   private async _load(): Promise<void> {
     clearTimeout(this._timer);
+    if (!this.flow.flow_id) return;
     const flowId = this.flow.flow_id;
     try {
       const runs = await this.hass.callWS<Run[]>({ type: "flow/runs", flow_id: flowId });
@@ -376,7 +414,7 @@ export class FlowView extends LitElement {
             <section class="card" role="alert">
               <p>${this._text("edit_leave")}</p>
               <div class="start">
-                <button class="plain" @click=${this._stopEditing}>${this._text("edit_discard")}</button>
+                <button class="plain" @click=${this._leave}>${this._text("edit_discard")}</button>
                 <button class="main" @click=${() => (this._leaving = false)}>
                   ${this._text("edit_continue")}
                 </button>
@@ -387,7 +425,7 @@ export class FlowView extends LitElement {
       ${error ? html`<section class="card error" role="alert">${error}</section>` : nothing}
       ${busy ? html`<section class="card" role="status">${this._text("edit_busy")}</section>` : nothing}
       ${this._node ? keyed(this._node, this._settings(draft, this._node)) : nothing}
-      ${this._node ? this._connections(draft, this._node) : nothing}
+      ${this._node ? this._connections(draft, this._node) : this._properties(draft)}
       <section class="card add">
         <h2>${this._text("add_node")}</h2>
         <div class="kinds">${(["trigger", "condition", "action"] as Kind[]).map(
@@ -429,12 +467,65 @@ export class FlowView extends LitElement {
 
   private _settings(draft: Flow, id: string) {
     const { type, config } = draft.nodes[id]!;
-    if (type === "wait_for_all") return nothing;
-    if (type === "repeat") return this._repeat(id, config);
+    if (type === "repeat" || type === "wait_for_all") return this._own(id, config);
     const kind = type === "trigger" || type === "condition" ? type : "action";
     return html`
       <flow-settings .hass=${this.hass} .kind=${kind} .config=${config} .narrow=${this.narrow}
         @configs=${(event: CustomEvent<Settings[]>) => this._set(id, event.detail)}></flow-settings>
+    `;
+  }
+
+  private _properties(draft: Flow) {
+    return html`
+      <section class="card properties">
+        <h2>${this._text("properties")}</h2>
+        <flow-properties .hass=${this.hass} .properties=${draft.properties}
+          @properties=${({ detail }: CustomEvent<Settings>) => {
+            const alias = String(detail["alias"] ?? draft.flow_id);
+            this._change({ ...draft, alias, properties: detail }, "properties");
+          }}></flow-properties>
+        ${this._deleting
+          ? html`
+              <div role="alert">
+                <p>${this._text("delete_sure", { name: this.flow.alias })}</p>
+                <div class="start">
+                  <button class="plain" @click=${() => (this._deleting = false)}>
+                    ${this._text("cancel")}
+                  </button>
+                  <button class="plain remove" @click=${this._delete}>${this._text("delete_yes")}</button>
+                </div>
+              </div>
+            `
+          : draft.flow_id
+            ? html`
+                <button class="plain remove" ?disabled=${this._saving}
+                  @click=${() => (this._deleting = true)}>
+                  ${icon(mdiDelete)} ${this._text("delete_flow")}
+                </button>
+              `
+            : nothing}
+      </section>
+    `;
+  }
+
+  private _own(id: string, config: Settings) {
+    return html`
+      <section class="card">
+        <ha-selector
+          .hass=${this.hass}
+          .label=${this._text("name")}
+          .selector=${{ text: {} }}
+          .value=${config["alias"] ?? ""}
+          .required=${false}
+          @value-changed=${(event: CustomEvent<{ value?: string }>) => {
+            event.stopPropagation();
+            const { alias: _, ...rest } = config;
+            const alias = event.detail.value;
+            this._set(id, [alias ? { alias, ...rest } : rest]);
+          }}
+        ></ha-selector>
+        ${"repeat" in config ? this._repeat(id, config) : nothing}
+      </section>
     `;
   }
 
@@ -443,7 +534,6 @@ export class FlowView extends LitElement {
     const repeat = (config["repeat"] ?? {}) as Settings;
     const simple = !("for_each" in repeat) && typeof repeat["count"] !== "string";
     return html`
-      <section class="card">
         <ha-selector
           .hass=${this.hass}
           .label=${simple ? this._text("repeat_times") : ""}
@@ -457,7 +547,6 @@ export class FlowView extends LitElement {
             this._set(id, [{ ...config, repeat: next }]);
           }}
         ></ha-selector>
-      </section>
     `;
   }
 
@@ -761,6 +850,10 @@ export class FlowView extends LitElement {
       section > .plain {
         width: 100%;
         margin-top: 8px;
+      }
+      /* A long form, that must not hide how to add a node. */
+      :host([narrow]) .properties {
+        order: 1;
       }
       .kinds {
         display: flex;

@@ -5,6 +5,7 @@ import {
   mdiChevronRight,
   mdiImport,
   mdiMenu,
+  mdiPlus,
   mdiRefresh,
   mdiSitemap,
 } from "@mdi/js";
@@ -20,6 +21,19 @@ import { icon, navigate, outcomeIcon, styles } from "./ui.ts";
 
 /** Not a flow id, because those cannot be followed by another part. */
 export const IMPORT_PATH = "-/import";
+const NEW_PATH = "-/new";
+
+/** A flow without an id does not exist yet, `flow-view.ts` starts to edit it at once. */
+const NEW_FLOW: Flow = {
+  flow_id: "",
+  entity_id: "",
+  alias: "",
+  description: null,
+  mode: "single",
+  nodes: {},
+  layout: null,
+  last_run: null,
+};
 
 @customElement("flow-panel")
 export class FlowPanel extends LitElement {
@@ -29,6 +43,8 @@ export class FlowPanel extends LitElement {
 
   @state() private _data?: FlowList;
   @state() private _error?: string;
+  /** A flow in the address that is really not there, also after looking again. */
+  @state() private _gone?: string;
 
   private _unsubscribe: Promise<() => void>[] = [];
   private _timer?: ReturnType<typeof setTimeout>;
@@ -113,6 +129,19 @@ export class FlowPanel extends LitElement {
     return id ? decodeURIComponent(id) : undefined;
   }
 
+  private _find(id: string | undefined): Flow | undefined {
+    return this._data?.flows.find((flow) => flow.flow_id === id);
+  }
+
+  protected override updated(): void {
+    const open = this._open;
+    if (!this._data || !open || open === "-" || open === this._gone || this._find(open)) return;
+    // It can be one that was just added.
+    void this._load().then(() => {
+      if (!this._find(open)) this._gone = open;
+    });
+  }
+
   protected override render() {
     if (this.route?.path === `/${IMPORT_PATH}`) {
       return html`
@@ -120,8 +149,8 @@ export class FlowPanel extends LitElement {
       `;
     }
     const open = this._open;
-    const flow = this._data?.flows.find((item) => item.flow_id === open);
-    if (open && flow) {
+    const flow = this.route?.path === `/${NEW_PATH}` ? NEW_FLOW : this._find(open);
+    if (flow) {
       return html`
         <flow-view
           .hass=${this.hass}
@@ -141,6 +170,10 @@ export class FlowPanel extends LitElement {
           ${icon(mdiMenu)}
         </button>
         <h1>${this._text("flows")}</h1>
+        <button class="round" title=${this._text("new_flow")} aria-label=${this._text("new_flow")}
+          @click=${() => navigate(`${this._base}/${NEW_PATH}`)}>
+          ${icon(mdiPlus)}
+        </button>
         <button class="round" title=${this._text("convert")} aria-label=${this._text("convert")}
           @click=${() => navigate(`${this._base}/${IMPORT_PATH}`)}>
           ${icon(mdiImport)}
@@ -150,18 +183,18 @@ export class FlowPanel extends LitElement {
           ${icon(mdiRefresh)}
         </button>
       </header>
-      <main>${this._list(Boolean(open))}</main>
+      <main>${this._list(open)}</main>
     `;
   }
 
-  private _list(gone: boolean) {
+  private _list(open?: string) {
     if (this._error) {
       return html`<p class="message">${this._text("load_failed", { error: this._error })}</p>`;
     }
-    if (!this._data) return html`<p class="message">${this._text("loading")}</p>`;
+    if (!this._data || (open && open !== this._gone)) return html`<p class="message">${this._text("loading")}</p>`;
     const { flows, problems } = this._data;
     return html`
-      ${gone ? html`<p class="message">${this._text("gone")}</p>` : nothing}
+      ${open ? html`<p class="message">${this._text("gone")}</p>` : nothing}
       ${problems.map(
         (problem) => html`
           <div class="card problem" role="alert">

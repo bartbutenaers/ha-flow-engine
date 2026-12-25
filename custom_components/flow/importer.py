@@ -83,8 +83,14 @@ def to_yaml(flow: Mapping[str, Any]) -> str:
     text = yaml_util.dump([flow])
     # Better refuse than add a flow that does something else.
     if yaml_util.parse_yaml(text) != [flow]:
-        raise ConvertError("This automation cannot be written as YAML")
+        raise ConvertError("This cannot be written as YAML")
     return text
+
+
+def import_flow(config_dir: str, flow: Mapping[str, Any]) -> None:
+    """Add a converted automation to flows.yaml. Runs in the executor."""
+    _refuse_secrets(config_dir, flow)
+    append_flow(config_dir, flow)
 
 
 def append_flow(config_dir: str, flow: Mapping[str, Any]) -> None:
@@ -92,7 +98,6 @@ def append_flow(config_dir: str, flow: Mapping[str, Any]) -> None:
 
     What is in there stays exactly as it is, comments included.
     """
-    _refuse_secrets(config_dir, flow)
     path = Path(config_dir) / FLOWS_FILE
     present = load_flows_file(config_dir)
     if any(isinstance(item, dict) and item.get("id") == flow["id"] for item in present):
@@ -122,7 +127,8 @@ def write_flows(config_dir: str, text: str, wanted: list[Any]) -> None:
         result = None
     finally:
         draft.unlink(missing_ok=True)
-    if result != wanted:
+    # Without flows only comments are left, which is nothing at all.
+    if (result or []) != wanted:
         raise HomeAssistantError(
             f"{FLOWS_FILE} is written in a way that the panel cannot change"
         )

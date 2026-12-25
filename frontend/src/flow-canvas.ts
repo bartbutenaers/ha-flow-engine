@@ -433,6 +433,9 @@ export class FlowCanvas extends LitElement {
             : nothing}
         </div>
       </div>
+      ${this.editing && !drawing.nodes.size
+        ? html`<div class="hint words card" role="status">${this._text("new_flow_help")}</div>`
+        : nothing}
       ${this._from
         ? html`
             <div class="hint card" role="status">
@@ -729,8 +732,12 @@ export class FlowCanvas extends LitElement {
         gap: 4px;
         width: max-content;
         max-width: calc(100% - 24px);
-        padding-left: 16px;
+        min-height: 40px;
+        padding: 0 0 0 16px;
         transform: translateX(-50%);
+      }
+      .hint.words {
+        padding: 8px 16px;
       }
       .badge {
         position: absolute;

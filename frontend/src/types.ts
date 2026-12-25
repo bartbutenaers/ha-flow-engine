@@ -49,6 +49,8 @@ export interface Flow {
   mode: string;
   nodes: FlowNodes;
   layout: Record<string, unknown> | null;
+  /** Only while editing, see `FlowConfig`. */
+  properties?: Settings;
   last_run: RunSummary | null;
 }
 
@@ -56,6 +58,7 @@ export interface Flow {
 export interface FlowConfig {
   version: string;
   nodes: Record<string, Settings>;
+  properties: Settings;
 }
 
 export interface Problem {

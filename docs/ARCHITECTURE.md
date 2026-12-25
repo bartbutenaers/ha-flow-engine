@@ -22,7 +22,7 @@ are removed when automations are reloaded, and the trace commands only accept
 | `__init__.py` | Loading, reloading, Repairs, actions |
 | `convert.py` | Turns a classic automation into a flow |
 | `importer.py` | Lists the automations, and adds one to `flows.yaml` |
-| `editor.py` | Changes nodes, connections and places of a flow in `flows.yaml` |
+| `editor.py` | Adds, changes and removes flows in `flows.yaml` for the panel |
 | `logbook.py` | Tells the logbook which flow did something |
 | `run_log.py` | Remembers the last runs, in memory |
 | `websocket_api.py` | The commands for the panel, such as `flow/list` and `flow/save`. Administrators only |
@@ -77,6 +77,11 @@ that Home Assistant can edit works here, now and later. Two things look inside t
 elements: opening the settings at once, and hiding the button for one more. When that
 stops working after an update, people can still do it by hand.
 
+A new flow is an empty draft without an id. `flow/create` gives it one, made from its
+name. After that the id never changes, also not with the name. `flow/delete` removes a
+flow from the file and forgets its entity. The form with the name, mode and other
+properties leaves out what is the default, see `properties.ts`.
+
 What has steps inside it, such as `choose`, is refused when somebody adds it. That is what
 the connections are for.
 
@@ -97,9 +102,9 @@ Before anything is written:
 The flow is then loaded again, which stops its runs. It stays on or off. When only the
 places changed it just goes on.
 
-`portsOf` in `layout.ts` and `typeOf` in `nodes.ts` have to match `_ALLOWED_LINKS` and
-`_node_type` in `config.py`. Saved places are only used on a wide screen, because a phone
-draws from top to bottom.
+These have to match `config.py`: `portsOf` in `layout.ts` with `_ALLOWED_LINKS`, `typeOf`
+in `nodes.ts` with `_node_type`, and `DEFAULTS` in `properties.ts` with `_FLOW_SCHEMA`.
+Saved places are only used on a wide screen, because a phone draws from top to bottom.
 
 ## Classic automations
 
@@ -179,5 +184,4 @@ missed.
 
 ## Not there yet
 
-Making or removing a whole flow in the panel, and changing its name, mode and other
-properties.
+Copying a whole flow in the panel, and looking for one in a long list.

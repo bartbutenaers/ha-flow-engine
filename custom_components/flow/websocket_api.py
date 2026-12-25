@@ -15,7 +15,7 @@ import probatio
 
 from .config import LINKS, FlowConfig
 from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN, SIGNAL_RUNS
-from .editor import settings_of, version_of
+from .editor import properties_of, settings_of, version_of
 from .importer import async_convert, async_list_automations, to_yaml
 from .run_log import plain
 
@@ -34,6 +34,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_import)
     websocket_api.async_register_command(hass, websocket_config)
     websocket_api.async_register_command(hass, websocket_save)
+    websocket_api.async_register_command(hass, websocket_create)
+    websocket_api.async_register_command(hass, websocket_delete)
 
 
 def _graph(flow: FlowConfig) -> dict[str, Any]:
@@ -210,7 +212,11 @@ def websocket_config(
                 node.id: settings_of(flow.raw["flow"][node.key])
                 for node in flow.nodes.values()
             }
-            result = {"version": version_of(flow.raw), "nodes": nodes}
+            result = {
+                "version": version_of(flow.raw),
+                "nodes": nodes,
+                "properties": properties_of(flow.raw),
+            }
             connection.send_result(msg["id"], result)
             return
     connection.send_error(
@@ -218,21 +224,33 @@ def websocket_config(
     )
 
 
+_NODES = {
+    str: {
+        probatio.Required("links"): {probatio.In(LINKS): [str]},
+        # Only when they changed, so the rest stays as it was written.
+        probatio.Optional("settings"): dict,
+    }
+}
+_LAYOUT = {str: probatio.All([int], probatio.Length(min=2, max=2))}
+
+
+def _send_error(
+    connection: websocket_api.ActiveConnection, msg: dict[str, Any], err: Exception
+) -> None:
+    """Tell why something is not saved."""
+    # A timeout has no text of its own.
+    reason = str(err) or type(err).__name__
+    connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, reason)
+
+
 @websocket_api.websocket_command(
     {
         probatio.Required("type"): f"{DOMAIN}/save",
         probatio.Required("flow_id"): str,
         probatio.Required("version"): str,
-        probatio.Required("nodes"): {
-            str: {
-                probatio.Required("links"): {probatio.In(LINKS): [str]},
-                # Only when they changed, so the rest stays as it was written.
-                probatio.Optional("settings"): dict,
-            }
-        },
-        probatio.Optional("layout"): {
-            str: probatio.All([int], probatio.Length(min=2, max=2))
-        },
+        probatio.Required("nodes"): _NODES,
+        probatio.Optional("properties"): dict,
+        probatio.Optional("layout"): _LAYOUT,
     }
 )
 @websocket_api.require_admin
@@ -242,14 +260,65 @@ async def websocket_save(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Change the nodes of a flow, and where they are."""
+    """Change a flow, and where its nodes are."""
     try:
         await hass.data[DATA_MANAGER].async_save(
-            msg["flow_id"], msg["version"], msg["nodes"], msg.get("layout")
+            msg["flow_id"],
+            msg["version"],
+            msg["nodes"],
+            msg.get("properties"),
+            msg.get("layout"),
         )
     except (HomeAssistantError, OSError) as err:
-        # A timeout has no text of its own.
-        reason = str(err) or type(err).__name__
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, reason)
+        _send_error(connection, msg, err)
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/create",
+        probatio.Required("nodes"): _NODES,
+        probatio.Required("properties"): dict,
+        probatio.Optional("layout"): _LAYOUT,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_create(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add a new flow."""
+    try:
+        flow_id = await hass.data[DATA_MANAGER].async_create(
+            msg["nodes"], msg["properties"], msg.get("layout")
+        )
+    except (HomeAssistantError, OSError) as err:
+        _send_error(connection, msg, err)
+        return
+    connection.send_result(msg["id"], {"flow_id": flow_id})
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/delete",
+        probatio.Required("flow_id"): str,
+        probatio.Required("version"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Remove a flow."""
+    try:
+        await hass.data[DATA_MANAGER].async_delete(msg["flow_id"], msg["version"])
+    except (HomeAssistantError, OSError) as err:
+        _send_error(connection, msg, err)
         return
     connection.send_result(msg["id"])

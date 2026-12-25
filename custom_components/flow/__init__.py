@@ -43,9 +43,9 @@ from .const import (
     SHORT_STARTS,
     STABLE_AFTER,
 )
-from .editor import change_flow, save_flow, version_of
+from .editor import change_flow, create_flow, new_flow, save_flow, version_of
 from .entity import FlowEntity
-from .importer import append_flow, async_convert
+from .importer import async_convert, import_flow
 from .panel import async_hide_panel, async_show_panel
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -109,7 +109,7 @@ class FlowManager:
         raw, flow = await async_convert(self.hass, entity_id)
         async with self._lock:
             await self.hass.async_add_executor_job(
-                append_flow, self.hass.config.config_dir, raw
+                import_flow, self.hass.config.config_dir, raw
             )
         await self.async_load(start_off={flow.id})
         # Write down now that it is off. After a crash it would be on otherwise.
@@ -121,18 +121,13 @@ class FlowManager:
         flow_id: str,
         version: str,
         nodes: Mapping[str, Mapping[str, Any]],
+        properties: Mapping[str, Any] | None,
         layout: Mapping[str, list[int]] | None,
     ) -> None:
-        """Give a flow other nodes and places. It stays on or off."""
-        entity = next(
-            (e for e in self.component.entities if e.flow.id == flow_id), None
-        )
-        if entity is None:
-            raise FlowConfigError(f"There is no flow {flow_id}")
+        """Give a flow other nodes, properties and places. It stays on or off."""
+        entity = self._unchanged(flow_id, version)
         old = entity.flow.raw
-        if version != version_of(old):
-            raise HomeAssistantError("The flow was changed in the meantime")
-        new = change_flow(entity.flow, nodes, layout)
+        new = change_flow(entity.flow, nodes, properties, layout)
         # Never write something that would not load.
         async with asyncio.timeout(LOAD_TIMEOUT):
             await async_parse_flow(self.hass, new)
@@ -143,9 +138,55 @@ class FlowManager:
         # A flow with other nodes becomes a new entity, which does not know this.
         was_on = entity.is_on
         await self.async_load(start_off=() if was_on else {flow_id})
+        # With `initial_state: false` it is off now.
+        if was_on:
+            await self._async_ensure_on(flow_id)
+
+    async def async_create(
+        self,
+        nodes: Mapping[str, Mapping[str, Any]],
+        properties: Mapping[str, Any],
+        layout: Mapping[str, list[int]] | None,
+    ) -> str:
+        """Add a new flow, that is on as a new automation is. Returns its id."""
+        config_dir = self.hass.config.config_dir
+        async with self._lock:
+            present = await self.hass.async_add_executor_job(
+                load_flows_file, config_dir
+            )
+            raw = new_flow(present, nodes, properties, layout)
+            # Never write something that would not load.
+            async with asyncio.timeout(LOAD_TIMEOUT):
+                flow = await async_parse_flow(self.hass, raw)
+            await self.hass.async_add_executor_job(create_flow, config_dir, raw)
+        await self.async_load()
+        # A flow with this name that was removed before can have been off.
+        if flow.initial_state is not False:
+            await self._async_ensure_on(flow.id)
+        return flow.id
+
+    async def async_delete(self, flow_id: str, version: str) -> None:
+        """Remove a flow, also from the file."""
+        old = self._unchanged(flow_id, version).flow.raw
+        async with self._lock:
+            await self.hass.async_add_executor_job(
+                save_flow, self.hass.config.config_dir, old, None
+            )
+        await self.async_load()
+
+    def _unchanged(self, flow_id: str, version: str) -> FlowEntity:
+        """Return a flow, if it still is what the person has seen."""
         for entity in self.component.entities:
-            # With `initial_state: false` it is off now.
-            if entity.flow.id == flow_id and was_on and not entity.is_on:
+            if entity.flow.id == flow_id:
+                if version != version_of(entity.flow.raw):
+                    raise HomeAssistantError("The flow was changed in the meantime")
+                return entity
+        raise FlowConfigError(f"There is no flow {flow_id}")
+
+    async def _async_ensure_on(self, flow_id: str) -> None:
+        """Switch a flow on if it is not."""
+        for entity in self.component.entities:
+            if entity.flow.id == flow_id and entity.available and not entity.is_on:
                 await entity.async_turn_on()
 
     async def async_load_safely(self) -> None:

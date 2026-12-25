@@ -15,7 +15,7 @@ from test_panel import ask
 
 from custom_components.flow import websocket_api as api
 from custom_components.flow.const import DOMAIN
-from custom_components.flow.importer import append_flow
+from custom_components.flow.importer import append_flow, import_flow
 
 HALL = {
     "id": "100",
@@ -154,7 +154,7 @@ def test_secrets_are_not_copied(tmp_path):
     (Path(tmp_path) / "flows.yaml").write_text("- id: x\n  key: !secret door\n")
     leak = {**FLOW, "flow": {"a": {"data": [{"code": "very-secret"}]}}}
     with pytest.raises(HomeAssistantError, match="secret 'door'"):
-        append_flow(str(tmp_path), leak)
-    append_flow(str(tmp_path), FLOW)
+        import_flow(str(tmp_path), leak)
+    import_flow(str(tmp_path), FLOW)
     assert "!secret door" in (tmp_path / "flows.yaml").read_text()
     assert not (tmp_path / "flows.yaml.new").exists()

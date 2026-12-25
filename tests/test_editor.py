@@ -10,7 +10,7 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_mock_service,
 )
-from test_flow import names, settle
+from test_flow import START, names, settle
 from test_import import command
 from test_panel import ask, runs
 
@@ -356,3 +356,99 @@ def test_add_and_remove_on_one_line(tmp_path):
         '[{id: a, flow: {s: {trigger: event, event_type: x, next: "on"},'
         ' "on": {stop: "Klaar", error: 1}}}]'
     )
+
+
+async def test_change_properties(hass, setup):
+    links = links_of(hass)
+    assert config_of(hass)["properties"] == {"alias": "One"}
+    properties = {"alias": "Two", "mode": "queued", "max": 3}
+    assert await save(hass, links, properties=properties) is None
+    assert "  alias: Two\n  mode: queued\n  max: 3\n  flow:\n" in setup.read_text()
+    assert hass.states.get("flow.one").attributes["friendly_name"] == "Two"
+
+    assert await save(hass, links, properties={"alias": "One"}) is None
+    assert setup.read_text() == FILE
+    assert "mode" in await save(hass, links, properties={"mode": "often"})
+    assert "Not a property: id" in await save(hass, links, properties={"id": "x"})
+    assert setup.read_text() == FILE
+
+
+NEW_NODES = {
+    "start": {"links": {"next": ["a"]}, "settings": START},
+    "a": {"links": {}, "settings": {"action": "test.mark", "data": {"name": "new"}}},
+}
+
+
+async def create(hass, alias="Other", nodes=None, **properties):
+    """Make a flow as the panel does."""
+    return await command(
+        hass,
+        api.websocket_create,
+        nodes=nodes or NEW_NODES,
+        properties={"alias": alias, **properties},
+        layout={"start": [0, 0], "a": [320, 0]},
+    )
+
+
+async def test_create_a_flow(hass, setup):
+    calls = async_mock_service(hass, "test", "mark")
+    # The id is taken already, by a flow without a name.
+    assert await create(hass) == {"flow_id": "other_2"}
+    text = setup.read_text()
+    assert text.startswith(FILE)
+    assert "- id: other_2\n  alias: Other\n  flow:\n" in text
+    assert text.endswith("\n  layout:\n    start: [0, 0]\n    a: [320, 0]\n")
+    hass.bus.async_fire("go")
+    await settle(hass)
+    assert "new" in names(calls)
+
+    assert await create(hass, "!") == {"flow_id": "unknown"}
+    assert await create(hass, "Off", initial_state=False) == {"flow_id": "off"}
+    assert hass.states.get("flow.off").state == "off"
+    text = setup.read_text()
+    assert "no trigger" in await create(hass, nodes={"a": NEW_NODES["a"]})
+    assert setup.read_text() == text
+
+
+async def test_delete_a_flow(hass, setup):
+    version = config_of(hass)["version"]
+    gone = {"flow_id": "one", "version": version}
+    old = {**gone, "version": "old"}
+    assert "in the meantime" in await command(hass, api.websocket_delete, **old)
+    assert await command(hass, api.websocket_delete, **gone) is None
+    head, tail = FILE.index("- id: one"), FILE.index("\n# At the end")
+    assert setup.read_text() == FILE[:head] + FILE[tail:]
+    assert hass.states.get("flow.one") is None
+
+    # The last one, after which a new one can be added.
+    gone = ask(hass, api.websocket_config, flow_id="other")
+    gone = {"flow_id": "other", "version": gone["version"]}
+    assert await command(hass, api.websocket_delete, **gone) is None
+    assert setup.read_text() == "# My flows\n\n\n# At the end\n"
+    assert not hass.states.async_all("flow")
+    assert await create(hass, "One") == {"flow_id": "one"}
+    assert setup.read_text().startswith("# My flows\n# At the end\n- id: one\n")
+
+
+async def test_a_new_flow_is_on_whatever_was_there_before(hass, setup):
+    target = {"entity_id": "flow.one"}
+    await hass.services.async_call(DOMAIN, "turn_off", target, blocking=True)
+    gone = {"flow_id": "one", "version": config_of(hass)["version"]}
+    assert await command(hass, api.websocket_delete, **gone) is None
+    assert await create(hass, "One") == {"flow_id": "one"}
+    assert hass.states.get("flow.one").state == "on"
+
+
+@pytest.mark.parametrize(
+    ("text", "result"),
+    [
+        (SHORT, "[]"),
+        (SHORT[:-1] + ", {id: b}]", "[{id: b}]"),
+        ("- id: z\n" + SHORT[1:-1].join(["- ", ""]), "- id: z\n"),
+    ],
+)
+def test_delete_from_other_ways_to_write(tmp_path, text, result):
+    path = tmp_path / "flows.yaml"
+    path.write_text(text)
+    save_flow(str(tmp_path), OLD, None)
+    assert path.read_text() == result
