@@ -85,5 +85,6 @@ halfway.
   `continue_on_timeout: false` stops the whole run.
 - **`stop`** ends the whole run.
 - **`enabled: false`** skips a node. A condition then counts as met.
+- **`note`** is for people, as in an automation. The engine ignores it.
 - **The trigger id** is the node id, unless the trigger has an `id`, so `condition: trigger` works with it.
 - **Switching a flow off**, and a restart of Home Assistant, stops running flows.

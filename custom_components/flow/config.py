@@ -18,7 +18,13 @@ from pathlib import Path
 import re
 from typing import Any
 
-from homeassistant.const import CONF_ALIAS, CONF_ENABLED, CONF_ID, CONF_MODE
+from homeassistant.const import (
+    CONF_ALIAS,
+    CONF_ENABLED,
+    CONF_ID,
+    CONF_MODE,
+    CONF_NOTE,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -304,7 +310,7 @@ async def _async_validate_settings(
         return await async_validate_actions_config(hass, cv.SCRIPT_SCHEMA([config]))
 
     # Home Assistant does not know these nodes, so typos have to be found here.
-    known = {CONF_ALIAS, CONF_ENABLED, str(kind)}
+    known = {CONF_ALIAS, CONF_ENABLED, CONF_NOTE, str(kind)}
     if kind is NodeType.STOP:
         known.add("error")
     if unknown := set(config) - known:

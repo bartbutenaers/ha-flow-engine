@@ -1,12 +1,14 @@
-"""Change the connections and places of a flow in flows.yaml.
+"""Change a flow in flows.yaml.
 
-Only the lines they are on are written again. All other text stays as somebody wrote
-it, with comments and ``!secret``.
+Only the settings that changed are written again. All other text stays as somebody
+wrote it, with comments and ``!secret``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from hashlib import sha256
+import json
 from pathlib import Path
 from typing import Any
 
@@ -23,29 +25,61 @@ type _Edit = tuple[int, int, str]
 type _Pair = tuple[yaml.Node, yaml.Node]
 
 
+def version_of(raw: Mapping[str, Any]) -> str:
+    """Return something that changes when a flow does something else.
+
+    By this, nobody can overwrite what another person did in the meantime.
+    """
+    settings = {key: value for key, value in raw.items() if key != CONF_LAYOUT}
+    return sha256(repr(settings).encode()).hexdigest()
+
+
+def settings_of(node: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a node without its connections."""
+    return {key: value for key, value in node.items() if key not in LINKS}
+
+
 def change_flow(
     flow: FlowConfig,
-    links: Mapping[str, Mapping[str, list[str]]],
+    nodes: Mapping[str, Mapping[str, Any]],
     layout: Mapping[str, list[int]] | None,
 ) -> dict[str, Any]:
-    """Return the settings of a flow with other connections, and other places."""
-    if set(links) != set(flow.nodes):
-        raise HomeAssistantError("The flow has other nodes by now")
-    nodes = dict(flow.raw[CONF_FLOW])
-    for node in flow.nodes.values():
-        settings = dict(nodes[node.key])
-        for key in LINKS:
-            targets = links[node.id].get(key, [])
-            if targets == node.links.get(key, []):
-                # Leave it as it was written, such as a list with one node.
-                continue
-            settings.pop(key, None)
-            if targets:
-                settings[key] = targets[0] if len(targets) == 1 else targets
-        nodes[node.key] = settings
-    result = {**flow.raw, CONF_FLOW: nodes}
+    """Return a flow with other nodes, and other places. Nodes left out are gone."""
+    old = flow.raw[CONF_FLOW]
+    new = {
+        node.key: _change_node(node.id, old[node.key], node.links, nodes[node.id])
+        for node in flow.nodes.values()
+        if node.id in nodes
+    }
+    for node_id, change in nodes.items():
+        if node_id not in flow.nodes:
+            new[node_id] = _change_node(node_id, {}, {}, change)
+    result = {**flow.raw, CONF_FLOW: new}
     if layout is not None:
         result[CONF_LAYOUT] = dict(layout)
+    return result
+
+
+def _change_node(
+    node_id: str,
+    before: Mapping[str, Any],
+    links: Mapping[str, list[str]],
+    change: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Return the settings and connections of one node."""
+    result = dict(change.get("settings", settings_of(before)))
+    if found := [key for key in LINKS if key in result]:
+        raise HomeAssistantError(
+            f"Node '{node_id}': draw a connection instead of writing '{found[0]}'"
+        )
+    for key in LINKS:
+        targets = change["links"].get(key, [])
+        if targets == links.get(key, []):
+            # Leave it as it was written, such as a list with one node.
+            if key in before:
+                result[key] = before[key]
+        elif targets:
+            result[key] = targets[0] if len(targets) == 1 else targets
     return result
 
 
@@ -59,8 +93,8 @@ def save_flow(config_dir: str, old: dict[str, Any], new: dict[str, Any]) -> None
     try:
         # Not the loader of Home Assistant, because only this one tells exactly
         # where everything is.
-        # One by one, because the first moves the text that the second looks for.
-        for find_edits in (_link_edits, _layout_edits):
+        # One by one, because each moves the text that the next one looks for.
+        for find_edits in (_setting_edits, _added_edits, _removed_edits, _layout_edits):
             root = yaml.compose(text, Loader=yaml.SafeLoader)
             edits = find_edits(text, root.value[index], old, new)
             # From the back, so the places of the other changes stay right.
@@ -74,22 +108,63 @@ def save_flow(config_dir: str, old: dict[str, Any], new: dict[str, Any]) -> None
     write_flows(config_dir, text, [*present[:index], new, *present[index + 1 :]])
 
 
-def _link_edits(
+def _nodes_of(item: yaml.Node) -> yaml.Node:
+    """Return where the nodes of a flow are."""
+    return next(value for key, value in item.value if key.value == CONF_FLOW)
+
+
+def _setting_edits(
     text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
 ) -> list[_Edit]:
-    """Return where to write other connections."""
+    """Return where to write what changed inside the nodes."""
     edits: list[_Edit] = []
-    nodes = next(value for key, value in item.value if key.value == CONF_FLOW)
-    settings = zip(old[CONF_FLOW].values(), new[CONF_FLOW].values(), strict=True)
-    for (_, node), (before, after) in zip(nodes.value, settings, strict=True):
+    pairs = zip(_nodes_of(item).value, old[CONF_FLOW].items(), strict=True)
+    for (_, node), (node_key, before) in pairs:
+        after = new[CONF_FLOW].get(node_key, before)
         changes = {
-            key: _targets(after[key]) if key in after else None
-            for key in LINKS
-            if before.get(key) != after.get(key)
+            key: _value(key, after[key], node) if key in after else None
+            for key in {**before, **after}
+            if key not in before or key not in after or before[key] != after[key]
         }
+        for key, value in node.value:
+            if changes.get(key.value) and _is_elsewhere(value):
+                # Written here, a secret would become readable.
+                raise HomeAssistantError(
+                    f"Node '{node_key}': '{key.value}' uses !secret or another file,"
+                    f" change it in {FLOWS_FILE}"
+                )
         if changes:
             edits += _mapping_edits(text, node, changes)
     return edits
+
+
+def _added_edits(
+    text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
+) -> list[_Edit]:
+    """Return where to write new nodes."""
+    nodes = _nodes_of(item)
+    added: dict[str, str | None] = {}
+    for node_id, settings in new[CONF_FLOW].items():
+        if node_id in old[CONF_FLOW]:
+            continue
+        if nodes.flow_style:
+            inside = [f"{_id(k)}:{_value(k, v, nodes)}" for k, v in settings.items()]
+            added[_id(node_id)] = f" {{{', '.join(inside)}}}"
+        else:
+            start = f"\n{' ' * (_column(nodes) + 2)}"
+            inside = [f"{_id(k)}:{_value(k, v, nodes, 2)}" for k, v in settings.items()]
+            added[_id(node_id)] = start + start.join(inside)
+    return _mapping_edits(text, nodes, added) if added else []
+
+
+def _removed_edits(
+    text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
+) -> list[_Edit]:
+    """Return which nodes to take out. Afterwards, so there is always one left."""
+    removed: dict[str, str | None] = {
+        str(key): None for key in old[CONF_FLOW] if key not in new[CONF_FLOW]
+    }
+    return _mapping_edits(text, _nodes_of(item), removed) if removed else []
 
 
 def _layout_edits(
@@ -117,6 +192,31 @@ def _targets(value: str | list[str]) -> str:
     if isinstance(value, str):
         return f" {_id(value)}"
     return f" [{', '.join(map(_id, value))}]"
+
+
+def _value(key: str, value: Any, mapping: yaml.Node, deeper: int = 0) -> str:
+    """Return what comes after a key, in the style of the text around it."""
+    if key in LINKS:
+        return _targets(value)
+    if mapping.flow_style:
+        return f" {json.dumps(value, ensure_ascii=False)}"
+    lines = yaml_util.dump({key: value}).rstrip("\n").split("\n")
+    lines[0] = lines[0].removeprefix(f"{key}:")
+    indent = " " * (_column(mapping) + deeper)
+    return "\n".join([lines[0], *(f"{indent}{line}" for line in lines[1:])])
+
+
+def _is_elsewhere(node: yaml.Node) -> bool:
+    """Return if a part of this is not written here, but in another file."""
+    if node.tag.startswith("!"):
+        return True
+    if not isinstance(node, yaml.CollectionNode):
+        return False
+    return any(
+        _is_elsewhere(part)
+        for item in node.value
+        for part in (item if isinstance(item, tuple) else (item,))
+    )
 
 
 def _column(mapping: yaml.Node) -> int:
@@ -156,6 +256,12 @@ def _mapping_edits(
         # On one line the commas change too.
         inside = ", ".join([*(piece(pair)[2] for pair in kept), *added])
         return [(pairs[0][0].start_mark.index, _end(pairs[-1][1]), inside)]
+
+    if not kept:
+        # Something else altogether, such as a delay that was an action.
+        start, end = pairs[0][0].start_mark.index, _end(pairs[-1][1])
+        last = "\n" if text[end - 1] == "\n" else ""
+        return [(start, end, f"\n{' ' * _column(mapping)}".join(added) + last)]
 
     edits = [piece(pair) for pair in kept if pair[0].value in changes]
     for key, value in pairs:

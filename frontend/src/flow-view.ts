@@ -1,8 +1,19 @@
 /** One flow: the drawing, its last runs, and what happened at a node. */
 
-import { mdiArrowLeft, mdiClose, mdiGraphOutline, mdiPencil, mdiPlay } from "@mdi/js";
+import {
+  mdiArrowLeft,
+  mdiCallMerge,
+  mdiClose,
+  mdiDelete,
+  mdiGraphOutline,
+  mdiPencil,
+  mdiPlay,
+  mdiRepeat,
+  mdiUndo,
+} from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 
 import { type FlowCanvas, linkText } from "./flow-canvas.ts";
 import {
@@ -14,9 +25,12 @@ import {
   runDuration,
   toYaml,
 } from "./explain.ts";
+import "./flow-settings.ts";
+import type { Kind } from "./flow-settings.ts";
 import { portsOf } from "./layout.ts";
+import { addNode, changeNode, removeNode, treeKey } from "./nodes.ts";
 import { text, type TextKey } from "./strings.ts";
-import type { Connection, Flow, Hass, Run } from "./types.ts";
+import type { Connection, Flow, FlowConfig, FlowNodes, Hass, Run, Settings } from "./types.ts";
 import { icon, navigate, outcomeIcon, styles } from "./ui.ts";
 
 /** How often to look at a flow that is running. */
@@ -38,6 +52,7 @@ export class FlowView extends LitElement {
   /** The flow as it is being edited, and the one that this started with. */
   @state() private _draft?: Flow;
   @state() private _original?: Flow;
+  @state() private _history: Flow[] = [];
   @state() private _saving = false;
   @state() private _leaving = false;
   @state() private _saveError?: string;
@@ -58,7 +73,8 @@ export class FlowView extends LitElement {
 
   /** `hass` changes many times a second, most of that is not about this flow. */
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
-    if (changed.size > 1 || !changed.has("hass")) return true;
+    // The settings of a node can show any entity.
+    if (this._draft || changed.size > 1 || !changed.has("hass")) return true;
     const old = changed.get("hass");
     const ids = [
       this.flow.entity_id,
@@ -83,7 +99,7 @@ export class FlowView extends LitElement {
     }
     // This is what was saved.
     if (changed.has("flow") && this._saved) this._stopEditing();
-    if (this._node && !this.flow.nodes[this._node]) this._node = undefined;
+    if (this._node && !(this._draft ?? this.flow).nodes[this._node]) this._node = undefined;
     if (this._start && !this.flow.nodes[this._start]) this._start = undefined;
 
     if (changed.has("flow")) void this._load();
@@ -92,23 +108,84 @@ export class FlowView extends LitElement {
   /** Saved, but the panel still has to get it. */
   private _saved = false;
 
-  private _edit(): void {
-    // Fixed places, or everything would move with each connection.
-    const layout = this.narrow ? this.flow.layout : this._canvas.places;
-    this._original = this._draft = { ...this.flow, layout };
+  /** By this the integration knows if somebody else changed the flow. */
+  private _version = "";
+  /** What the last change was about, see `_change`. */
+  private _subject?: string;
+  /** The nodes in the panel when this started, to notice other changes. */
+  private _shown?: FlowNodes;
+
+  private async _edit(): Promise<void> {
+    const { flow } = this;
+    try {
+      const { flow_id } = flow;
+      const full = await this.hass.callWS<FlowConfig>({ type: "flow/config", flow_id });
+      if (this.flow.nodes !== flow.nodes) return;
+      const nodes = Object.fromEntries(
+        Object.entries(flow.nodes).map(([id, node]) => [id, { ...node, config: full.nodes[id]! }]),
+      );
+      // Fixed places, or everything would move with each connection.
+      const layout = this.narrow ? flow.layout : this._canvas.places;
+      this._version = full.version;
+      this._shown = flow.nodes;
+      this._original = this._draft = { ...flow, nodes, layout };
+    } catch (err) {
+      this._saveError = String((err as { message?: string })?.message ?? err);
+    }
+  }
+
+  /** Change the draft. Changes in a row about the same thing are undone together. */
+  private _change(draft: Flow, subject?: string): void {
+    if (!subject || subject !== this._subject) this._history = [...this._history, this._draft!];
+    this._subject = subject;
+    this._saveError = undefined;
+    this._draft = draft;
+  }
+
+  private _undo(): void {
+    this._draft = this._history.at(-1) ?? this._draft;
+    this._history = this._history.slice(0, -1);
+    this._subject = undefined;
+  }
+
+  private _add(configs: Settings[], behind = this._node): void {
+    for (const config of configs) {
+      const tree = treeKey(config);
+      this._saveError = tree && this._text("edit_tree", { name: tree });
+      if (tree) return;
+      const { flow, id } = addNode(this._draft!, config, behind);
+      this._change(flow);
+      this._node = behind = id;
+    }
+    void this.updateComplete.then(async () => {
+      await this._canvas.updateComplete;
+      if (this._node) this._canvas.show(this._node);
+    });
+  }
+
+  /** The editor of Home Assistant can also copy a node, or remove it. */
+  private _set(id: string, [config, ...copies]: Settings[]): void {
+    if (!config) {
+      this._change(removeNode(this._draft!, id));
+      return;
+    }
+    this._change(changeNode(this._draft!, id, config), `settings ${id}`);
+    if (copies.length) this._add(copies, id);
   }
 
   private _stopEditing(): void {
-    this._draft = this._original = this._saveError = undefined;
+    this._draft = this._original = this._saveError = this._shown = undefined;
+    this._history = [];
+    this._subject = undefined;
     this._saving = this._saved = this._leaving = false;
   }
 
-  private get _relinked(): boolean {
+  private get _rebuilt(): boolean {
     return this._draft?.nodes !== this._original?.nodes;
   }
 
   private get _dirty(): boolean {
-    return this._relinked || this._draft?.layout !== this._original?.layout;
+    return this._rebuilt || this._draft?.layout !== this._original?.layout;
   }
 
   private _link({ from, port, to }: Connection, add: boolean): void {
@@ -117,7 +194,7 @@ export class FlowView extends LitElement {
     // A copy, so Cancel can go back to how it was.
     const others = (node.links[port] ?? []).filter((id) => id !== to);
     const links = { ...node.links, [port]: add ? [...others, to] : others };
-    this._draft = { ...draft, nodes: { ...draft.nodes, [from]: { ...node, links } } };
+    this._change({ ...draft, nodes: { ...draft.nodes, [from]: { ...node, links } } });
   }
 
   private _cancel(): void {
@@ -131,19 +208,33 @@ export class FlowView extends LitElement {
       this._stopEditing();
       return;
     }
-    const { flow_id, nodes } = this._draft!;
-    const links = Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, node.links]));
+    const { flow_id, layout } = this._draft!;
+    const old = this._original!;
+    const nodes = Object.fromEntries(
+      Object.entries(this._draft!.nodes).map(([id, { links, config }]) => [
+        id,
+        // The rest stays in the file as somebody wrote it.
+        config === old.nodes[id]?.config ? { links } : { links, settings: config },
+      ]),
+    );
     this._saving = true;
     this._leaving = false;
     this._saveError = undefined;
     try {
-      // On a phone the nodes have other places, that are not kept.
-      const layout = this.narrow ? {} : { layout: this._canvas.places };
-      await this.hass.callWS({ type: "flow/save", flow_id, links, ...layout });
+      // On a phone the nodes are shown in other places, that are not kept.
+      const places = this.narrow ? layout : this._canvas.places;
+      await this.hass.callWS({
+        type: "flow/save",
+        flow_id,
+        version: this._version,
+        nodes,
+        ...(places && { layout: places }),
+      });
       this._saved = true;
     } catch (err) {
       this._saving = false;
-      this._saveError = String((err as { message?: string })?.message ?? err);
+      const error = String((err as { message?: string })?.message ?? err);
+      this._saveError = this._text("edit_failed", { error });
     }
   }
 
@@ -240,19 +331,21 @@ export class FlowView extends LitElement {
             this._node = event.detail;
           }}
           @node-moved=${({ detail: { id, x, y } }: CustomEvent) => {
-            this._draft = { ...draft!, layout: { ...draft!.layout, [id]: [x, y] } };
+            this._change({ ...draft!, layout: { ...draft!.layout, [id]: [x, y] } }, `move ${id}`);
           }}
+          @node-removed=${(event: CustomEvent<string>) =>
+            this._change(removeNode(draft!, event.detail))}
           @connected=${(event: CustomEvent<Connection>) => this._link(event.detail, true)}
           @disconnected=${(event: CustomEvent<Connection>) => this._link(event.detail, false)}
         ></flow-canvas>
-        <aside>${draft ? this._editAside(draft) : this._viewAside()}</aside>
+        <aside class=${draft ? "wide" : ""}>${draft ? this._editAside(draft) : this._viewAside()}</aside>
       </main>
     `;
   }
 
   /** Changed by somebody else, and saving would undo that. */
   private get _outdated(): boolean {
-    return !this._saving && this.flow.nodes !== this._original?.nodes;
+    return !this._saving && this.flow.nodes !== this._shown;
   }
 
   private _editHeader(draft: Flow) {
@@ -262,6 +355,10 @@ export class FlowView extends LitElement {
         ${icon(mdiClose)}
       </button>
       <h1>${this._text("edit_title", { name: draft.alias })}</h1>
+      <button class="round" title=${this._text("undo")} aria-label=${this._text("undo")}
+        ?disabled=${this._saving || !this._history.length} @click=${this._undo}>
+        ${icon(mdiUndo)}
+      </button>
       <button class="main" ?disabled=${this._saving || this._outdated} @click=${this._save}>
         ${this._text("save")}
       </button>
@@ -269,10 +366,10 @@ export class FlowView extends LitElement {
   }
 
   private _editAside(draft: Flow) {
-    const busy = this._relinked && this._runs.some((run) => !run.finished);
+    const busy = this._rebuilt && this._runs.some((run) => !run.finished);
     const error = this._outdated
       ? this._text("edit_changed")
-      : this._saveError && this._text("edit_failed", { error: this._saveError });
+      : this._saveError;
     return html`
       ${this._leaving
         ? html`
@@ -289,10 +386,27 @@ export class FlowView extends LitElement {
         : nothing}
       ${error ? html`<section class="card error" role="alert">${error}</section>` : nothing}
       ${busy ? html`<section class="card" role="status">${this._text("edit_busy")}</section>` : nothing}
+      ${this._node ? keyed(this._node, this._settings(draft, this._node)) : nothing}
       ${this._node ? this._connections(draft, this._node) : nothing}
+      <section class="card add">
+        <h2>${this._text("add_node")}</h2>
+        <div class="kinds">${(["trigger", "condition", "action"] as Kind[]).map(
+          (kind) => html`
+            <flow-settings .hass=${this.hass} .kind=${kind} .narrow=${this.narrow}
+              @configs=${(event: CustomEvent<Settings[]>) => this._add(event.detail)}></flow-settings>
+          `,
+        )}</div>
+        <div class="start">
+          <button class="plain" @click=${() => this._add([{ repeat: { count: 2 } }])}>
+            ${icon(mdiRepeat)} ${this._text("add_repeat")}
+          </button>
+          <button class="plain" @click=${() => this._add([{ wait_for_all: null }])}>
+            ${icon(mdiCallMerge)} ${this._text("merge")}
+          </button>
+        </div>
+      </section>
       <section class="card">
         <p class="hint">${this._text(this.narrow ? "edit_help_phone" : "edit_help")}</p>
-        <p class="hint">${this._text("edit_settings")}</p>
         ${this.narrow
           ? nothing
           : html`
@@ -306,11 +420,45 @@ export class FlowView extends LitElement {
 
   /** Let the panel choose the places again. */
   private async _arrange(): Promise<void> {
-    this._draft = { ...this._draft!, layout: null };
+    this._change({ ...this._draft!, layout: null });
     // The drawing first has to choose the places, then they can be kept.
     await this.updateComplete;
     await this._canvas.updateComplete;
     if (this._draft) this._draft = { ...this._draft, layout: this._canvas.places };
+  }
+
+  private _settings(draft: Flow, id: string) {
+    const { type, config } = draft.nodes[id]!;
+    if (type === "wait_for_all") return nothing;
+    if (type === "repeat") return this._repeat(id, config);
+    const kind = type === "trigger" || type === "condition" ? type : "action";
+    return html`
+      <flow-settings .hass=${this.hass} .kind=${kind} .config=${config} .narrow=${this.narrow}
+        @configs=${(event: CustomEvent<Settings[]>) => this._set(id, event.detail)}></flow-settings>
+    `;
+  }
+
+  /** Home Assistant has no editor for a loop without the steps inside. */
+  private _repeat(id: string, config: Settings) {
+    const repeat = (config["repeat"] ?? {}) as Settings;
+    const simple = !("for_each" in repeat) && typeof repeat["count"] !== "string";
+    return html`
+      <section class="card">
+        <ha-selector
+          .hass=${this.hass}
+          .label=${simple ? this._text("repeat_times") : ""}
+          .selector=${simple ? { number: { min: 0, mode: "box" } } : { object: {} }}
+          .value=${simple ? repeat["count"] : repeat}
+          .required=${false}
+          @value-changed=${(event: CustomEvent<{ value?: unknown }>) => {
+            event.stopPropagation();
+            const { value } = event.detail;
+            const next = simple ? (value === undefined ? null : { count: value }) : value;
+            this._set(id, [{ ...config, repeat: next }]);
+          }}
+        ></ha-selector>
+      </section>
+    `;
   }
 
   private _connections(draft: Flow, id: string) {
@@ -338,6 +486,9 @@ export class FlowView extends LitElement {
               `;
             })
           : html`<p class="hint">${this._text("connections_none")}</p>`}
+        <button class="plain remove" @click=${() => this._change(removeNode(draft, id))}>
+          ${icon(mdiDelete)} ${this._text("remove_node")}
+        </button>
       </section>
     `;
   }
@@ -370,6 +521,9 @@ export class FlowView extends LitElement {
     const state = this.hass.states[flow.entity_id]?.state;
     const starts = this._starts;
     return html`
+      ${this._saveError
+        ? html`<section class="card error" role="alert">${this._saveError}</section>`
+        : nothing}
       ${this._node ? this._details(this._node) : nothing}
       <section class="card">
         <div class="start">
@@ -511,6 +665,10 @@ export class FlowView extends LitElement {
         border-left: 1px solid var(--line);
         background: var(--primary-background-color, #fafafa);
       }
+      /* The settings of Home Assistant need more room. */
+      aside.wide {
+        width: 420px;
+      }
       :host([narrow]) main {
         flex-direction: column;
       }
@@ -518,7 +676,8 @@ export class FlowView extends LitElement {
         flex: 3;
         min-height: 0;
       }
-      :host([narrow]) aside {
+      :host([narrow]) aside,
+      :host([narrow]) aside.wide {
         flex: 2;
         width: auto;
         min-height: 0;
@@ -602,6 +761,18 @@ export class FlowView extends LitElement {
       section > .plain {
         width: 100%;
         margin-top: 8px;
+      }
+      .kinds {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        margin: 8px 0;
+      }
+      .round:disabled {
+        opacity: 0.4;
+      }
+      .plain.remove {
+        color: var(--bad);
       }
       section.error {
         color: var(--bad);

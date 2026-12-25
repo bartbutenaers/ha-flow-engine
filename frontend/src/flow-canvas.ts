@@ -1,8 +1,8 @@
 /**
  * The drawing of a flow, to pan and zoom, with one run shown on it.
  *
- * While editing it only tells what the person wants: `node-moved`, `connected` and
- * `disconnected`. The flow itself is changed by whoever shows this.
+ * While editing it only tells what the person wants: `node-moved`, `node-removed`,
+ * `connected` and `disconnected`. The flow itself is changed by whoever shows this.
  */
 
 import { mdiClose, mdiFitToScreenOutline, mdiMinus, mdiPlus } from "@mdi/js";
@@ -244,7 +244,9 @@ export class FlowCanvas extends LitElement {
 
   private _key(event: KeyboardEvent): void {
     if (event.key === "Escape") this._from = this._link = undefined;
-    if ((event.key === "Delete" || event.key === "Backspace") && this._link) this._remove();
+    if (!this.editing || (event.key !== "Delete" && event.key !== "Backspace")) return;
+    if (this._link) this._remove();
+    else if (this.selected) this._tell("node-removed", this.selected);
   }
 
   private _choose(event: MouseEvent, link: Connection): void {
@@ -329,8 +331,8 @@ export class FlowCanvas extends LitElement {
     this._tell("node-selected", id);
   }
 
-  /** With the keyboard, bring the node into view. */
-  private _focus(id: string): void {
+  /** Bring a node into view, for the keyboard and for a new node. */
+  show(id: string): void {
     const place = this._drawing.nodes.get(id);
     if (!place || this._pointers.size) return;
     // The browser must not scroll what is moved with a transform.
@@ -515,7 +517,7 @@ export class FlowCanvas extends LitElement {
         aria-pressed=${this.selected === id ? "true" : "false"}
         title=${line}
         @click=${(event: MouseEvent) => this._click(event, id)}
-        @focus=${() => this._focus(id)}
+        @focus=${() => this.show(id)}
       >
         <span class="kind">${icon(nodeIcon(node), this._text(`type_${node.type}`))}</span>
         <span class="words">

@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+from homeassistant.components.websocket_api import ERR_NOT_FOUND
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import yaml as yaml_util
 import pytest
@@ -78,9 +79,20 @@ def links_of(hass):
     return {node_id: dict(node["links"]) for node_id, node in nodes.items()}
 
 
+def config_of(hass):
+    """Return the settings, as the panel gets them to edit."""
+    return ask(hass, api.websocket_config, flow_id="one")
+
+
 async def save(hass, links, **extra):
     """Save as the panel does. Returns what went wrong."""
-    return await command(hass, api.websocket_save, flow_id="one", links=links, **extra)
+    nodes = {node_id: {"links": item} for node_id, item in links.items()}
+    for node_id, settings in extra.pop("settings", {}).items():
+        nodes.setdefault(node_id, {"links": {}})["settings"] = settings
+    version = extra.pop("version", None) or config_of(hass)["version"]
+    return await command(
+        hass, api.websocket_save, flow_id="one", version=version, nodes=nodes, **extra
+    )
 
 
 async def test_only_the_changed_lines_are_written(hass, setup):
@@ -174,8 +186,12 @@ async def test_what_is_not_right_is_not_saved(hass, setup):
     wrong = {**links, "a": {"next": ["start"]}}
     assert "only start a flow" in await save(hass, wrong)
     assert "use 'next'" in await save(hass, {**links, "start": {"then": ["a"]}})
-    assert "other nodes" in await save(hass, {"start": {}})
-    gone = await command(hass, api.websocket_save, flow_id="x", links={})
+    assert "in the meantime" in await save(hass, links, version="old")
+    written = {"a": {"event": "x", "next": "b"}}
+    assert "draw a connection" in await save(hass, links, settings=written)
+    assert "Node 'a'" in await save(hass, links, settings={"a": {"delay": "soon"}})
+    assert "has no trigger" in await save(hass, {"a": {}})
+    gone = await command(hass, api.websocket_save, flow_id="x", version="", nodes={})
     assert "no flow x" in gone
     assert setup.read_text() == FILE
 
@@ -251,3 +267,92 @@ async def test_a_check_that_takes_too_long(hass, setup):
     with patch("custom_components.flow.async_parse_flow", side_effect=TimeoutError):
         assert await save(hass, links_of(hass)) == "TimeoutError"
     assert setup.read_text() == FILE
+
+
+async def test_settings_to_edit(hass, setup):
+    nodes = config_of(hass)["nodes"]
+    assert nodes["start"] == {"trigger": "event", "event_type": "go"}
+    assert nodes["is_on"]["state"] == "on"
+    assert ask(hass, api.websocket_config, flow_id="x") == ERR_NOT_FOUND
+
+
+async def test_change_settings(hass, setup):
+    links = links_of(hass)
+    settings = {
+        "start": {"trigger": "event", "event_type": "went"},
+        "a": {"action": "test.mark", "data": {"name": "é: x"}, "enabled": False},
+        # Only the name uses a secret, and that does not change.
+        "b": {
+            "alias": "Two\nlines",
+            "action": "test.mark",
+            "data": {"name": "very-secret"},
+        },
+        "c": {"delay": {"seconds": 1}},
+    }
+    assert await save(hass, links, settings=settings) is None
+    text = setup.read_text()
+    assert "event_type: went\n      next: is_on   # look first" in text
+    assert 'a: {action: test.mark, data: {"name": "é: x"}, "enabled"' not in text
+    assert 'data: {"name": "é: x"}, enabled: false}   # short' in text
+    assert "name: !secret door\n      alias:" in text
+    assert "    c:\n      delay:\n        seconds: 1\n" in text
+    assert text.count("#") == FILE.count("#")
+    assert config_of(hass)["nodes"]["b"] == settings["b"]
+
+
+async def test_a_secret_is_never_written_out(hass, setup):
+    settings = {"b": {"action": "test.mark", "data": {"name": "x"}}}
+    assert "!secret" in await save(hass, links_of(hass), settings=settings)
+    assert setup.read_text() == FILE
+
+
+async def test_add_and_remove_nodes(hass, setup):
+    calls = async_mock_service(hass, "test", "mark")
+    links = {
+        "start": {"next": ["new"]},
+        "c": {},
+        "new": {"next": ["2"], "on_error": ["c"]},
+        "2": {"next": ["c"]},
+    }
+    new = {
+        "new": {"action": "test.mark", "data": {"name": "new"}, "alias": "on"},
+        "2": {"wait_for_all": None},
+    }
+    layout = {node_id: [0, 0] for node_id in links}
+    assert await save(hass, links, settings=new, layout=layout) is None
+    text = setup.read_text()
+    assert (
+        """      next: new   # look first
+
+    # The last one
+    c:
+      action: test.mark
+      data:
+        name: |
+          two
+          lines
+    new:
+      action: test.mark
+      data:
+        name: new
+      alias: 'on'
+      next: '2'
+      on_error: c
+""".replace("next: '2'", 'next: "2"')
+        in text
+    )
+    assert "!secret" not in text
+    hass.bus.async_fire("go")
+    await settle(hass)
+    assert names(calls) == ["new", "two\nlines\n"]
+
+
+def test_add_and_remove_on_one_line(tmp_path):
+    path = tmp_path / "flows.yaml"
+    path.write_text(SHORT)
+    flow = {"s": OLD["flow"]["s"] | {"next": "on"}, "on": {"stop": "Klaar", "error": 1}}
+    save_flow(str(tmp_path), OLD, {**OLD, "flow": flow})
+    assert path.read_text() == (
+        '[{id: a, flow: {s: {trigger: event, event_type: x, next: "on"},'
+        ' "on": {stop: "Klaar", error: 1}}}]'
+    )

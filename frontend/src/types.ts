@@ -52,6 +52,12 @@ export interface Flow {
   last_run: RunSummary | null;
 }
 
+/** The full settings of a flow, to edit. The list has them shortened. */
+export interface FlowConfig {
+  version: string;
+  nodes: Record<string, Settings>;
+}
+
 export interface Problem {
   flow_id: string;
   name: string;
@@ -124,5 +130,6 @@ export interface Hass {
     data?: Record<string, unknown>,
     target?: Record<string, unknown>,
   ): Promise<unknown>;
+  loadFragmentTranslation?(fragment: string): Promise<unknown>;
   formatEntityState?(state: EntityState, value?: string): string;
 }
