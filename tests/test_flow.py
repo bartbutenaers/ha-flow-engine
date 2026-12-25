@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.flow import config as flow_config
+from custom_components.flow import flows_file
 from custom_components.flow.const import DOMAIN, EVENT_FLOW_TRIGGERED
 
 START = {"trigger": "event", "event_type": "go"}
@@ -37,7 +38,9 @@ def flow(nodes, **extra):
 
 async def load(hass, *flows):
     """Set up the integration with these flows."""
-    with patch("custom_components.flow.load_flows_file", return_value=list(flows)):
+    with patch(
+        "custom_components.flow.manager.load_flows_file", return_value=list(flows)
+    ):
         entry = MockConfigEntry(domain=DOMAIN)
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -47,7 +50,9 @@ async def load(hass, *flows):
 
 async def reload(hass, *flows):
     """Reload with these flows."""
-    with patch("custom_components.flow.load_flows_file", return_value=list(flows)):
+    with patch(
+        "custom_components.flow.manager.load_flows_file", return_value=list(flows)
+    ):
         await hass.services.async_call(DOMAIN, "reload", blocking=True)
         await hass.async_block_till_done()
 
@@ -636,7 +641,7 @@ async def test_unreadable_file_changes_nothing(hass, calls):
     await load(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
     with (
         patch(
-            "custom_components.flow.load_flows_file",
+            "custom_components.flow.manager.load_flows_file",
             side_effect=flow_config.FlowConfigError("bad yaml"),
         ),
         pytest.raises(HomeAssistantError, match="bad yaml"),
@@ -740,20 +745,20 @@ async def test_config_flow(hass):
         DOMAIN, context={"source": "user"}
     )
     assert result["type"] == "form"
-    with patch("custom_components.flow.load_flows_file", return_value=[]):
+    with patch("custom_components.flow.manager.load_flows_file", return_value=[]):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
         await hass.async_block_till_done()
     assert result["type"] == "create_entry"
 
 
 async def test_file(hass, tmp_path):
-    assert flow_config.load_flows_file(str(tmp_path)) == []
+    assert flows_file.load_flows_file(str(tmp_path)) == []
     (tmp_path / "flows.yaml").write_text("- id: [")
     with pytest.raises(flow_config.FlowConfigError, match="cannot be read"):
-        flow_config.load_flows_file(str(tmp_path))
+        flows_file.load_flows_file(str(tmp_path))
     (tmp_path / "flows.yaml").write_text("id: x")
     with pytest.raises(flow_config.FlowConfigError, match="list"):
-        flow_config.load_flows_file(str(tmp_path))
+        flows_file.load_flows_file(str(tmp_path))
 
 
 async def test_examples_are_valid(hass, caplog):
@@ -773,7 +778,9 @@ def issue(hass, issue_id):
 async def test_unreadable_file_at_start_can_be_reloaded(hass, calls):
     entry = MockConfigEntry(domain=DOMAIN)
     entry.add_to_hass(hass)
-    with patch("custom_components.flow.load_flows_file", side_effect=OSError("disk")):
+    with patch(
+        "custom_components.flow.manager.load_flows_file", side_effect=OSError("disk")
+    ):
         assert await hass.config_entries.async_setup(entry.entry_id)
     assert "disk" in issue(hass, "not_loaded").translation_placeholders["error"]
     await reload(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
@@ -795,7 +802,7 @@ async def test_bug_in_one_flow_leaves_the_others(hass, calls):
             raise RuntimeError("bug")
         return await real(hass, raw)
 
-    with patch("custom_components.flow.async_parse_flow", parse):
+    with patch("custom_components.flow.manager.async_parse_flow", parse):
         await load(hass, flow({"start": START}), good)
     assert issue(hass, "invalid_flow_one").translation_placeholders["error"] == "bug"
     await go(hass)
@@ -815,7 +822,7 @@ async def test_flow_that_cannot_be_prepared_is_unavailable(hass, calls):
         "flow": {"start": {**START, "next": "a"}, "a": act("good")},
     }
     with patch(
-        "custom_components.flow.engine.async_condition_from_config",
+        "custom_components.flow.nodes.condition.async_from_config",
         side_effect=RuntimeError("bug"),
     ):
         await load(hass, broken, good)
@@ -889,7 +896,7 @@ async def test_action_that_never_stops_does_not_block_reload(hass, calls):
     hass.services.async_register("test", "stubborn", stubborn)
     with (
         patch("custom_components.flow.engine.STOP_TIMEOUT", 0.05),
-        patch("custom_components.flow.load_flows_file") as load_file,
+        patch("custom_components.flow.manager.load_flows_file") as load_file,
     ):
         load_file.return_value = [
             flow({"start": {**START, "next": "a"}, "a": {"action": "test.stubborn"}})

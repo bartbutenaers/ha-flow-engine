@@ -37,7 +37,7 @@ Further:
 - One subject for each pull request.
 - A bug fix comes with a test that fails without the fix.
 - New text for users goes in `translations/en.json` and `translations/nl.json`, or for
-  the panel in `frontend/src/strings.ts`. In English and Dutch.
+  the panel in `frontend/src/strings/`. In English and Dutch.
 - A change to the format goes together with `docs/FORMAT.md`.
 - Raise `version` in `manifest.json` when the integration itself changes.
 

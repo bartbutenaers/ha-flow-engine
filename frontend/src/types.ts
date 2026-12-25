@@ -4,6 +4,7 @@ export type NodeType =
   | "trigger"
   | "condition"
   | "action"
+  | "wait"
   | "variables"
   | "repeat"
   | "wait_for_all"

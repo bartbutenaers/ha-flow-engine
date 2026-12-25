@@ -1,0 +1,52 @@
+/** Which part of the drawing is on the screen. Only sums, so without a browser. */
+
+import type { Drawing, Point, Size } from "../layout/index.ts";
+
+export interface View extends Point {
+  zoom: number;
+}
+
+export const NODE = { width: 230, height: 84 };
+const MARGIN = 24;
+const MIN_ZOOM = 0.2;
+const MAX_ZOOM = 2;
+
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+/** Show the drawing, and all of it if asked, however small that gets. */
+export function fit(space: Size, drawing: Drawing, start: Point, narrow: boolean, all: boolean): View {
+  const { width, height } = space;
+  const whole = Math.min(
+    (width - 2 * MARGIN) / drawing.width,
+    (height - 2 * MARGIN) / drawing.height,
+  );
+  // Rather start at the triggers than make everything too small to read.
+  const zoom = clamp(whole, all ? MIN_ZOOM : 0.85, 1);
+  // What does not fit starts at the beginning, or has the trigger in the middle.
+  const place = (room: number, size: number, first: boolean, at: number, half: number) => {
+    if (size * zoom <= room - 2 * MARGIN) return (room - size * zoom) / 2;
+    return first ? MARGIN : room / 2 - (at + half) * zoom;
+  };
+  return {
+    x: place(width, drawing.width, !narrow, start.x, NODE.width / 2),
+    y: place(height, drawing.height, narrow, start.y, NODE.height / 2),
+    zoom,
+  };
+}
+
+/** Zoom, while the given point stays where it is. */
+export function zoomAt({ x: left, y: top, zoom }: View, factor: number, { x, y }: Point): View {
+  const next = clamp(zoom * factor, MIN_ZOOM, MAX_ZOOM);
+  const scale = next / zoom;
+  return { x: x - (x - left) * scale, y: y - (y - top) * scale, zoom: next };
+}
+
+/** How far to move before all of a node can be seen. */
+export function toSee({ x, y, zoom }: View, place: Point, space: Size): Point {
+  const shift = (at: number, size: number, room: number) =>
+    at < MARGIN ? MARGIN - at : Math.min(0, room - MARGIN - at - size * zoom);
+  return {
+    x: shift(x + place.x * zoom, NODE.width, space.width),
+    y: shift(y + place.y * zoom, NODE.height, space.height),
+  };
+}

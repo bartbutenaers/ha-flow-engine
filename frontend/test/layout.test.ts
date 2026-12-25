@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { draw, edgesOf, portsOf } from "../src/layout.ts";
+import { edgesOf } from "../src/layout/edges.ts";
+import { draw } from "../src/layout/index.ts";
+import { portsOf } from "../src/nodes/index.ts";
 import type { FlowNode, FlowNodes, NodeType } from "../src/types.ts";
 
 const SIZE = { width: 230, height: 84 };
@@ -132,7 +134,7 @@ test("the dots of a node are the connections it can have", () => {
   assert.deepEqual(portsOf(node("stop")), []);
   assert.deepEqual(portsOf(node("condition")), ["then", "else"]);
   assert.deepEqual(portsOf(node("action")), ["next", "on_error"]);
-  const wait = { ...node("action"), config: { wait_template: "x" } };
+  const wait = { ...node("wait"), config: { wait_template: "x" } };
   assert.deepEqual(portsOf(wait), ["next", "on_error"]);
   wait.config = { wait_template: "x", timeout: 5 } as typeof wait.config;
   assert.deepEqual(portsOf(wait), ["next", "else", "on_error"]);

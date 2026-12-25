@@ -4,12 +4,13 @@ import { mdiArrowLeft } from "@mdi/js";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import "./flow-canvas.ts";
-import { text, type TextKey } from "./strings.ts";
-import type { Automation, Flow, FlowNodes, Hass } from "./types.ts";
-import { icon, navigate, styles } from "./ui.ts";
-
-const message = (err: unknown) => String((err as { message?: string })?.message ?? err);
+import "../canvas/flow-canvas.ts";
+import { errorText } from "../format.ts";
+import { text, type TextKey } from "../strings/index.ts";
+import type { Automation, Flow, FlowNodes, Hass } from "../types.ts";
+import { icon } from "../ui/icons.ts";
+import { navigate } from "../ui/navigate.ts";
+import { styles } from "../ui/styles.ts";
 
 @customElement("flow-import")
 export class FlowImport extends LitElement {
@@ -37,7 +38,7 @@ export class FlowImport extends LitElement {
     try {
       this._automations = await this.hass.callWS<Automation[]>({ type: "flow/automations" });
     } catch (err) {
-      this._error = message(err);
+      this._error = errorText(err);
     }
   }
 
@@ -65,7 +66,7 @@ export class FlowImport extends LitElement {
       };
       this._preview = { flow, yaml: result.yaml };
     } catch (err) {
-      if (this._chosen === automation) this._error = message(err);
+      if (this._chosen === automation) this._error = errorText(err);
     }
   }
 
@@ -79,7 +80,7 @@ export class FlowImport extends LitElement {
       });
       navigate(`${this.base}/${encodeURIComponent(flow_id)}`);
     } catch (err) {
-      this._error = message(err);
+      this._error = errorText(err);
     } finally {
       this._busy = false;
     }

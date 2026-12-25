@@ -15,9 +15,9 @@ from test_import import command
 from test_panel import ask, runs
 
 from custom_components.flow import websocket_api as api
-from custom_components.flow.config import load_flows_file
 from custom_components.flow.const import DATA_MANAGER, DOMAIN
 from custom_components.flow.editor import save_flow
+from custom_components.flow.flows_file import load_flows_file
 
 FILE = """# My flows
 - id: other
@@ -264,7 +264,9 @@ async def test_a_wrong_layout_is_told_at_once(hass, setup):
 
 
 async def test_a_check_that_takes_too_long(hass, setup):
-    with patch("custom_components.flow.async_parse_flow", side_effect=TimeoutError):
+    with patch(
+        "custom_components.flow.manager.async_parse_flow", side_effect=TimeoutError
+    ):
         assert await save(hass, links_of(hass)) == "TimeoutError"
     assert setup.read_text() == FILE
 

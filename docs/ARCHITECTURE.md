@@ -16,18 +16,67 @@ are removed when automations are reloaded, and the trace commands only accept
 
 | File | Task |
 |---|---|
-| `config.py` | Reads `flows.yaml`, validates it, and works out the graph |
-| `engine.py` | Runs flows. Knows nothing about entities |
-| `entity.py` | `flow.*` entity: on and off, triggers, starting a run |
-| `__init__.py` | Loading, reloading, Repairs, actions |
-| `convert.py` | Turns a classic automation into a flow |
-| `importer.py` | Lists the automations, and adds one to `flows.yaml` |
-| `editor.py` | Adds, changes and removes flows in `flows.yaml` for the panel |
-| `logbook.py` | Tells the logbook which flow did something |
+| `nodes/` | One file per type of node: its settings, its connections, and running it |
+| `config.py` | Validates a flow, and works out the graph |
+| `engine.py` | Runs flows. Knows nothing about entities or types of nodes |
+| `run.py`, `path.py` | One run, and one path through it |
 | `run_log.py` | Remembers the last runs, in memory |
+| `manager.py` | Loads and reloads the flows, and reports problems in Repairs |
+| `entity.py` | `flow.*` entity: on and off, triggers, starting a run |
+| `__init__.py` | Setting up the integration, and its actions |
+| `convert/` | Turns a classic automation into a flow, with one file per keyword |
+| `importer.py` | Lists the automations, and adds one to `flows.yaml` |
+| `flows_file.py`, `yaml_text.py` | Read and write `flows.yaml`, and change only a part of its text |
+| `editor.py` | Adds, changes and removes flows for the panel |
+| `logbook.py` | Tells the logbook which flow did something |
 | `websocket_api.py` | The commands for the panel, such as `flow/list` and `flow/save`. Administrators only |
 | `panel.py` | Puts the panel in the sidebar |
-| `frontend/` | The panel after building. The source is in `frontend/src` at the top |
+| `frontend/` | The panel after building |
+
+The source of the panel is in `frontend/src` at the top:
+
+| Folder | Task |
+|---|---|
+| `nodes/` | One file per type of node: icon, connections, sentences, and how to edit it |
+| `pages/` | The list, one flow, and adding an automation |
+| `canvas/` | The drawing, with moving, zooming and connecting |
+| `layout/` | Where nodes and lines go. Only sums |
+| `edit/` | The draft of a flow, saving it, and the forms |
+| `view/` | The last runs, and what happened at a node |
+| `strings/` | One file per language |
+| `ui/` | Icons and styles that more parts use |
+
+## Adding something
+
+Everything that differs per type or keyword is in one file for it. The rest goes through a
+list and does not know which ones there are. So something new cannot break the others.
+
+**A trigger, condition or action that is new in Home Assistant** needs nothing. Its
+settings go to Home Assistant as they are, also in the converter and the editor.
+
+**A better sentence for a trigger or condition in the panel:** a line in
+`frontend/src/nodes/keywords.ts`.
+
+**A keyword with steps inside, for the converter:**
+
+1. A file in `convert/steps/`, with one function that adds nodes and returns the loose ends.
+2. A line in `STEPS` in `convert/steps/__init__.py`.
+3. A case in `tests/classic.yaml`, which is played in both engines.
+4. If it cannot be a node: its name in `_TREES` in `nodes/action.py`, and in `TREES` in
+   `nodes/action.ts`.
+
+**A property of an automation**, next to `mode` and `max`: `_SETTINGS` in
+`convert/__init__.py`, and `_FLOW_SCHEMA` in `config.py`. The converter refuses what it does
+not know, because leaving it out could change what an automation does.
+
+**A type of node:**
+
+1. A class in `custom_components/flow/nodes/`, and a line in `KINDS` there.
+2. An object in `frontend/src/nodes/`, and a line in `KINDS` there. Its name goes in
+   `NodeType` in `types.ts`, and its label in `strings/`.
+3. Examples in `tests/node_types.json`. Both sides are tested with it, and a type without
+   an example fails.
+4. `docs/FORMAT.md`, after the owner agreed.
 
 ## A run
 
@@ -58,8 +107,8 @@ into plain values, and errors are swallowed.
   Assistant frontend, because those are not made for use from outside and load at
   different moments. In the frontend itself they would replace the own switch and
   buttons.
-- `layout.ts` puts the nodes in layers, without a library. `explain.ts` turns a step into
-  a sentence. Both know nothing about the screen, so they are tested without a browser.
+- `layout/` puts the nodes in layers, without a library. `explain.ts` and `nodes/` turn a
+  step into a sentence. They know nothing about the screen, so they are tested without a browser.
 - `flow/subscribe` tells when a run starts or ends, and then the panel gets the runs
   again. During a run it asks every second.
 - The panel is optional: flows also run without the frontend, or when it breaks.
@@ -68,8 +117,8 @@ into plain values, and errors are swallowed.
 
 The panel gets the full settings with `flow/config`, because `flow/list` shortens them.
 It keeps a draft and sends all nodes and places at once with `flow/save`.
-`flow-canvas.ts` only tells what the person did, `flow-view.ts` changes the draft with
-the functions in `nodes.ts`.
+`flow-canvas.ts` only tells what the person did. `flow-view.ts` passes that to the session in
+`edit/session.ts`, which holds the draft and saves it. `edit/draft.ts` has the changes.
 
 The settings of a node, and the dialog to add one, are those of Home Assistant itself.
 `flow-settings.ts` shows them with `ha-selector`, which blueprints use too. So everything
@@ -102,14 +151,15 @@ Before anything is written:
 The flow is then loaded again, which stops its runs. It stays on or off. When only the
 places changed it just goes on.
 
-These have to match `config.py`: `portsOf` in `layout.ts` with `_ALLOWED_LINKS`, `typeOf`
-in `nodes.ts` with `_node_type`, and `DEFAULTS` in `properties.ts` with `_FLOW_SCHEMA`.
+The panel knows the types and connections too, because a new node is not saved yet.
+`tests/node_types.json` keeps both sides the same. `DEFAULTS` in `properties.ts` has to match
+`_FLOW_SCHEMA` in `config.py`.
 Saved places are only used on a wide screen, because a phone draws from top to bottom.
 
 ## Classic automations
 
 The hope is that Home Assistant runs graphs one day, with classic YAML as another way
-to write one. `convert.py` shows that this works. A tree always fits in a graph; the
+to write one. `convert/` shows that this works. A tree always fits in a graph; the
 other way around it does not.
 
 It walks through the steps and keeps the loose ends that the next step is tied to:

@@ -1,0 +1,247 @@
+import { css } from "lit";
+
+import { NODE } from "./viewport.ts";
+
+export const canvasStyles = css`  :host {
+    display: block;
+    position: relative;
+    overflow: hidden;
+  }
+  .stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    background-color: var(--primary-background-color, #fafafa);
+  }
+  .stage:active {
+    cursor: grabbing;
+  }
+  .world {
+    position: absolute;
+    transform-origin: 0 0;
+  }
+  .links {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .link {
+    fill: none;
+    stroke: color-mix(in srgb, var(--quiet) 65%, transparent);
+    stroke-width: 2;
+  }
+  .traced .link:not(.taken) {
+    stroke-dasharray: 5 5;
+    opacity: 0.7;
+  }
+  .link.taken {
+    stroke: var(--ok);
+    stroke-width: 3.5;
+  }
+  .link.failed {
+    stroke: var(--bad);
+  }
+  .arrow-failed {
+    fill: var(--bad);
+  }
+  .arrow {
+    fill: var(--quiet);
+  }
+  .arrow-taken {
+    fill: var(--ok);
+  }
+  .label {
+    position: absolute;
+    transform: translate(-10px, -50%);
+    padding: 0 4px;
+    white-space: nowrap;
+    border-radius: 8px;
+    background: var(--primary-background-color, #fafafa);
+    color: var(--quiet);
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .node {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: ${NODE.width}px;
+    height: ${NODE.height}px;
+    padding: 8px 10px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .kind {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    color: var(--tint);
+    background: color-mix(in srgb, var(--tint) 16%, transparent);
+  }
+  .words {
+    flex: 1;
+    min-width: 0;
+  }
+  .title {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 500;
+  }
+  .line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    color: var(--quiet);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  :host([editing]:not([narrow])) .node {
+    cursor: move;
+  }
+  .connecting .node:not(.refused) {
+    cursor: pointer;
+    border-color: var(--busy);
+  }
+  .connecting .refused {
+    opacity: 0.5;
+  }
+  .grip {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 22;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+  .link.chosen {
+    stroke: var(--busy);
+    stroke-width: 4;
+  }
+  .dot {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    margin: -8px;
+    padding: 0;
+    border: 2px solid var(--quiet);
+    border-radius: 50%;
+    background: var(--card);
+    cursor: crosshair;
+  }
+  /* Easier to hit than it looks. */
+  .dot::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+  }
+  :host([narrow]) .dot::before {
+    inset: -14px;
+  }
+  .dot.failed {
+    border-color: var(--bad);
+  }
+  .dot:hover,
+  .dot.active {
+    border-color: var(--busy);
+    background: var(--busy);
+  }
+  .remove {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    margin: -18px;
+    color: var(--bad);
+    background: var(--card);
+  }
+  .remove:hover {
+    background: color-mix(in srgb, var(--bad) 15%, var(--card));
+  }
+  .hint {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    min-height: 40px;
+    padding: 0 0 0 16px;
+    transform: translateX(-50%);
+  }
+  .hint.words {
+    padding: 8px 16px;
+  }
+  .badge {
+    position: absolute;
+    top: -11px;
+    right: -8px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .count {
+    padding-right: 7px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .is-done,
+  .is-yes {
+    border: 2px solid var(--ok);
+  }
+  .is-error {
+    border: 2px solid var(--bad);
+  }
+  .is-running {
+    border: 2px solid var(--busy);
+    animation: busy 1.6s ease-in-out infinite;
+  }
+  .is-no,
+  .is-skipped,
+  .is-stopped,
+  .is-cancelled {
+    border: 2px solid var(--quiet);
+  }
+  .unreached,
+  .disabled {
+    border-style: dashed;
+  }
+  .unreached .kind,
+  .disabled .kind {
+    filter: grayscale(1);
+    opacity: 0.6;
+  }
+  .unreached .title,
+  .disabled .title {
+    color: var(--quiet);
+  }
+  .node.selected {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--busy) 55%, transparent);
+  }
+  @keyframes busy {
+    50% {
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--busy) 25%, transparent);
+    }
+  }
+  .zoom {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    padding: 2px;
+  }
+`;

@@ -1,6 +1,6 @@
 /** Between the properties in flows.yaml and the form that shows them. */
 
-import type { Settings } from "./types.ts";
+import type { Settings } from "../types.ts";
 
 /** What the integration does without a setting, see `_FLOW_SCHEMA` in config.py. */
 const DEFAULTS: Settings = {

@@ -251,7 +251,9 @@ async def test_list_when_the_file_is_unreadable(hass):
 
     entry = MockConfigEntry(domain=DOMAIN)
     entry.add_to_hass(hass)
-    with patch("custom_components.flow.load_flows_file", side_effect=OSError("disk")):
+    with patch(
+        "custom_components.flow.manager.load_flows_file", side_effect=OSError("disk")
+    ):
         assert await hass.config_entries.async_setup(entry.entry_id)
     (problem,) = ask(hass, api.websocket_list)["problems"]
     assert problem["error"] == "disk"

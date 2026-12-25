@@ -1,0 +1,18 @@
+[
+  { "config": { "trigger": "event", "event_type": "x" }, "type": "trigger", "links": ["next"] },
+  { "config": { "platform": "event", "event_type": "x" }, "type": "trigger", "links": ["next"] },
+  { "config": { "condition": "sun", "after": "sunset" }, "type": "condition", "links": ["then", "else"] },
+  { "config": { "or": [] }, "type": "condition", "links": ["then", "else"] },
+  { "config": { "repeat": { "count": 2 } }, "type": "repeat", "links": ["then", "else"] },
+  { "config": { "repeat": null }, "type": "repeat", "links": ["then", "else"] },
+  { "config": { "wait_for_all": null }, "type": "wait_for_all", "links": ["next"] },
+  { "config": { "stop": "Done" }, "type": "stop", "links": [] },
+  { "config": { "variables": { "a": 1 } }, "type": "variables", "links": ["next", "on_error"] },
+  { "config": { "action": "script.x", "variables": { "a": 1 } }, "type": "action", "links": ["next", "on_error"] },
+  { "config": { "delay": 5 }, "type": "wait", "links": ["next", "on_error"] },
+  { "config": { "wait_template": "{{ x }}" }, "type": "wait", "links": ["next", "on_error"] },
+  { "config": { "wait_template": "{{ x }}", "timeout": 5 }, "type": "wait", "links": ["next", "else", "on_error"] },
+  { "config": { "wait_for_trigger": [], "timeout": 5 }, "type": "wait", "links": ["next", "else", "on_error"] },
+  { "config": { "event": "x" }, "type": "action", "links": ["next", "on_error"] },
+  { "config": { "something_new": 1 }, "type": "action", "links": ["next", "on_error"] }
+]

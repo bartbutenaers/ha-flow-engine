@@ -16,7 +16,8 @@ import probatio
 from .config import LINKS, FlowConfig
 from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN, SIGNAL_RUNS
 from .editor import properties_of, settings_of, version_of
-from .importer import async_convert, async_list_automations, to_yaml
+from .flows_file import to_yaml
+from .importer import async_convert, async_list_automations
 from .run_log import plain
 
 if TYPE_CHECKING:
@@ -42,7 +43,7 @@ def _graph(flow: FlowConfig) -> dict[str, Any]:
     """Return the nodes and connections of a flow."""
     return {
         node.id: {
-            "type": node.type,
+            "type": node.kind.name,
             "enabled": node.enabled,
             "links": node.links,
             "config": plain(flow.raw["flow"][node.key]),

@@ -15,7 +15,8 @@ from test_panel import ask
 
 from custom_components.flow import websocket_api as api
 from custom_components.flow.const import DOMAIN
-from custom_components.flow.importer import append_flow, import_flow
+from custom_components.flow.flows_file import append_flow
+from custom_components.flow.importer import import_flow
 
 HALL = {
     "id": "100",

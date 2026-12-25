@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { describeNode, duration, explainNode, explainStep, nodeTitle, toYaml } from "../src/explain.ts";
+import { describeNode, explainNode, explainStep, nodeTitle } from "../src/explain.ts";
+import { duration } from "../src/format.ts";
+import { toYaml } from "../src/yaml.ts";
 import type { FlowNode, Hass, NodeType, Outcome, Run, Settings, Step } from "../src/types.ts";
 
 const hass = (language = "nl") =>
@@ -74,7 +76,7 @@ test("triggers, actions and waits", () => {
   const light = node("action", { action: "light.turn_on" });
   assert.equal(explainStep(hass(), light, step("done")), "Gedaan om 21:14:03");
   assert.equal(explainStep(hass(), light, step("error", {}, "stuk")), "Mislukt: stuk");
-  assert.match(explainStep(hass(), node("action", { delay: 10 }), step("done")), /10 sec\.? gewacht/);
+  assert.match(explainStep(hass(), node("wait", { delay: 10 }), step("done")), /10 sec\.? gewacht/);
   assert.equal(
     explainStep(hass(), node("wait_for_all", {}), step("running")),
     "Wacht op de andere paden",
@@ -90,7 +92,7 @@ test("repeating and waiting too long", () => {
   assert.equal(round({ index: 2, count: null }), "Ronde 2");
   assert.equal(round({ finished: true, count: 3 }), "Klaar na 3 keer");
   assert.equal(describeNode(hass(), repeat), "3 keer");
-  const wait = node("action", { wait_for_trigger: [], timeout: 5 });
+  const wait = node("wait", { wait_for_trigger: [], timeout: 5 });
   assert.equal(explainStep(hass(), wait, step("no")), "Te lang gewacht");
 });
 
@@ -102,8 +104,8 @@ test("a node that was not reached says so", () => {
 test("descriptions of nodes", () => {
   assert.equal(describeNode(hass(), dark), "Licht onder 30");
   const describe = (type: NodeType, config: Settings) => describeNode(hass(), node(type, config));
-  assert.match(describe("action", { delay: "00:05:00" }), /^5 min/);
-  assert.match(describe("action", { delay: { minutes: 90 } }), /^1 u.* 30 min/);
+  assert.match(describe("wait", { delay: "00:05:00" }), /^5 min/);
+  assert.match(describe("wait", { delay: { minutes: 90 } }), /^1 u.* 30 min/);
   assert.equal(
     describe("action", { action: "light.turn_on", target: { entity_id: "light.x" } }),
     "light.turn_on · light.x",

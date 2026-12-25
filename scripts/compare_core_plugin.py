@@ -87,10 +87,11 @@ class FlowScript:
                 flow = await async_parse_flow(self.hass, convert_automation(automation))
                 engine = Engine(self.hass, flow, self._changed)
                 await engine.async_setup()
-                for node in engine._scripts.values():
-                    node.change_listener = callback(
-                        lambda node=node: self._step_changed(node)
-                    )
+                for node in engine._nodes.values():
+                    if script := getattr(node, "script", None):
+                        script.change_listener = callback(
+                            lambda script=script: self._step_changed(script)
+                        )
                 self._engine = engine
             return self._engine
 

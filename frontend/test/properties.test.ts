@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fromForm, toForm } from "../src/properties.ts";
+import { fromForm, toForm } from "../src/edit/properties.ts";
 
 test("the form shows what counts when nothing is set", () => {
   assert.deepEqual(toForm({ alias: "A", max_exceeded: "SILENT", initial_state: false }), {

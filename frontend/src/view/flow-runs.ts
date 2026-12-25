@@ -1,0 +1,109 @@
+/** Start the flow, and choose one of the last runs. */
+
+import { mdiPlay } from "@mdi/js";
+import { html, LitElement, nothing, type PropertyValues } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+
+import { nodeTitle, runDuration } from "../explain.ts";
+import { clock } from "../format.ts";
+import { kindOf } from "../nodes/index.ts";
+import { text, type TextKey } from "../strings/index.ts";
+import type { Flow, Hass, Run } from "../types.ts";
+import { icon, outcomeIcon } from "../ui/icons.ts";
+import { asideStyles, buttonStyles, styles } from "../ui/styles.ts";
+
+@customElement("flow-runs")
+export class FlowRuns extends LitElement {
+  @property({ attribute: false }) hass!: Hass;
+  @property({ attribute: false }) flow!: Flow;
+  @property({ attribute: false }) runs: Run[] = [];
+  @property({ attribute: false }) chosen?: Run;
+  /** A node is chosen, so nobody has to tell how that works. */
+  @property({ type: Boolean }) picked = false;
+
+  /** The trigger to start from, if there are more. */
+  @state() private _start?: string;
+
+  private _text(key: TextKey, values = {}): string {
+    return text(this.hass.language, key, values);
+  }
+
+  private _tell(name: string, detail?: unknown): void {
+    this.dispatchEvent(new CustomEvent(name, { detail }));
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (!changed.has("flow")) return;
+    const same = changed.get("flow")?.flow_id === this.flow.flow_id;
+    if (!same || !this.flow.nodes[this._start!]) this._start = undefined;
+  }
+
+  private get _starts(): string[] {
+    return Object.keys(this.flow.nodes).filter((id) => kindOf(this.flow.nodes[id]!).starts);
+  }
+
+  private _go(): void {
+    this._tell("started");
+    void this.hass.callService(
+      "flow",
+      "trigger",
+      { node: this._start ?? this._starts[0] },
+      { entity_id: this.flow.entity_id },
+    );
+  }
+
+  protected override render() {
+    const { flow } = this;
+    const state = this.hass.states[flow.entity_id]?.state;
+    const starts = this._starts;
+    return html`
+      <section class="card">
+        <div class="start">
+          ${starts.length > 1
+            ? html`
+                <select aria-label=${this._text("start_from")}
+                  @change=${(event: Event) => {
+                    this._start = (event.target as HTMLSelectElement).value;
+                  }}>
+                  ${starts.map(
+                    (id) => html`
+                      <option value=${id} ?selected=${id === this._start}>
+                        ${nodeTitle(id, flow.nodes[id]!)}
+                      </option>
+                    `,
+                  )}
+                </select>
+              `
+            : nothing}
+          <button class="main" ?disabled=${state === "unavailable"} @click=${this._go}>
+            ${icon(mdiPlay)} ${this._text("start")}
+          </button>
+        </div>
+        <h2>${this._text("runs")}</h2>
+        ${this.runs.length
+          ? html`
+              <div class="runs">${this.runs.map((run) => this._runRow(run))}</div>
+              <p class="hint">${this._text(this.picked ? "runs_help" : "pick_node")}</p>
+            `
+          : html`<p class="hint">${this._text("no_runs")}</p>`}
+      </section>
+    `;
+  }
+
+  private _runRow(run: Run) {
+    return html`
+      <button class="run" aria-pressed=${run === this.chosen ? "true" : "false"}
+        @click=${() => this._tell("run-chosen", run)}>
+        <span class="outcome-${run.outcome}">${icon(outcomeIcon[run.outcome])}</span>
+        <span class="when">${clock(this.hass, run.started, true)}</span>
+        <span class="how">
+          ${this._text(`run_${run.outcome}` as TextKey)}
+          ${runDuration(this.hass, run) ? html`· ${runDuration(this.hass, run)}` : nothing}
+        </span>
+        ${run.error ? html`<span class="error">${run.error}</span>` : nothing}
+      </button>
+    `;
+  }
+
+  static override styles = [styles, buttonStyles, asideStyles];
+}

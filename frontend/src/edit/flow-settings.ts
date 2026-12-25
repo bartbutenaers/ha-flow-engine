@@ -8,10 +8,12 @@
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { text } from "./strings.ts";
-import type { Hass, Settings } from "./types.ts";
+import { text } from "../strings/index.ts";
+import type { Hass, Settings } from "../types.ts";
 
-export type Kind = "trigger" | "condition" | "action";
+/** What Home Assistant has an editor for, and a dialog to add one. */
+export const DIALOGS = ["trigger", "condition", "action"] as const;
+export type Dialog = (typeof DIALOGS)[number];
 
 const TRIES = 60;
 const pause = (time: number) => new Promise((done) => setTimeout(done, time));
@@ -24,7 +26,7 @@ interface RowList extends Element {
 @customElement("flow-settings")
 export class FlowSettings extends LitElement {
   @property({ attribute: false }) hass!: Hass;
-  @property() kind: Kind = "action";
+  @property() kind: Dialog = "action";
   /** Nothing means: only show the button to add one. */
   @property({ attribute: false }) config?: Settings;
   @property({ type: Boolean }) narrow = false;

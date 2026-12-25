@@ -1,0 +1,73 @@
+"""A condition, with a side for yes and a side for no."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConditionError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.condition import (
+    ConditionChecker,
+    async_from_config,
+    async_validate_condition_config,
+)
+
+from ..const import CONF_ELSE, CONF_THEN, LOGGER
+from ..path import Path
+from ..run_log import Outcome, Step
+from .base import NodeKind
+
+
+class ConditionNode(NodeKind):
+    """Any condition of Home Assistant."""
+
+    name = "condition"
+    keys = ("condition", "and", "or", "not")
+    links = (CONF_THEN, CONF_ELSE)
+    skip = CONF_THEN
+    lead_in = True
+
+    _checker: ConditionChecker | None = None
+
+    @classmethod
+    async def async_validate(
+        cls,
+        hass: HomeAssistant,
+        node_id: str,
+        config: dict[str, Any],
+        links: Mapping[str, list[str]],
+    ) -> Any:
+        """Have Home Assistant validate the condition."""
+        return await async_validate_condition_config(hass, cv.CONDITION_SCHEMA(config))
+
+    async def async_setup(self, hass: HomeAssistant) -> None:
+        """Prepare the condition."""
+        self._checker = await async_from_config(hass, self.node.config)
+
+    async def async_unload(self) -> None:
+        """Release the condition, or Home Assistant logs an error."""
+        if self._checker:
+            self._checker.async_unload()
+
+    def run(self, path: Path, step: Step) -> str:
+        """Pick a side."""
+        assert self._checker
+        error = None
+        try:
+            result = self._checker.async_check(variables=path.variables)
+        except ConditionError as err:
+            # Same choice as an `if` in Home Assistant: cannot tell means no.
+            LOGGER.warning(
+                "Flow '%s': condition '%s' counts as not met: %s",
+                self.flow.alias,
+                self.node.id,
+                err,
+            )
+            result = False
+            error = str(err)
+        step.add_trace()
+        step.finish(Outcome.NO if result is False else Outcome.YES, error)
+        # None means that it is disabled deeper down, which counts as met.
+        return CONF_ELSE if result is False else CONF_THEN

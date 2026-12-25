@@ -4,8 +4,8 @@ import { html, LitElement } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
 import { fromForm, toForm } from "./properties.ts";
-import { text, type TextKey } from "./strings.ts";
-import type { Hass, Settings } from "./types.ts";
+import { text, type TextKey } from "../strings/index.ts";
+import type { Hass, Settings } from "../types.ts";
 
 const LEVELS = ["silent", "debug", "info", "warning", "error", "critical"];
 

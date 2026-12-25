@@ -1,77 +1,61 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { addNode, changeNode, removeNode, treeKey, typeOf } from "../src/nodes.ts";
-import type { Flow, FlowNode, Settings } from "../src/types.ts";
+import { kindFor, KINDS, kindOf, portsOf, portText } from "../src/nodes/index.ts";
+import type { FlowNode, NodeType, Port, Settings } from "../src/types.ts";
 
-const node = (config: Settings, links: FlowNode["links"] = {}): FlowNode => ({
-  type: typeOf(config),
-  enabled: true,
-  links,
-  config,
+interface Example {
+  config: Settings;
+  type: NodeType;
+  links: Port[];
+}
+
+// The integration is tested with the same list, see tests/test_nodes.py.
+const examples = JSON.parse(
+  readFileSync(new URL("../../tests/node_types.json", import.meta.url), "utf8"),
+) as Example[];
+
+test("the types and connections are the same as in the integration", () => {
+  for (const { config, type, links } of examples) {
+    assert.equal(kindFor(config).type, type, JSON.stringify(config));
+    const node: FlowNode = { type, enabled: true, links: {}, config };
+    assert.deepEqual(portsOf(node), links, JSON.stringify(config));
+  }
+  assert.deepEqual(new Set(examples.map(({ type }) => type)), new Set(KINDS.map(({ type }) => type)));
 });
 
-const flow = {
-  flow_id: "one",
-  layout: { start: [0, 0], dark: [320, 0], on: [640, 0] },
-  nodes: {
-    start: node({ trigger: "event" }, { next: ["dark"] }),
-    dark: node({ condition: "sun" }, { then: ["on"] }),
-    on: node({ action: "light.turn_on" }, { on_error: ["on", "dark"] }),
-  },
-} as unknown as Flow;
-
-test("the type of a node is the same as in the integration", () => {
-  assert.equal(typeOf({ platform: "event" }), "trigger");
-  assert.equal(typeOf({ or: [] }), "condition");
-  assert.equal(typeOf({ wait_for_all: null }), "wait_for_all");
-  assert.equal(typeOf({ variables: {} }), "variables");
-  assert.equal(typeOf({ delay: 1 }), "action");
+test("a type from a newer integration is still shown", () => {
+  assert.equal(kindOf({ type: "new" as NodeType }).type, "action");
 });
 
-test("a new node goes behind the chosen one, on the side that is free", () => {
-  const { flow: next, id } = addNode(flow, { action: "light.turn_on" }, "dark");
-  assert.equal(id, "light_turn_on");
-  assert.deepEqual(next.nodes["dark"]!.links, { then: ["on"], else: [id] });
-  // Not on top of the node that is there already.
-  assert.deepEqual(next.layout![id], [640, 116]);
-  assert.equal(addNode(next, { action: "light.turn_on" }).id, "light_turn_on_2");
-  assert.equal(addNode(flow, { delay: 5 }).id, "delay");
-  assert.equal(addNode(flow, { alias: "É, on!", delay: 5 }).id, "on_2");
-  assert.deepEqual(flow.nodes["dark"]!.links, { then: ["on"] });
+test("the word next to a connection depends on the type", () => {
+  const word = (type: NodeType, port: Port) =>
+    portText({ type, enabled: true, links: {}, config: {} }, port);
+  assert.equal(word("condition", "then"), "yes");
+  assert.equal(word("repeat", "then"), "again");
+  assert.equal(word("repeat", "else"), "finished");
+  assert.equal(word("wait", "else"), "late");
+  assert.equal(word("wait", "next"), "port_next");
+  assert.equal(word("action", "on_error"), "error");
 });
 
-test("a new node is only tied when that is sure to be meant", () => {
-  const after = addNode(flow, { stop: "" }, "start");
-  assert.deepEqual(after.flow.nodes["start"]!.links, { next: ["dark"] });
-  const trigger = addNode(flow, { trigger: "sun" }, "on");
-  assert.deepEqual(trigger.flow.nodes["on"]!.links, flow.nodes["on"]!.links);
-  assert.deepEqual(trigger.flow.layout![trigger.id], [0, 116]);
+test("what a flow does with connections cannot be added as a node", () => {
+  const refused = (config: Settings) => kindFor(config).refuses?.(config);
+  assert.equal(refused({ choose: [] }), "choose");
+  assert.equal(refused({ triggers: [] }), "triggers");
+  assert.equal(refused({ repeat: { until: [], sequence: [] } }), "repeat");
+  assert.equal(refused({ repeat: { count: 2, sequence: [] } }), undefined);
+  assert.equal(refused({ delay: 5 }), undefined);
 });
 
-test("steps inside another step are for connections", () => {
-  assert.equal(treeKey({ choose: [] }), "choose");
-  assert.equal(treeKey({ repeat: { until: [], sequence: [] } }), "repeat");
-  assert.equal(treeKey({ repeat: { count: 2, sequence: [] } }), undefined);
-  const { flow: next, id } = addNode(flow, { repeat: { count: 2, sequence: [] } });
-  assert.deepEqual(next.nodes[id]!.config, { repeat: { count: 2 } });
-});
-
-test("other settings keep the connections that are still possible", () => {
-  const wait = { wait_template: "x", timeout: 5 };
-  let next = changeNode(flow, "on", wait);
-  next.nodes["on"]!.links.else = ["dark"];
-  next = changeNode(next, "on", { wait_template: "x" });
-  assert.deepEqual(next.nodes["on"]!.links, { on_error: ["on", "dark"] });
-  assert.equal(changeNode(flow, "on", { delay: 1, enabled: false }).nodes["on"]!.enabled, false);
-});
-
-test("a node that is removed leaves nothing behind", () => {
-  const next = removeNode(flow, "dark");
-  assert.deepEqual(Object.keys(next.nodes), ["start", "on"]);
-  assert.deepEqual(next.nodes["start"]!.links, { next: [] });
-  assert.deepEqual(next.nodes["on"]!.links, { on_error: ["on"] });
-  assert.deepEqual(Object.keys(next.layout!), ["start", "on"]);
-  // By this the panel knows that the settings do not have to be written again.
-  assert.equal(next.nodes["on"]!.config, flow.nodes["on"]!.config);
+test("the own fields of a repeat change only that part", () => {
+  const { editor } = kindOf({ type: "repeat" });
+  assert.ok(typeof editor === "function");
+  const [count] = editor({ alias: "Twice", repeat: { count: 2 } });
+  assert.deepEqual(count!.change(3), { alias: "Twice", repeat: { count: 3 } });
+  assert.deepEqual(count!.change(undefined), { alias: "Twice", repeat: null });
+  const [items] = editor({ repeat: { for_each: ["a"] } });
+  assert.deepEqual(items!.value, { for_each: ["a"] });
+  assert.deepEqual(items!.change({ count: 1 }), { repeat: { count: 1 } });
 });

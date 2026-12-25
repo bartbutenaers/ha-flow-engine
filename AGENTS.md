@@ -38,10 +38,13 @@ directly, see "Testing" in the architecture document.
 - Nodes hold plain Home Assistant settings. Do not invent own names for something
   that Home Assistant already has.
 - Look at the panel in a browser after a change to it: wide, as on a phone, and in the
-  dark theme. Texts are in English and Dutch, in `frontend/src/strings.ts`.
+  dark theme. Texts are in English and Dutch, in `frontend/src/strings/`.
 - Keep it small. A person has to understand and defend every line.
+- One node type or keyword is one file, and does not know about the others. No
+  `if type == ...` anywhere else: what differs per type goes in its own file. See "Adding
+  something" in the architecture document.
 - The goal is that graphs replace the tree inside Home Assistant, with classic YAML
-  still working through `convert.py`. So a converted automation must do exactly the
+  still working through `convert/`. So a converted automation must do exactly the
   same. Add a case to `tests/classic.yaml` for everything you change there, and run
   `scripts/compare_core`.
 - Never install this on, or restart, somebody's Home Assistant without a clear yes

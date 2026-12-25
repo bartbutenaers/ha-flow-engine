@@ -1,46 +1,15 @@
-/** Changes to the nodes of a flow that is being edited. Every change makes a copy. */
+/** Changes to a flow that is being edited. Every change makes a copy, to undo it. */
 
-import { portsOf } from "./layout.ts";
-import type { Flow, FlowNode, NodeType, Port, Settings } from "./types.ts";
+import { kindFor, kindOf, portsOf } from "../nodes/index.ts";
+import type { Connection, Flow, FlowNode, Port, Settings } from "../types.ts";
 
 /** Room that a node takes, with the space around it. */
 const STEP = { x: 320, y: 116 };
-const STEPS = ["delay", "wait_template", "wait_for_trigger", "event", "scene"];
-const TREES = ["if", "choose", "parallel", "sequence", "triggers"];
-
-/** The same as `_node_type` in config.py, because a new node is not saved yet. */
-export function typeOf(config: Settings): NodeType {
-  if ("wait_for_all" in config) return "wait_for_all";
-  if ("trigger" in config || "platform" in config) return "trigger";
-  if (["condition", "and", "or", "not"].some((key) => key in config)) return "condition";
-  if ("stop" in config) return "stop";
-  if ("repeat" in config) return "repeat";
-  if ("variables" in config && !("action" in config)) return "variables";
-  return "action";
-}
-
-/** What Home Assistant offers for its own editor, but a flow does with connections. */
-export function treeKey(config: Settings): string | undefined {
-  const repeat = config["repeat"];
-  if (typeof repeat === "object" && repeat && ("while" in repeat || "until" in repeat)) {
-    return "repeat";
-  }
-  return TREES.find((key) => key in config);
-}
-
-/** The steps inside a loop are nodes of their own here. */
-function withoutSteps(config: Settings): Settings {
-  if (typeof config["repeat"] !== "object" || !config["repeat"]) return config;
-  const { sequence: _, ...repeat } = config["repeat"] as Settings;
-  return { ...config, repeat };
-}
 
 function newId(config: Settings, taken: object): string {
-  const type = typeOf(config);
-  const name = config["alias"] ?? config[type] ?? config["action"];
-  // An action without a name of its own, such as a delay.
-  const other = STEPS.find((key) => key in config) ?? type;
-  const words = typeof name === "string" && name ? name : other;
+  const { type, nameOf } = kindFor(config);
+  const name = config["alias"] ?? config[type];
+  const words = typeof name === "string" && name ? name : (nameOf?.(config) ?? type);
   const base = words.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
   const id = base || type;
   let result = id;
@@ -49,7 +18,7 @@ function newId(config: Settings, taken: object): string {
 }
 
 const asNode = (config: Settings, links: FlowNode["links"]): FlowNode => ({
-  type: typeOf(config),
+  type: kindFor(config).type,
   enabled: config["enabled"] !== false,
   links,
   config,
@@ -74,15 +43,14 @@ function freePlace(flow: Flow, behind?: string): [number, number] {
 /** Add a node, connected to the one before it if that has a free place for it. */
 export function addNode(flow: Flow, config: Settings, before?: string): { flow: Flow; id: string } {
   const id = newId(config, flow.nodes);
-  const node = asNode(withoutSteps(config), {});
+  const node = asNode(kindFor(config).clean?.(config) ?? config, {});
   const nodes = { ...flow.nodes, [id]: node };
   const last = before === undefined ? undefined : flow.nodes[before];
   let behind: string | undefined;
-  if (before !== undefined && last && node.type !== "trigger") {
+  if (before !== undefined && last && !kindOf(node).starts) {
     behind = before;
-    const sides = last.type === "condition" || last.type === "repeat";
     // Never by itself to what happens after an error or a timeout.
-    const usual = portsOf(last).slice(0, sides ? 2 : 1);
+    const usual = portsOf(last).slice(0, kindOf(last).twoSided ? 2 : 1);
     const free = usual.find((port: Port) => !last.links[port]?.length);
     if (free) nodes[before] = { ...last, links: { ...last.links, [free]: [id] } };
   }
@@ -112,4 +80,12 @@ export function removeNode(flow: Flow, id: string): Flow {
   }
   const { [id]: _, ...places } = flow.layout ?? {};
   return { ...flow, nodes, layout: flow.layout && places };
+}
+
+/** Add or remove a connection. */
+export function setLink(flow: Flow, { from, port, to }: Connection, add: boolean): Flow {
+  const node = flow.nodes[from]!;
+  const others = (node.links[port] ?? []).filter((id) => id !== to);
+  const links = { ...node.links, [port]: add ? [...others, to] : others };
+  return { ...flow, nodes: { ...flow.nodes, [from]: { ...node, links } } };
 }
