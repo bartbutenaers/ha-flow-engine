@@ -13,6 +13,7 @@ from homeassistant.util.file import write_utf8_file_atomic
 
 from .const import FLOWS_FILE
 from .errors import FlowConfigError
+from .secret_guard import refuse_secrets
 
 
 def load_flows_file(config_dir: str) -> list[Any]:
@@ -80,5 +81,7 @@ def write_flows(config_dir: str, text: str, wanted: list[Any]) -> None:
         raise HomeAssistantError(
             f"{FLOWS_FILE} is written in a way that the panel cannot change"
         )
+    before = path.read_text(encoding="utf-8") if path.exists() else ""
+    refuse_secrets(config_dir, before, text)
     # Atomic, so a crash can never leave half a file.
     write_utf8_file_atomic(str(path), text)

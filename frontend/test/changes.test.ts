@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addNode, changeNode, removeNode } from "../src/edit/draft.ts";
+import { addNode } from "../src/edit/changes/add.ts";
+import { copyNodes, pasteNodes } from "../src/edit/changes/copy.ts";
+import { disconnectNodes, isConnected } from "../src/edit/changes/disconnect.ts";
+import { alignNodes } from "../src/edit/changes/move.ts";
+import { removeNodes } from "../src/edit/changes/remove.ts";
+import { changeNode } from "../src/edit/changes/settings.ts";
 import { kindFor } from "../src/nodes/index.ts";
 import type { Flow, FlowNode, Settings } from "../src/types.ts";
 
@@ -57,11 +62,56 @@ test("other settings keep the connections that are still possible", () => {
 });
 
 test("a node that is removed leaves nothing behind", () => {
-  const next = removeNode(flow, "dark");
+  const next = removeNodes(flow, ["dark"]);
   assert.deepEqual(Object.keys(next.nodes), ["start", "on"]);
   assert.deepEqual(next.nodes["start"]!.links, { next: [] });
   assert.deepEqual(next.nodes["on"]!.links, { on_error: ["on"] });
   assert.deepEqual(Object.keys(next.layout!), ["start", "on"]);
   // By this the panel knows that the settings do not have to be written again.
   assert.equal(next.nodes["on"]!.config, flow.nodes["on"]!.config);
+});
+
+test("copies are tied to each other, and not to the rest", () => {
+  const { flow: next, ids } = pasteNodes(flow, copyNodes(flow, ["dark", "on"]));
+  assert.deepEqual(ids, ["dark_2", "on_2"]);
+  assert.deepEqual(next.nodes["dark_2"]!.links, { then: ["on_2"] });
+  assert.deepEqual(next.nodes["on_2"]!.links, { on_error: ["on_2", "dark_2"] });
+  assert.deepEqual(next.nodes["start"], flow.nodes["start"]);
+  assert.deepEqual(next.layout!["dark_2"], [370, 50]);
+  // Again, so not on top of the first copy.
+  const again = pasteNodes(next, copyNodes(next, ["dark_2"]));
+  assert.deepEqual(again.ids, ["dark_3"]);
+  assert.deepEqual(again.flow.layout!["dark_3"], [420, 100]);
+});
+
+test("nodes that were cut come back as they were", () => {
+  const part = copyNodes(flow, ["dark", "on"]);
+  const { flow: next, ids } = pasteNodes(removeNodes(flow, ["dark", "on"]), part);
+  assert.deepEqual(ids, ["dark", "on"]);
+  assert.deepEqual(next.nodes["dark"], flow.nodes["dark"]);
+  assert.deepEqual(next.layout, flow.layout);
+});
+
+test("copied on a phone, where nodes have no places", () => {
+  const part = copyNodes({ ...flow, layout: null }, ["dark", "on"]);
+  const { flow: next } = pasteNodes({ ...flow, nodes: {}, layout: {} }, part);
+  assert.deepEqual(next.layout, { dark: [0, 0], on: [0, 116] });
+  assert.equal(pasteNodes({ ...flow, layout: null }, part).flow.layout, null);
+});
+
+test("connections are removed on both sides", () => {
+  const next = disconnectNodes(flow, ["dark"]);
+  assert.deepEqual(next.nodes["start"]!.links, { next: [] });
+  assert.deepEqual(next.nodes["dark"]!.links, {});
+  assert.deepEqual(next.nodes["on"]!.links, { on_error: ["on"] });
+  assert.equal(isConnected(next, ["dark"]), false);
+  assert.equal(isConnected(flow, ["start"]), true);
+});
+
+test("align moves nodes in one direction", () => {
+  const uneven = { ...flow, layout: { start: [0, 40], dark: [320, 0], on: [640, 90] } } as Flow;
+  const top = alignNodes(uneven, ["start", "on"], "y", Math.min);
+  assert.deepEqual(top.layout, { start: [0, 40], dark: [320, 0], on: [640, 40] });
+  const right = alignNodes(uneven, ["start", "dark"], "x", Math.max);
+  assert.deepEqual(right.layout, { start: [320, 40], dark: [320, 0], on: [640, 90] });
 });

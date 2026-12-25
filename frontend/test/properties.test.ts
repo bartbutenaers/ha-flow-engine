@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fromForm, toForm } from "../src/edit/properties.ts";
+import { fromForm, schemaOf, toForm } from "../src/edit/properties/form.ts";
 
 test("the form shows what counts when nothing is set", () => {
   assert.deepEqual(toForm({ alias: "A", max_exceeded: "SILENT", initial_state: false }), {
@@ -26,4 +26,11 @@ test("only what somebody chose is kept", () => {
   });
   assert.equal(fromForm(old, { ...form, initial_state: "on" })["initial_state"], true);
   assert.equal("initial_state" in fromForm({ initial_state: true }, toForm({})), false);
+});
+
+test("the form only asks what means something", () => {
+  const names = (mode: string) =>
+    schemaOf(toForm({ mode }), (key) => key).map(({ name }) => name);
+  assert.deepEqual(names("single"), ["alias", "description", "mode", ""]);
+  assert.deepEqual(names("queued"), ["alias", "description", "mode", "max", ""]);
 });

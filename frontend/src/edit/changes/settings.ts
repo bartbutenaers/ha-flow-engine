@@ -1,0 +1,15 @@
+/** Give a node other settings. */
+
+import { portsOf } from "../../nodes/index.ts";
+import type { Flow, Settings } from "../../types.ts";
+import { asNode } from "./common.ts";
+
+export function changeNode(flow: Flow, id: string, config: Settings): Flow {
+  const node = asNode(config, {});
+  // Such as the connection for a timeout, when there is no timeout anymore.
+  for (const port of portsOf(node)) {
+    const targets = flow.nodes[id]!.links[port];
+    if (targets) node.links[port] = targets;
+  }
+  return { ...flow, nodes: { ...flow.nodes, [id]: node } };
+}

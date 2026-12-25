@@ -1,21 +1,29 @@
 /** The page of one flow. It connects the drawing with what is next to it. */
 
-import { mdiArrowLeft, mdiClose, mdiPencil, mdiUndo } from "@mdi/js";
+import { mdiArrowLeft, mdiClose } from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 
+import "../actions/flow-actions.ts";
 import "../canvas/flow-canvas.ts";
 import type { FlowCanvas } from "../canvas/flow-canvas.ts";
-import { removeNode, setLink } from "../edit/draft.ts";
-import "../edit/flow-editor.ts";
+import "../cards/flow-cards.ts";
+import { EDIT_ACTIONS } from "../edit/actions/index.ts";
+import { EDIT_CARDS } from "../edit/cards/index.ts";
+import type { Places } from "../edit/changes/common.ts";
+import { setLink } from "../edit/changes/link.ts";
+import { moveNodes } from "../edit/changes/move.ts";
+import type { EditContext } from "../edit/context.ts";
 import { EditSession } from "../edit/session.ts";
 import { text, type TextKey } from "../strings/index.ts";
-import type { Connection, Flow, Hass, Run } from "../types.ts";
+import type { Connection, Flow, Hass } from "../types.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
+import { notify } from "../ui/notify.ts";
 import { buttonStyles, styles } from "../ui/styles.ts";
-import "../view/flow-details.ts";
-import "../view/flow-runs.ts";
+import { VIEW_ACTIONS } from "../view/actions/index.ts";
+import { VIEW_CARDS } from "../view/cards/index.ts";
+import type { ViewContext } from "../view/context.ts";
 import { Runs } from "../view/runs.ts";
 
 @customElement("flow-view")
@@ -25,8 +33,8 @@ export class FlowView extends LitElement {
   @property() base = "/flows";
   @property({ type: Boolean, reflect: true }) narrow = false;
 
-  /** The chosen node. */
-  @state() private _node?: string;
+  /** The ids of the chosen nodes. More than one only while editing. */
+  @state() private _selected: string[] = [];
   /** Goes up when something changes in the two below, because Lit does not look inside. */
   @state() private _changes = 0;
   private _session = new EditSession(() => this._changes++);
@@ -59,7 +67,7 @@ export class FlowView extends LitElement {
     if (changed.has("flow")) {
       if (changed.get("flow")?.flow_id !== this.flow.flow_id) {
         this._runs.show(this.flow.flow_id);
-        this._node = undefined;
+        this._selected = [];
         session.close();
         if (!this.flow.flow_id) {
           session.create(this.flow, this._text("new_flow"), this.narrow ? null : {});
@@ -69,7 +77,9 @@ export class FlowView extends LitElement {
       session.close(true);
       void this._runs.load(this.hass);
     }
-    if (this._node && !(session.draft ?? this.flow).nodes[this._node]) this._node = undefined;
+    const { nodes } = session.draft ?? this.flow;
+    const left = this._selected.filter((id) => nodes[id]);
+    this._selected = session.draft ? left : left.slice(0, 1);
   }
 
   /** The browser asks if the page may be closed. */
@@ -132,16 +142,46 @@ export class FlowView extends LitElement {
     this._session.place(this._canvas.places);
   }
 
-  /** Choose a node that was just added, and make sure that people see it. */
-  private async _choose(id: string): Promise<void> {
-    this._node = id;
+  /** Choose nodes, such as new ones, and make sure that people see them. */
+  private async _select(ids: string[]): Promise<void> {
+    this._selected = ids;
     await this.updateComplete;
     await this._canvas.updateComplete;
-    if (this._node) this._canvas.show(this._node);
+    const last = this._selected.at(-1);
+    if (last) this._canvas.show(last);
   }
 
   private _link(link: Connection, add: boolean): void {
     this._session.change(setLink(this._session.draft!, link, add));
+  }
+
+  private _editContext(draft: Flow): EditContext {
+    return {
+      hass: this.hass,
+      session: this._session,
+      draft,
+      flow: this.flow,
+      running: this._runs.running,
+      narrow: this.narrow,
+      selected: this._selected,
+      select: (ids) => void this._select(ids),
+      arrange: () => void this._arrange(),
+      leave: () => this._leave(),
+      remove: () => void this._delete(),
+      notify: (message) => notify(this, message),
+      text: (key, values) => this._text(key, values),
+    };
+  }
+
+  private get _viewContext(): ViewContext {
+    return {
+      hass: this.hass,
+      flow: this.flow,
+      runs: this._runs,
+      node: this._selected[0],
+      error: this._session.error,
+      edit: () => this._edit(),
+    };
   }
 
   private _toggle(event: Event): void {
@@ -152,66 +192,59 @@ export class FlowView extends LitElement {
   }
 
   protected override render() {
-    const session = this._session;
-    const { draft } = session;
+    const { draft } = this._session;
+    const context = draft && this._editContext(draft);
     return html`
       <header>${draft ? this._editHeader(draft) : this._viewHeader()}</header>
       <main>
-        <flow-canvas
-          .editing=${Boolean(draft)}
-          .hass=${this.hass}
-          .flow=${draft ?? this.flow}
-          .run=${draft ? undefined : this._runs.chosen}
-          .selected=${this._node}
-          .narrow=${this.narrow}
-          @node-selected=${(event: CustomEvent<string | undefined>) => {
-            this._node = event.detail;
-          }}
-          @node-moved=${({ detail: { id, x, y } }: CustomEvent) => {
-            session.change({ ...draft!, layout: { ...draft!.layout, [id]: [x, y] } }, `move ${id}`);
-          }}
-          @node-removed=${(event: CustomEvent<string>) =>
-            session.change(removeNode(draft!, event.detail))}
-          @connected=${(event: CustomEvent<Connection>) => this._link(event.detail, true)}
-          @disconnected=${(event: CustomEvent<Connection>) => this._link(event.detail, false)}
-        ></flow-canvas>
-        <aside class=${draft ? "wide" : ""}>${draft ? this._editAside() : this._viewAside()}</aside>
+        <div class="drawing">
+          <flow-canvas
+            .editing=${Boolean(draft)}
+            .hass=${this.hass}
+            .flow=${draft ?? this.flow}
+            .run=${draft ? undefined : this._runs.chosen}
+            .selected=${this._selected}
+            .narrow=${this.narrow}
+            @node-selected=${(event: CustomEvent<string[]>) => {
+              this._selected = event.detail;
+            }}
+            @nodes-moved=${({ detail }: CustomEvent<Places>) =>
+              this._session.change(moveNodes(draft!, detail), `move ${Object.keys(detail)}`)}
+            @connected=${(event: CustomEvent<Connection>) => this._link(event.detail, true)}
+            @disconnected=${(event: CustomEvent<Connection>) => this._link(event.detail, false)}
+          ></flow-canvas>
+          ${context
+            ? html`
+                <div class="toolbar card">
+                  <flow-actions .language=${this.hass.language} .groups=${EDIT_ACTIONS}
+                    .context=${context} .disabled=${this._session.saving}></flow-actions>
+                </div>
+              `
+            : nothing}
+        </div>
+        <aside class=${draft ? "wide" : ""}>
+          ${context
+            ? html`
+                <flow-cards .cards=${EDIT_CARDS} .context=${context} .narrow=${this.narrow}>
+                </flow-cards>
+              `
+            : html`<flow-cards .cards=${VIEW_CARDS} .context=${this._viewContext}></flow-cards>`}
+        </aside>
       </main>
     `;
   }
 
   private _editHeader(draft: Flow) {
-    const { saving, canUndo } = this._session;
+    const { saving } = this._session;
     return html`
       <button class="round" title=${this._text("cancel")} aria-label=${this._text("cancel")}
         ?disabled=${saving} @click=${this._cancel}>
         ${icon(mdiClose)}
       </button>
       <h1>${this._text("edit_title", { name: draft.alias })}</h1>
-      <button class="round" title=${this._text("undo")} aria-label=${this._text("undo")}
-        ?disabled=${saving || !canUndo} @click=${() => this._session.undo()}>
-        ${icon(mdiUndo)}
-      </button>
       <button class="main" ?disabled=${saving || this._session.outdated(this.flow)} @click=${this._save}>
         ${this._text("save")}
       </button>
-    `;
-  }
-
-  private _editAside() {
-    return html`
-      <flow-editor
-        .hass=${this.hass}
-        .session=${this._session}
-        .flow=${this.flow}
-        .node=${this._node}
-        .running=${this._runs.running}
-        .narrow=${this.narrow}
-        @node-added=${(event: CustomEvent<string>) => this._choose(event.detail)}
-        @arrange=${this._arrange}
-        @leave=${this._leave}
-        @delete=${this._delete}
-      ></flow-editor>
     `;
   }
 
@@ -224,10 +257,8 @@ export class FlowView extends LitElement {
         ${icon(mdiArrowLeft)}
       </button>
       <h1>${flow.alias}</h1>
-      <button class="round" title=${this._text("edit")} aria-label=${this._text("edit")}
-        @click=${this._edit}>
-        ${icon(mdiPencil)}
-      </button>
+      <flow-actions .language=${this.hass.language} .groups=${VIEW_ACTIONS}
+        .context=${this._viewContext}></flow-actions>
       <label class="switch">
         <input type="checkbox" role="switch" .checked=${state === "on"}
           ?disabled=${state !== "on" && state !== "off"}
@@ -235,29 +266,6 @@ export class FlowView extends LitElement {
           @change=${this._toggle} />
         <span class="track"></span>
       </label>
-    `;
-  }
-
-  private _viewAside() {
-    const { error } = this._session;
-    const id = this._node;
-    return html`
-      ${error ? html`<section class="card error" role="alert">${error}</section>` : nothing}
-      ${id
-        ? html`
-            <flow-details .hass=${this.hass} .id=${id} .node=${this.flow.nodes[id]}
-              .run=${this._runs.chosen}></flow-details>
-          `
-        : nothing}
-      <flow-runs
-        .hass=${this.hass}
-        .flow=${this.flow}
-        .runs=${this._runs.all}
-        .chosen=${this._runs.chosen}
-        .picked=${Boolean(id)}
-        @run-chosen=${(event: CustomEvent<Run>) => this._runs.choose(event.detail)}
-        @started=${() => this._runs.chooseLatest()}
-      ></flow-runs>
     `;
   }
 
@@ -295,9 +303,53 @@ export class FlowView extends LitElement {
         display: flex;
         min-height: 0;
       }
+      .drawing {
+        position: relative;
+        display: flex;
+        flex: 1;
+        min-width: 0;
+      }
       flow-canvas {
         flex: 1;
         min-width: 0;
+      }
+      /* On top of the drawing. */
+      .toolbar {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        width: max-content;
+        max-width: calc(100% - 24px);
+        padding: 4px;
+        transform: translateX(-50%);
+        --action-size: 36px;
+      }
+      .toolbar flow-actions {
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      /* No room to lose here, so it is above the drawing, and scrolls. */
+      :host([narrow]) .drawing {
+        flex-direction: column;
+      }
+      :host([narrow]) .toolbar {
+        position: static;
+        order: -1;
+        flex: none;
+        width: auto;
+        max-width: none;
+        padding: 0 4px;
+        overflow-x: auto;
+        border-width: 0 0 1px;
+        border-radius: 0;
+        transform: none;
+        scrollbar-width: none;
+        --action-size: 44px;
+      }
+      :host([narrow]) .toolbar flow-actions {
+        flex-wrap: nowrap;
+        justify-content: start;
+        width: max-content;
       }
       aside {
         display: flex;
@@ -316,7 +368,7 @@ export class FlowView extends LitElement {
       :host([narrow]) main {
         flex-direction: column;
       }
-      :host([narrow]) flow-canvas {
+      :host([narrow]) .drawing {
         flex: 3;
         min-height: 0;
       }
@@ -331,12 +383,6 @@ export class FlowView extends LitElement {
       header .main {
         flex: none;
         padding: 0 20px;
-      }
-      section.error {
-        flex: none;
-        padding: 12px 16px;
-        color: var(--bad);
-        overflow-wrap: anywhere;
       }
     `,
   ];

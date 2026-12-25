@@ -181,6 +181,16 @@ export const canvasStyles = css`  :host {
     padding: 0 0 0 16px;
     transform: translateX(-50%);
   }
+  /* Below the toolbar. */
+  :host([editing]:not([narrow])) .hint {
+    top: 68px;
+  }
+  .box {
+    position: absolute;
+    border: 1px dashed var(--busy);
+    background: color-mix(in srgb, var(--busy) 12%, transparent);
+    pointer-events: none;
+  }
   .hint.words {
     padding: 8px 16px;
   }

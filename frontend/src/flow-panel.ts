@@ -1,26 +1,12 @@
 /** The Flows item in the sidebar: all flows, or one of them. */
 
-import { css, html, LitElement, type PropertyValues } from "lit";
+import { css, LitElement, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import { errorText } from "./format.ts";
-import "./pages/flow-import.ts";
-import "./pages/flow-list.ts";
-import { PATHS } from "./pages/flow-list.ts";
-import "./pages/flow-view.ts";
+import { PAGES } from "./pages/index.ts";
+import type { PageContext } from "./pages/page.ts";
 import type { Flow, FlowList, Hass } from "./types.ts";
-
-/** A flow without an id does not exist yet, `flow-view.ts` starts to edit it at once. */
-const NEW_FLOW: Flow = {
-  flow_id: "",
-  entity_id: "",
-  alias: "",
-  description: null,
-  mode: "single",
-  nodes: {},
-  layout: null,
-  last_run: null,
-};
 
 @customElement("flow-panel")
 export class FlowPanel extends LitElement {
@@ -126,34 +112,19 @@ export class FlowPanel extends LitElement {
   }
 
   protected override render() {
-    if (this.route?.path === `/${PATHS.import}`) {
-      return html`
-        <flow-import .hass=${this.hass} .base=${this._base} .narrow=${this.narrow}></flow-import>
-      `;
-    }
     const open = this._open;
-    const flow = this.route?.path === `/${PATHS.new}` ? NEW_FLOW : this._find(open);
-    if (flow) {
-      return html`
-        <flow-view
-          .hass=${this.hass}
-          .flow=${flow}
-          .base=${this._base}
-          .narrow=${this.narrow}
-        ></flow-view>
-      `;
-    }
-    return html`
-      <flow-list
-        .hass=${this.hass}
-        .data=${this._data}
-        .error=${this._error}
-        .base=${this._base}
-        .narrow=${this.narrow}
-        .searching=${Boolean(open) && open !== this._gone}
-        .gone=${Boolean(open) && open === this._gone}
-      ></flow-list>
-    `;
+    const context: PageContext = {
+      hass: this.hass,
+      narrow: this.narrow,
+      base: this._base,
+      path: this.route?.path ?? "",
+      flow: this._find(open),
+      data: this._data,
+      error: this._error,
+      searching: Boolean(open) && open !== this._gone,
+      gone: Boolean(open) && open === this._gone,
+    };
+    return PAGES.find((page) => page.shows(context))!.render(context);
   }
 
   static override styles = css`

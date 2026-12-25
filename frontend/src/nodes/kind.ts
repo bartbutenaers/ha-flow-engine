@@ -37,6 +37,9 @@ export interface NodeKind {
   /** What happened, for as far as it is not the same for every type. */
   explain?(hass: Hass, node: FlowNode, step: Step): string;
 
+  /** One step that can be tried on its own. */
+  runs?: boolean;
+
   /** The editor of Home Assistant for the settings, or fields of our own. */
   editor: Dialog | ((config: Settings) => Field[]);
   /** A button to add one, when the dialog of Home Assistant does not have it. */

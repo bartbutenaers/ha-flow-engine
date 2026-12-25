@@ -27,6 +27,7 @@ export const action: NodeKind = {
   color: "var(--primary-color, #03a9f4)",
   matches: () => true,
   ports: () => ["next", "on_error"],
+  runs: true,
   editor: "action",
   refuses: (config) => TREES.find((key) => key in config),
   nameOf: (config) => ["event", "scene"].find((key) => key in config),

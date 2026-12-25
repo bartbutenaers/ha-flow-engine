@@ -3,24 +3,20 @@
 import {
   mdiAlertCircle,
   mdiChevronRight,
-  mdiImport,
   mdiMenu,
-  mdiPlus,
-  mdiRefresh,
   mdiSitemap,
 } from "@mdi/js";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
+import "../actions/flow-actions.ts";
 import { clock } from "../format.ts";
+import { LIST_ACTIONS } from "./list-actions/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Flow, FlowList, Hass } from "../types.ts";
 import { icon, outcomeIcon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { styles } from "../ui/styles.ts";
-
-/** Not a flow id, because those cannot be followed by another part. */
-export const PATHS = { new: "-/new", import: "-/import" };
 
 @customElement("flow-list")
 export class FlowListPage extends LitElement {
@@ -49,18 +45,8 @@ export class FlowListPage extends LitElement {
           ${icon(mdiMenu)}
         </button>
         <h1>${this._text("flows")}</h1>
-        <button class="round" title=${this._text("new_flow")} aria-label=${this._text("new_flow")}
-          @click=${() => navigate(`${this.base}/${PATHS.new}`)}>
-          ${icon(mdiPlus)}
-        </button>
-        <button class="round" title=${this._text("convert")} aria-label=${this._text("convert")}
-          @click=${() => navigate(`${this.base}/${PATHS.import}`)}>
-          ${icon(mdiImport)}
-        </button>
-        <button class="round" title=${this._text("reload")} aria-label=${this._text("reload")}
-          @click=${() => void this.hass.callService("flow", "reload")}>
-          ${icon(mdiRefresh)}
-        </button>
+        <flow-actions .language=${this.hass.language} .groups=${LIST_ACTIONS} .context=${this}>
+        </flow-actions>
       </header>
       <main>${this._list()}</main>
     `;

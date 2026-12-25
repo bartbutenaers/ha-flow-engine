@@ -31,8 +31,8 @@ from .const import (
 from .editor import change_flow, create_flow, new_flow, save_flow, version_of
 from .entity import FlowEntity
 from .errors import FlowConfigError
-from .flows_file import load_flows_file
-from .importer import async_convert, import_flow
+from .flows_file import append_flow, load_flows_file
+from .importer import async_convert
 
 ISSUE_NOT_LOADED = "not_loaded"
 ISSUE_SAFE_START = "safe_start"
@@ -93,7 +93,7 @@ class FlowManager:
         raw, flow = await async_convert(self.hass, entity_id)
         async with self._lock:
             await self.hass.async_add_executor_job(
-                import_flow, self.hass.config.config_dir, raw
+                append_flow, self.hass.config.config_dir, raw
             )
         await self.async_load(start_off={flow.id})
         # Write down now that it is off. After a crash it would be on otherwise.

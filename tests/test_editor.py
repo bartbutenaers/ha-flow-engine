@@ -454,3 +454,17 @@ def test_delete_from_other_ways_to_write(tmp_path, text, result):
     path.write_text(text)
     save_flow(str(tmp_path), OLD, None)
     assert path.read_text() == result
+
+
+async def test_a_copied_node_does_not_show_a_secret(hass, setup):
+    copy = {"action": "test.mark", "data": {"name": "very-secret"}}
+    links = {**links_of(hass), "copy": {}}
+    error = await save(hass, links, settings={"copy": copy})
+    assert "secret 'door'" in error
+    assert setup.read_text() == FILE
+
+
+async def test_a_place_can_look_like_a_secret(hass, setup):
+    (setup.parent / "secrets.yaml").write_text("door: very-secret\ncode: 1200\n")
+    layout = {node_id: [1200, 0] for node_id in links_of(hass)}
+    assert await save(hass, links_of(hass), layout=layout) is None

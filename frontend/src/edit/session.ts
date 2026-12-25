@@ -4,8 +4,7 @@ import { errorText } from "../format.ts";
 import { kindOf } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Flow, FlowConfig, FlowNodes, Hass, Settings } from "../types.ts";
-
-type Places = Record<string, [number, number]>;
+import type { Places } from "./changes/common.ts";
 
 export class EditSession {
   /** The flow as it is being edited, or nothing if nobody is. */
@@ -20,6 +19,8 @@ export class EditSession {
   /** The flow that this started with. */
   private original?: Flow;
   private history: Flow[] = [];
+  /** What was undone, to do it again. */
+  private undone: Flow[] = [];
   /** What the last change was about, see `change`. */
   private subject?: string;
   /** By this the integration knows if somebody else changed the flow. */
@@ -38,6 +39,10 @@ export class EditSession {
 
   get canUndo(): boolean {
     return this.history.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.undone.length > 0;
   }
 
   /** More than only places changed, so running flows will notice. */
@@ -86,6 +91,7 @@ export class EditSession {
     if (onlyIfSaved && !this.saved) return;
     this.draft = this.original = this.error = this.shown = this.subject = undefined;
     this.history = [];
+    this.undone = [];
     this.saving = this.saved = this.leaving = this.deleting = false;
     this.changed();
   }
@@ -93,6 +99,7 @@ export class EditSession {
   /** Change the draft. Changes in a row about the same thing are undone together. */
   change(draft: Flow, subject?: string): void {
     if (!subject || subject !== this.subject) this.history = [...this.history, this.draft!];
+    this.undone = [];
     this.subject = subject;
     this.error = undefined;
     this.draft = draft;
@@ -106,9 +113,20 @@ export class EditSession {
   }
 
   undo(): void {
-    this.draft = this.history.at(-1) ?? this.draft;
-    this.history = this.history.slice(0, -1);
-    this.subject = undefined;
+    this.swap(this.history, this.undone);
+  }
+
+  redo(): void {
+    this.swap(this.undone, this.history);
+  }
+
+  /** Take the draft from one list, and keep the present one in the other. */
+  private swap(from: Flow[], to: Flow[]): void {
+    const draft = from.pop();
+    if (!draft) return;
+    to.push(this.draft!);
+    this.draft = draft;
+    this.subject = this.error = undefined;
     this.changed();
   }
 

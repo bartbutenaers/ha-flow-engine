@@ -1,0 +1,45 @@
+/** The name, mode and other properties of the flow, and deleting it. */
+
+import { mdiDelete } from "@mdi/js";
+import { html, nothing } from "lit";
+
+import type { Card } from "../../cards/card.ts";
+import type { Settings } from "../../types.ts";
+import { icon } from "../../ui/icons.ts";
+import type { EditContext } from "../context.ts";
+import "../flow-properties.ts";
+
+export const properties: Card<EditContext> = {
+  shows: ({ selected }) => !selected.length,
+  render(context) {
+    const { hass, draft, session, text } = context;
+    return html`
+      <section class="card properties">
+        <h2>${text("properties")}</h2>
+        <flow-properties .hass=${hass} .properties=${draft.properties}
+          @properties=${({ detail }: CustomEvent<Settings>) => {
+            const alias = String(detail["alias"] ?? draft.flow_id);
+            session.change({ ...draft, alias, properties: detail }, "properties");
+          }}></flow-properties>
+        ${session.deleting ? sure(context) : draft.flow_id ? button(context) : nothing}
+      </section>
+    `;
+  },
+};
+
+const button = ({ session, text }: EditContext) => html`
+  <button class="plain remove" ?disabled=${session.saving}
+    @click=${() => session.set({ deleting: true })}>
+    ${icon(mdiDelete)} ${text("delete_flow")}
+  </button>
+`;
+
+const sure = ({ flow, session, remove, text }: EditContext) => html`
+  <div role="alert">
+    <p>${text("delete_sure", { name: flow.alias })}</p>
+    <div class="start">
+      <button class="plain" @click=${() => session.set({ deleting: false })}>${text("cancel")}</button>
+      <button class="plain remove" @click=${remove}>${text("delete_yes")}</button>
+    </div>
+  </div>
+`;

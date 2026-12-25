@@ -1,16 +1,18 @@
 /**
  * The drawing of a flow, to pan and zoom, with one run shown on it.
  *
- * While editing it only tells what the person wants: `node-moved`, `node-removed`,
- * `connected` and `disconnected`. The flow itself is changed by whoever shows this.
+ * What dragging does is in `gestures/`. While editing this only tells what the person
+ * wants: `node-selected`, `nodes-moved`, `connected` and `disconnected`. The flow itself
+ * is changed by whoever shows this.
  */
 
-import { mdiClose, mdiFitToScreenOutline, mdiMinus, mdiPlus } from "@mdi/js";
+import { mdiClose } from "@mdi/js";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
 import { repeat } from "lit/directives/repeat.js";
 
+import "../actions/flow-actions.ts";
 import { nodeTitle } from "../explain.ts";
 import { draw, type Drawing, type Exit, type Point } from "../layout/index.ts";
 import { kindOf, portText } from "../nodes/index.ts";
@@ -18,67 +20,78 @@ import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass, Run } from "../types.ts";
 import { icon } from "../ui/icons.ts";
 import { styles } from "../ui/styles.ts";
+import { CANVAS_ACTIONS } from "./actions/index.ts";
+import { dot, removeButton } from "./dot.ts";
+import { type Box, type Gesture, pointOf, type Stage } from "./gestures/gesture.ts";
+import { GESTURES } from "./gestures/index.ts";
+import { pan } from "./gestures/pan.ts";
+import { pinch } from "./gestures/pinch.ts";
 import { arrows, grip, halfway, line, loose } from "./lines.ts";
 import { nodeCard } from "./node-card.ts";
 import { canvasStyles } from "./styles.ts";
 import { fit, NODE, toSee, type View, zoomAt } from "./viewport.ts";
 
-/** Movement in pixels before a press on a node becomes a drag. */
+/** Movement in pixels before a press becomes a drag. */
 const SLOP = 5;
-/** Moved nodes snap to this, so they are easy to line up. */
-const GRID = 10;
+/** Height of the toolbar in `flow-view.ts`, with the space above it. */
+const TOOLBAR = 56;
+
+const boxOf = ({ from, to }: Box) => html`
+  <div class="box" style="left:${Math.min(from.x, to.x)}px;top:${Math.min(from.y, to.y)}px;
+    width:${Math.abs(from.x - to.x)}px;height:${Math.abs(from.y - to.y)}px"></div>
+`;
 
 @customElement("flow-canvas")
-export class FlowCanvas extends LitElement {
+export class FlowCanvas extends LitElement implements Stage {
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) flow!: Flow;
   @property({ attribute: false }) run?: Run;
-  @property() selected?: string;
+  /** The ids of the chosen nodes. */
+  @property({ attribute: false }) selected: string[] = [];
   @property({ type: Boolean, reflect: true }) narrow = false;
   @property({ type: Boolean, reflect: true }) editing = false;
 
-  /** The dot that is being connected, and where the pointer is. */
-  @state() private _from?: Exit;
-  @state() private _pointer?: Point;
-  /** Dragging from the dot, instead of having clicked on it. */
-  private _pulling = false;
+  // For the gestures, see `gestures/gesture.ts`.
+  @state() from?: Exit;
+  @state() pointer?: Point;
+  @state() box?: Box;
+  @state() view: View = { x: 0, y: 0, zoom: 1 };
+  drawing: Drawing = draw({}, NODE);
+
   /** The chosen line. */
   @state() private _link?: Connection;
-  @state() private _view: View = { x: 0, y: 0, zoom: 1 };
   @query(".stage") private _stage!: HTMLElement;
 
-  private _drawing: Drawing = draw({}, NODE);
   private _pointers = new Map<number, Point>();
   private _pressed?: Point;
   private _dragging = false;
-  /** The node that is being moved: where it was in the flow, and the pointer. */
-  private _moving?: { id: string; place: Point; pointer: Point };
+  private _gesture?: Gesture | undefined;
   /** Follow the size of the screen until the person moves the drawing. */
   private _untouched = true;
   private _resize = new ResizeObserver(() => this._untouched && this._fit());
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("editing") && !this.editing) {
-      this._from = this._link = this._moving = undefined;
+      this.from = this.box = this._link = this._gesture = undefined;
     }
     if (!changed.has("flow") && !changed.has("narrow")) return;
     const old = changed.get("flow");
     const same = old?.flow_id === this.flow.flow_id && !changed.has("narrow");
     if (same && old.nodes === this.flow.nodes && old.layout === this.flow.layout) return;
-    const { origin } = this._drawing;
-    this._drawing = draw(this.flow.nodes, NODE, this.narrow, this.flow.layout);
+    const { origin } = this.drawing;
+    this.drawing = draw(this.flow.nodes, NODE, this.narrow, this.flow.layout);
     this._untouched = !same || !(this.narrow ? this.editing : this.flow.layout);
     if (this._untouched || this.narrow || changed.has("editing") || !old?.layout) return;
     // What the person sees stays where it is, also when the drawing grows.
-    const { x, y, zoom } = this._view;
-    const now = this._drawing.origin;
-    this._view = { x: x + (origin.x - now.x) * zoom, y: y + (origin.y - now.y) * zoom, zoom };
+    const { x, y, zoom } = this.view;
+    const now = this.drawing.origin;
+    this.view = { x: x + (origin.x - now.x) * zoom, y: y + (origin.y - now.y) * zoom, zoom };
   }
 
   /** Where the nodes are now, to save. */
   get places(): Record<string, [number, number]> {
     return Object.fromEntries(
-      [...this._drawing.nodes].map(([id, { x, y }]) => [id, [Math.round(x), Math.round(y)]]),
+      [...this.drawing.nodes].map(([id, { x, y }]) => [id, [Math.round(x), Math.round(y)]]),
     );
   }
 
@@ -109,13 +122,25 @@ export class FlowCanvas extends LitElement {
 
   /** Show the drawing, and all of it if asked. */
   private _fit(all = false): void {
-    const space = this._stage.getBoundingClientRect();
-    const drawing = this._drawing;
+    const space = this._space;
+    const drawing = this.drawing;
     // Not on the screen yet.
     if (!space.width || !space.height || !drawing.width) return;
     const first = Object.keys(this.flow.nodes).find((id) => this._starts(id));
     const start = (first && drawing.nodes.get(first)) || { x: 0, y: 0 };
-    this._view = fit(space, drawing, start, this.narrow, all);
+    const view = fit(space, drawing, start, this.narrow, all);
+    this.view = { ...view, y: view.y + space.top };
+  }
+
+  /** The part of the screen that is free. While editing the toolbar is on top of it. */
+  private get _space() {
+    const { width, height } = this._stage.getBoundingClientRect();
+    const top = this.editing && !this.narrow ? TOOLBAR : 0;
+    return { width, height: height - top, top };
+  }
+
+  fitAll(): void {
+    this._fit(true);
   }
 
   private _starts(id: string): boolean {
@@ -123,103 +148,73 @@ export class FlowCanvas extends LitElement {
     return Boolean(node && kindOf(node).starts);
   }
 
-  private _zoomAt(factor: number, x: number, y: number): void {
+  zoomAt(factor: number, point: Point): void {
+    const box = this._stage.getBoundingClientRect();
     this._untouched = false;
-    this._view = zoomAt(this._view, factor, { x, y });
+    this.view = zoomAt(this.view, factor, { x: point.x - box.x, y: point.y - box.y });
   }
 
-  private _zoomMiddle(factor: number): void {
-    const { width, height } = this._stage.getBoundingClientRect();
-    this._zoomAt(factor, width / 2, height / 2);
+  zoomMiddle(factor: number): void {
+    const { x, y, width, height } = this._stage.getBoundingClientRect();
+    this.zoomAt(factor, { x: x + width / 2, y: y + height / 2 });
   }
 
   private _wheel = (event: WheelEvent): void => {
     event.preventDefault();
-    const box = this._stage.getBoundingClientRect();
-    if (event.ctrlKey || event.metaKey) {
-      this._zoomAt(Math.exp(-event.deltaY / 200), event.clientX - box.x, event.clientY - box.y);
-    } else {
-      this._move(-event.deltaX, -event.deltaY);
-    }
+    if (event.ctrlKey || event.metaKey) this.zoomAt(Math.exp(-event.deltaY / 200), pointOf(event));
+    else this.pan(-event.deltaX, -event.deltaY);
   };
 
-  private _move(x: number, y: number): void {
+  pan(x: number, y: number): void {
     this._untouched = false;
-    this._view = { ...this._view, x: this._view.x + x, y: this._view.y + y };
+    this.view = { ...this.view, x: this.view.x + x, y: this.view.y + y };
   }
 
-  private _down(event: PointerEvent): void {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const point = { x: event.clientX, y: event.clientY };
-    this._pointers.set(event.pointerId, point);
-    if (this._pointers.size === 1) {
-      this._pressed = point;
-      this._dragging = false;
-      const id = this._idAt(event.target);
-      const place = id && this._drawing.nodes.get(id);
-      if (this.editing && !this.narrow && !this._from && id && place) {
-        const { origin } = this._drawing;
-        this._moving = {
-          id,
-          place: { x: place.x - origin.x, y: place.y - origin.y },
-          pointer: point,
-        };
-      }
-    } else {
-      // A second finger means zooming.
-      this._moving = this._from = this._pointer = undefined;
-      this._pulling = false;
-    }
-  }
-
-  private _idAt(target: EventTarget | null | undefined): string | undefined {
+  nodeAt(target: EventTarget | null): string | undefined {
     const node = target instanceof Element ? target.closest<HTMLElement>(".node") : null;
     return node?.dataset["id"];
   }
 
-  /** The place of the pointer in the drawing. */
-  private _inside({ x, y }: Point): Point {
+  nodeUnder({ x, y }: Point): string | undefined {
+    // The stage gets all events while dragging, so look for what is really there.
+    return this.nodeAt((this.renderRoot as ShadowRoot).elementFromPoint(x, y));
+  }
+
+  inside({ x, y }: Point): Point {
     const box = this._stage.getBoundingClientRect();
-    const view = this._view;
+    const { view } = this;
     return { x: (x - box.x - view.x) / view.zoom, y: (y - box.y - view.y) / view.zoom };
   }
 
-  /** Pressed a dot. The rest is up to `_drag` and `_up`, or to a click on a node. */
-  private _pull(event: PointerEvent, exit: Exit): void {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    this._from = exit;
-    this._pulling = true;
-    this._pointer = undefined;
-    this._link = undefined;
-  }
-
-  private _connect(to: string | undefined): void {
-    const exit = this._from;
-    this._from = this._pointer = undefined;
+  connect(to: string | undefined): void {
+    const exit = this.from;
+    this.from = this.pointer = undefined;
     // A trigger can only start a flow. To itself is most likely a slip of the hand.
     if (!exit || !to || to === exit.from || this._starts(to)) return;
-    this._tell("connected", { from: exit.from, port: exit.port, to });
+    this.tell("connected", { from: exit.from, port: exit.port, to });
   }
 
-  private _tell(name: string, detail?: unknown): void {
+  tell(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail }));
   }
 
   private _remove(): void {
     const link = this._link;
     this._link = undefined;
-    if (link) this._tell("disconnected", link);
+    if (link) this.tell("disconnected", link);
   }
 
+  /** Only for a chosen line. For nodes there is the toolbar. */
   private _key(event: KeyboardEvent): void {
-    if (event.key === "Escape") this._from = this._link = undefined;
-    if (!this.editing || (event.key !== "Delete" && event.key !== "Backspace")) return;
-    if (this._link) this._remove();
-    else if (this.selected) this._tell("node-removed", this.selected);
+    if (event.key === "Escape") this.from = this._link = undefined;
+    if (!this._link || (event.key !== "Delete" && event.key !== "Backspace")) return;
+    // Otherwise the toolbar removes the chosen nodes too.
+    event.preventDefault();
+    this._remove();
   }
 
   private _choose = (event: MouseEvent, link: Connection): void => {
-    if (this._dragging || this._from) return;
+    if (this._dragging || this.from) return;
     event.stopPropagation();
     this._link = link;
     // Then Enter and Delete work at once.
@@ -228,61 +223,42 @@ export class FlowCanvas extends LitElement {
     );
   };
 
+  private _down(event: PointerEvent): void {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    this._pointers.set(event.pointerId, pointOf(event));
+    if (this._pointers.size > 1) {
+      this._gesture?.stop?.();
+      this.from = this.pointer = undefined;
+      this._gesture = pinch(this);
+      return;
+    }
+    this._pressed = pointOf(event);
+    this._dragging = false;
+    for (const start of GESTURES) if ((this._gesture = start(this, event))) break;
+    if (this.from) this._link = undefined;
+  }
+
   private _drag(event: PointerEvent): void {
     const old = this._pointers.get(event.pointerId);
     if (!old) return;
-    const point = { x: event.clientX, y: event.clientY };
+    const point = pointOf(event);
     if (!this._dragging && this._pressed) {
       if (Math.hypot(point.x - this._pressed.x, point.y - this._pressed.y) < SLOP) return;
       this._dragging = true;
       // Keep following it outside of the drawing.
       this._stage.setPointerCapture(event.pointerId);
     }
-    const others = [...this._pointers].filter(([id]) => id !== event.pointerId);
     this._pointers.set(event.pointerId, point);
-    const other = others[0]?.[1];
-    if (!other && this._pulling) {
-      this._pointer = this._inside(point);
-      return;
-    }
-    if (!other && this._moving) {
-      const { id, place, pointer } = this._moving;
-      const { origin } = this._drawing;
-      const to = (at: number, by: number) => Math.round((at + by / this._view.zoom) / GRID) * GRID;
-      const x = to(place.x, point.x - pointer.x);
-      const y = to(place.y, point.y - pointer.y);
-      const now = this._drawing.nodes.get(id)!;
-      if (now.x - origin.x !== x || now.y - origin.y !== y) this._tell("node-moved", { id, x, y });
-      return;
-    }
-    if (!other) {
-      this._move(point.x - old.x, point.y - old.y);
-      return;
-    }
-    const box = this._stage.getBoundingClientRect();
-    const spread = (a: Point) => Math.hypot(a.x - other.x, a.y - other.y) || 1;
-    this._move((point.x - old.x) / 2, (point.y - old.y) / 2);
-    this._zoomAt(
-      spread(point) / spread(old),
-      (point.x + other.x) / 2 - box.x,
-      (point.y + other.y) / 2 - box.y,
-    );
+    const other = [...this._pointers].find(([id]) => id !== event.pointerId)?.[1];
+    this._gesture?.move(point, old, other);
   }
 
   private _up(event: PointerEvent): void {
-    this._pointers.delete(event.pointerId);
-    this._moving = undefined;
-    const pulled = this._pulling && this._pointer;
-    this._pulling = false;
-    if (!pulled) return;
-    // The stage has the pointer, so look for what is under it.
-    const root = this.renderRoot as ShadowRoot;
-    this._connect(
-      // When the browser breaks it off, nobody chose a node.
-      event.type === "pointerup"
-        ? this._idAt(root.elementFromPoint(event.clientX, event.clientY))
-        : undefined,
-    );
+    if (!this._pointers.delete(event.pointerId)) return;
+    // When the browser breaks it off, nobody chose a place.
+    this._gesture?.end?.(event.type === "pointerup" ? pointOf(event) : undefined);
+    // The finger that is left after zooming moves the drawing.
+    this._gesture = this._pointers.size ? pan(this, event) : undefined;
   }
 
   private _click(event: MouseEvent, id?: string): void {
@@ -293,26 +269,34 @@ export class FlowCanvas extends LitElement {
       return;
     }
     this._link = undefined;
-    if (this._from) {
-      this._connect(id);
+    if (this.from) {
+      this.connect(id);
       return;
     }
-    this._tell("node-selected", id);
+    // With one of these keys, a node is added to the others or taken out.
+    if (id && this.editing && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+      const others = this.selected.filter((other) => other !== id);
+      const added = others.length === this.selected.length;
+      this.tell("node-selected", added ? [...others, id] : others);
+      return;
+    }
+    this.tell("node-selected", id ? [id] : []);
   }
 
   /** Bring a node into view, for the keyboard and for a new node. */
   show(id: string): void {
-    const place = this._drawing.nodes.get(id);
+    const place = this.drawing.nodes.get(id);
     if (!place || this._pointers.size) return;
     // The browser must not scroll what is moved with a transform.
     this._stage.scrollTo(0, 0);
-    const { x, y } = toSee(this._view, place, this._stage.getBoundingClientRect());
-    if (x || y) this._move(x, y);
+    const space = this._space;
+    const { x, y } = toSee({ ...this.view, y: this.view.y - space.top }, place, space);
+    if (x || y) this.pan(x, y);
   }
 
   protected override render() {
-    const { x, y, zoom } = this._view;
-    const drawing = this._drawing;
+    const { x, y, zoom } = this.view;
+    const drawing = this.drawing;
     const taken = new Set(this.run?.links.map((link) => link.join(" ")));
     const links = drawing.links.map((link) => ({
       ...link,
@@ -332,7 +316,7 @@ export class FlowCanvas extends LitElement {
     const middle = chosen && halfway(chosen.path);
     return html`
       <div
-        class=${classMap({ stage: true, traced: Boolean(this.run), connecting: Boolean(this._from) })}
+        class=${classMap({ stage: true, traced: Boolean(this.run), connecting: Boolean(this.from) })}
         @pointerdown=${this._down}
         @pointermove=${this._drag}
         @pointerup=${this._up}
@@ -344,7 +328,7 @@ export class FlowCanvas extends LitElement {
           <svg class="links" width=${drawing.width} height=${drawing.height} aria-hidden="true">
             ${arrows} ${links.map((link) => line(link, link === chosen))}
             ${this.editing ? links.map((link) => grip(link, this._choose)) : nothing}
-            ${loose(this._from?.at, this._pointer)}
+            ${loose(this.from?.at, this.pointer)}
           </svg>
           ${labels.map(
             ({ label, port, from }) => html`
@@ -360,49 +344,31 @@ export class FlowCanvas extends LitElement {
           )}
           ${this.editing ? drawing.exits.map((exit) => this._dot(exit)) : nothing}
           ${chosen && middle
-            ? html`
-                <button class="remove round card" style="left:${middle.x}px;top:${middle.y}px"
-                  title=${this._text("disconnect", { name: this._name(chosen.to) })}
-                  aria-label=${this._text("disconnect", { name: this._name(chosen.to) })}
-                  @click=${(event: Event) => {
-                    event.stopPropagation();
-                    this._remove();
-                  }}>
-                  ${icon(mdiClose)}
-                </button>
-              `
+            ? removeButton(
+                middle,
+                this._text("disconnect", { name: this._name(chosen.to) }),
+                () => this._remove(),
+              )
             : nothing}
+          ${this.box ? boxOf(this.box) : nothing}
         </div>
       </div>
       ${this.editing && !drawing.nodes.size
         ? html`<div class="hint words card" role="status">${this._text("new_flow_help")}</div>`
         : nothing}
-      ${this._from
+      ${this.from
         ? html`
             <div class="hint card" role="status">
-              ${this._text("connect_to", { name: this._name(this._from.from) })}
+              ${this._text("connect_to", { name: this._name(this.from.from) })}
               <button class="round" title=${this._text("cancel")} aria-label=${this._text("cancel")}
-                @click=${() => (this._from = undefined)}>
+                @click=${() => (this.from = undefined)}>
                 ${icon(mdiClose)}
               </button>
             </div>
           `
         : nothing}
-      <div class="zoom card">
-        ${(
-          [
-            ["zoom_in", mdiPlus, () => this._zoomMiddle(1.25)],
-            ["zoom_out", mdiMinus, () => this._zoomMiddle(0.8)],
-            ["zoom_fit", mdiFitToScreenOutline, () => this._fit(true)],
-          ] as const
-        ).map(
-          ([key, path, action]) => html`
-            <button class="round" title=${this._text(key)} aria-label=${this._text(key)} @click=${action}>
-              ${icon(path)}
-            </button>
-          `,
-        )}
-      </div>
+      <flow-actions class="zoom card" .language=${this.hass.language} .groups=${CANVAS_ACTIONS}
+        .context=${this}></flow-actions>
     `;
   }
 
@@ -411,30 +377,17 @@ export class FlowCanvas extends LitElement {
   }
 
   private _dot(exit: Exit) {
-    const { from, port, at } = exit;
+    const { from, port } = exit;
     const label = this._text("connect", {
       name: this._name(from),
       port: this._text(portText(this.flow.nodes[from]!, port)),
     });
-    return html`
-      <button
-        class=${classMap({
-          dot: true,
-          failed: port === "on_error",
-          active: this._from?.from === from && this._from.port === port,
-        })}
-        style="left:${at.x}px;top:${at.y}px"
-        title=${label}
-        aria-label=${label}
-        @pointerdown=${(event: PointerEvent) => this._pull(event, exit)}
-        @click=${(event: MouseEvent) => {
-          event.stopPropagation();
-          this._dragging = false;
-          // Also from the keyboard, without a pointer.
-          this._from = exit;
-        }}
-      ></button>
-    `;
+    const active = this.from?.from === from && this.from.port === port;
+    return dot(exit, label, active, () => {
+      this._dragging = false;
+      // Also from the keyboard, without a pointer.
+      this.from = exit;
+    });
   }
 
   private _node(id: string, place: Point) {
@@ -445,8 +398,8 @@ export class FlowCanvas extends LitElement {
       node,
       place,
       run: this.run,
-      selected: this.selected === id,
-      refused: Boolean(this._from) && (this._starts(id) || this._from?.from === id),
+      selected: this.selected.includes(id),
+      refused: Boolean(this.from) && (this._starts(id) || this.from?.from === id),
       click: (event) => this._click(event, id),
       focus: () => this.show(id),
     });

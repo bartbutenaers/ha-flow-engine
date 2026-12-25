@@ -27,6 +27,7 @@ are removed when automations are reloaded, and the trace commands only accept
 | `convert/` | Turns a classic automation into a flow, with one file per keyword |
 | `importer.py` | Lists the automations, and adds one to `flows.yaml` |
 | `flows_file.py`, `yaml_text.py` | Read and write `flows.yaml`, and change only a part of its text |
+| `secret_guard.py` | Refuses to write the value of a secret |
 | `editor.py` | Adds, changes and removes flows for the panel |
 | `logbook.py` | Tells the logbook which flow did something |
 | `websocket_api.py` | The commands for the panel, such as `flow/list` and `flow/save`. Administrators only |
@@ -38,11 +39,13 @@ The source of the panel is in `frontend/src` at the top:
 | Folder | Task |
 |---|---|
 | `nodes/` | One file per type of node: icon, connections, sentences, and how to edit it |
+| `actions/` | What a button with a shortcut is, and the row that shows them |
+| `cards/` | What a block next to the drawing is, and the column that shows them |
 | `pages/` | The list, one flow, and adding an automation |
 | `canvas/` | The drawing, with moving, zooming and connecting |
 | `layout/` | Where nodes and lines go. Only sums |
-| `edit/` | The draft of a flow, saving it, and the forms |
-| `view/` | The last runs, and what happened at a node |
+| `edit/` | The draft of a flow and saving it, with its buttons, cards, changes and properties |
+| `view/` | The last runs, and what happened at a node, with its buttons and cards |
 | `strings/` | One file per language |
 | `ui/` | Icons and styles that more parts use |
 
@@ -68,6 +71,24 @@ settings go to Home Assistant as they are, also in the converter and the editor.
 **A property of an automation**, next to `mode` and `max`: `_SETTINGS` in
 `convert/__init__.py`, and `_FLOW_SCHEMA` in `config.py`. The converter refuses what it does
 not know, because leaving it out could change what an automation does.
+
+**Something in the panel** is a file, and a line in the `index.ts` next to it. The line also
+decides the order:
+
+| What | Where |
+|---|---|
+| A button in the toolbar, with its shortcut | `edit/actions/` |
+| A button elsewhere | `view/actions/`, `canvas/actions/`, `pages/list-actions/` |
+| A block next to the drawing | `edit/cards/`, `view/cards/` |
+| A change to a flow, such as pasting | `edit/changes/`, which has no list |
+| A property of a flow in the form | `edit/properties/` |
+| Something to do by dragging | `canvas/gestures/` |
+| A screen | `pages/` |
+
+They all get one `context` with what they can use, such as the chosen nodes. An action says
+when it is enabled and what it does. The button, the shortcut and the tooltip come from that.
+Do not use a shortcut that the browser keeps for itself, such as Ctrl+Shift+T, because the
+page never gets it.
 
 **A type of node:**
 
@@ -118,7 +139,7 @@ into plain values, and errors are swallowed.
 The panel gets the full settings with `flow/config`, because `flow/list` shortens them.
 It keeps a draft and sends all nodes and places at once with `flow/save`.
 `flow-canvas.ts` only tells what the person did. `flow-view.ts` passes that to the session in
-`edit/session.ts`, which holds the draft and saves it. `edit/draft.ts` has the changes.
+`edit/session.ts`, which holds the draft and saves it. `edit/changes/` has the changes.
 
 The settings of a node, and the dialog to add one, are those of Home Assistant itself.
 `flow-settings.ts` shows them with `ha-selector`, which blueprints use too. So everything
@@ -129,7 +150,7 @@ stops working after an update, people can still do it by hand.
 A new flow is an empty draft without an id. `flow/create` gives it one, made from its
 name. After that the id never changes, also not with the name. `flow/delete` removes a
 flow from the file and forgets its entity. The form with the name, mode and other
-properties leaves out what is the default, see `properties.ts`.
+properties leaves out what is the default, see `edit/properties/`.
 
 What has steps inside it, such as `choose`, is refused when somebody adds it. That is what
 the connections are for.
@@ -144,7 +165,9 @@ Before anything is written:
 - the flow with its changes is validated, as when it is loaded
 - `version` must still be that of the loaded flow, and that must be what is in the file.
   Otherwise the change of somebody else would be lost
-- a changed setting must not hold a `!secret`, because it would become readable
+- a changed setting must not hold a `!secret`, because it would become readable. The same
+  for a copy of a node, because the panel gets the real values. `secret_guard.py` checks
+  that for everything that is written
 - the new text is read back from a file next to it, and must hold exactly what is wanted.
   That also refuses what `editor.py` does not understand, such as `!include` or an alias
 
@@ -152,9 +175,15 @@ The flow is then loaded again, which stops its runs. It stays on or off. When on
 places changed it just goes on.
 
 The panel knows the types and connections too, because a new node is not saved yet.
-`tests/node_types.json` keeps both sides the same. `DEFAULTS` in `properties.ts` has to match
+`tests/node_types.json` keeps both sides the same. `usual` in `edit/properties/` has to match
 `_FLOW_SCHEMA` in `config.py`.
 Saved places are only used on a wide screen, because a phone draws from top to bottom.
+
+The toolbar follows the one that was made for the
+[C.A.F.E.](https://github.com/FezVrasta/cafe-hass) flow editor. Copied nodes stay in the
+memory of the page, not on the clipboard of the computer, because of those secrets.
+Trying an action uses `execute_script` of Home Assistant. It runs outside the flow, so
+variables of the flow are not there.
 
 ## Classic automations
 

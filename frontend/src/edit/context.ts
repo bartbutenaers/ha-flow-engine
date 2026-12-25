@@ -1,0 +1,31 @@
+/** What the actions and cards can use while somebody edits a flow. */
+
+import type { TextKey } from "../strings/index.ts";
+import type { Flow, Hass } from "../types.ts";
+import type { EditSession } from "./session.ts";
+
+export interface EditContext {
+  hass: Hass;
+  session: EditSession;
+  /** The flow as it is being edited. */
+  draft: Flow;
+  /** The flow as it is now, to notice changes by somebody else. */
+  flow: Flow;
+  /** The flow is running at this moment. */
+  running: boolean;
+  /** On a phone, where nodes cannot be moved. */
+  narrow: boolean;
+  /** The ids of the chosen nodes. */
+  selected: string[];
+  /** Choose nodes, and bring them into view. */
+  select(ids: string[]): void;
+  /** Let the panel choose the places. */
+  arrange(): void;
+  /** Stop editing, without saving. */
+  leave(): void;
+  /** Delete the whole flow. */
+  remove(): void;
+  /** Show a short message that goes away by itself. */
+  notify(message: string): void;
+  text(key: TextKey, values?: Record<string, string | number>): string;
+}

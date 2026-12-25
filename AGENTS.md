@@ -40,7 +40,8 @@ directly, see "Testing" in the architecture document.
 - Look at the panel in a browser after a change to it: wide, as on a phone, and in the
   dark theme. Texts are in English and Dutch, in `frontend/src/strings/`.
 - Keep it small. A person has to understand and defend every line.
-- One node type or keyword is one file, and does not know about the others. No
+- One node type, keyword, button, card or gesture is one file, and does not know about
+  the others. No
   `if type == ...` anywhere else: what differs per type goes in its own file. See "Adding
   something" in the architecture document.
 - The goal is that graphs replace the tree inside Home Assistant, with classic YAML
