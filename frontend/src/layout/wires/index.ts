@@ -1,0 +1,103 @@
+/**
+ * Find a way for every connection, only straight and with right angles.
+ *
+ * Wires go through the lanes between the nodes, and never over a node when there is
+ * another way. Each one knows where the others are, so they do not lie on each other.
+ */
+
+import type { NodeSize, Spot } from "../axes.ts";
+import type { Edge } from "../edges.ts";
+import { arrivals, exitOf } from "./ends.ts";
+import { type Area, Grid, STUB } from "./grid.ts";
+import { ACROSS, ALONG, search, type Way } from "./search.ts";
+
+/** How often all wires look again for a better way. */
+const ROUNDS = 2;
+/** With more connections that takes too long while somebody moves a node. */
+const MANY = 80;
+
+export interface Wire {
+  edge: Edge;
+  /** The start, all corners and the end. */
+  corners: Spot[];
+  /** Wires from the same dot have the same number, and may share a part. */
+  by: number;
+}
+
+export function wires(
+  edges: Edge[],
+  middle: Map<string, Spot>,
+  size: NodeSize,
+  labels: Area[]
+): Wire[] {
+  const arrive = arrivals(edges, middle, size);
+  const dots = new Map<string, number>();
+  const all = edges.map((edge) => {
+    const start = exitOf(edge.port, middle.get(edge.from)!, size);
+    const end: Spot = [
+      middle.get(edge.to)![0] - size.main / 2,
+      arrive.get(edge)!,
+    ];
+    const down = edge.port === "on_error";
+    const dot = `${edge.from} ${edge.port}`;
+    if (!dots.has(dot)) dots.set(dot, dots.size + 1);
+    return {
+      edge,
+      start,
+      end,
+      // The first and last bit are always straight, for the dot and the arrow.
+      out: (down
+        ? [start[0], start[1] + STUB]
+        : [start[0] + STUB, start[1]]) as Spot,
+      into: [end[0] - STUB, end[1]] as Spot,
+      direction: down ? ACROSS : ALONG,
+      by: dots.get(dot)!,
+      // Short ones first, because long ones can more easily go around.
+      order:
+        Math.abs(end[0] - start[0]) +
+        Math.abs(end[1] - start[1]) * 2 +
+        (edge.back || end[0] < start[0] ? 1e6 : 0),
+    };
+  });
+  const grid = new Grid(
+    [...middle.values()],
+    size,
+    labels,
+    all.flatMap(({ out, into }) => [out, into])
+  );
+  const ways = new Map<Edge, Way>();
+  const find = ({ out, into, direction, by }: (typeof all)[number]) =>
+    search(grid, grid.index(out), direction, grid.index(into), by);
+  for (const item of [...all].sort((a, b) => a.order - b.order)) {
+    const way = find(item);
+    ways.set(item.edge, way);
+    grid.take(way.points, item.by);
+  }
+  // The first ones did not know what came later, so they can now do better.
+  for (let round = 0; round < ROUNDS && all.length <= MANY; round++) {
+    for (const item of all) {
+      grid.clear();
+      for (const other of all) {
+        if (other !== item) grid.take(ways.get(other.edge)!.points, other.by);
+      }
+      ways.set(item.edge, find(item));
+    }
+  }
+  return all.map(({ edge, start, end, by }) => {
+    const way = ways.get(edge)!.points.map((index) => grid.spot(index));
+    return { edge, by, corners: cornersOf([start, ...way, end]) };
+  });
+}
+
+/** Leave out the points where nothing turns. */
+const cornersOf = (points: Spot[]): Spot[] =>
+  points.filter((point, index) => {
+    const [before, after] = [points[index - 1], points[index + 1]];
+    if (!before || !after) return true;
+    return !(
+      (same(before[0], point[0]) && same(point[0], after[0])) ||
+      (same(before[1], point[1]) && same(point[1], after[1]))
+    );
+  });
+
+const same = (a: number, b: number) => Math.abs(a - b) < 0.01;

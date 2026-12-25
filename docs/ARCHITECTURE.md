@@ -139,6 +139,12 @@ In those texts, put a value between double quotes: `hassfest` refuses single one
   buttons.
 - `layout/` puts the nodes in layers, without a library. `explain.ts` and `nodes/` turn a
   step into a sentence. They know nothing about the screen, so they are tested without a browser.
+- `layout/wires/` finds a way for every connection, level or upright only. `grid.ts` makes
+  lanes along the sides of all nodes and says what each part costs: a lot through a node or
+  on top of another wire, a bit more around the outside. `search.ts` takes the cheapest
+  way. So a wire back goes between the nodes as long as there is room. Nothing is
+  forbidden, because then there would be no way when nodes are against each other. This runs
+  on every step while somebody moves a node, so look at the time after a change here.
 - `flow/subscribe` tells when a run starts or ends, and then the panel gets the runs
   again. During a run it asks every second.
 - The panel is optional: flows also run without the frontend, or when it breaks.

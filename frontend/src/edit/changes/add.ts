@@ -4,8 +4,8 @@ import { kindFor, kindOf, portsOf } from "../../nodes/index.ts";
 import type { Flow, Port, Settings } from "../../types.ts";
 import { asNode, freeId, type Place, placesOf } from "./common.ts";
 
-/** Room that a node takes, with the space around it. */
-const STEP = { x: 320, y: 116 };
+/** Room that a node takes, with the space around it for wires. */
+export const STEP = { x: 340, y: 132 };
 
 function newId(config: Settings, taken: object): string {
   const { type, nameOf } = kindFor(config);

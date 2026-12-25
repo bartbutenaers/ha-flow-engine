@@ -2,7 +2,7 @@
 
 import { nothing, svg } from "lit";
 
-import type { Link, Point } from "../layout/index.ts";
+import type { Exit, Link, Point } from "../layout/index.ts";
 import type { Connection } from "../types.ts";
 
 export interface Line extends Link {
@@ -43,11 +43,20 @@ export const grip = (
   <path class="grip" d=${path}
     @click=${(event: MouseEvent) => choose(event, { from, port, to })}></path>`;
 
-/** The connection that somebody is making. */
-export const loose = (from: Point | undefined, to: Point | undefined) =>
-  from && to
-    ? svg`<path class="link chosen" d="M ${from.x} ${from.y} L ${to.x} ${to.y}"></path>`
-    : nothing;
+/** The connection that somebody is making, with right angles as the others. */
+export function loose(
+  exit: Exit | undefined,
+  to: Point | undefined,
+  narrow: boolean
+) {
+  if (!exit || !to) return nothing;
+  const { x, y } = exit.at;
+  const down = narrow !== (exit.port === "on_error");
+  const path = down
+    ? `V ${(y + to.y) / 2} H ${to.x} V ${to.y}`
+    : `H ${(x + to.x) / 2} V ${to.y} H ${to.x}`;
+  return svg`<path class="link chosen" d="M ${x} ${y} ${path}"></path>`;
+}
 
 /** The middle of a line, for the button that removes it. */
 export function halfway(d: string): Point {

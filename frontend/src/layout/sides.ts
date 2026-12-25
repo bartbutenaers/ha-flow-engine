@@ -9,5 +9,3 @@ export const SIDE: Record<Port, number> = {
   else: 0.25,
   on_error: 0.5,
 };
-/** How far the line for errors goes down before it turns. */
-export const DROP = 14;

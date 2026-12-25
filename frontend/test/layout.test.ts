@@ -61,10 +61,11 @@ for (const [name, nodes] of Object.entries({ big, loop })) {
         assert.ok(values.every(Number.isFinite));
         const end = values.slice(-2);
         const place = drawing.nodes.get(link.to)!;
-        const wanted = vertical
-          ? [place.x + SIZE.width / 2, place.y]
-          : [place.x, place.y + SIZE.height / 2];
-        assert.ok(Math.hypot(end[0]! - wanted[0]!, end[1]! - wanted[1]!) < 0.2);
+        // Anywhere on the side where the flow comes from.
+        const [x, y] = [end[0]! - place.x, end[1]! - place.y];
+        const [along, across] = vertical ? [y, x] : [x, y];
+        assert.ok(Math.abs(along) < 0.2);
+        assert.ok(across > 0 && across < (vertical ? SIZE.width : SIZE.height));
       }
     });
   }
@@ -187,4 +188,132 @@ test("a line to a node below and to the left goes in between", () => {
   const ys = numbers(drawing.links[0]!.path).filter((_, index) => index % 2);
   assert.ok(ys.some((y) => y > a.y + SIZE.height && y < b.y));
   assert.ok(ys.every((y) => y <= b.y + SIZE.height / 2 + 0.1));
+});
+
+/** The straight parts of a path, with an arch counted as straight. */
+function parts(path: string): [number, number, number, number][] {
+  const result: [number, number, number, number][] = [];
+  let at: number[] = [];
+  for (const [, command, rest] of path.matchAll(/([MLQA])([^MLQA]*)/g)) {
+    const values = numbers(rest!);
+    const to = values.slice(-2);
+    if (command === "L" || command === "A") {
+      result.push([at[0]!, at[1]!, to[0]!, to[1]!]);
+    }
+    at = to;
+  }
+  return result;
+}
+
+/** What every drawing has to be, whatever the flow looks like. */
+function check(
+  nodes: FlowNodes,
+  vertical: boolean,
+  layout?: Record<string, unknown>
+) {
+  const drawing = draw(nodes, SIZE, vertical, layout ?? null);
+  const all = drawing.links.map((link) => ({
+    dot: `${link.from} ${link.port}`,
+    parts: parts(link.path),
+  }));
+  for (const { dot, parts: own } of all) {
+    for (const [x1, y1, x2, y2] of own) {
+      const line = `${dot}: ${x1} ${y1} to ${x2} ${y2}`;
+      assert.ok(Math.min(Math.abs(x1 - x2), Math.abs(y1 - y2)) < 0.2, line);
+      for (const [id, { x, y }] of drawing.nodes) {
+        const beside =
+          Math.max(x1, x2) <= x + 0.2 ||
+          Math.min(x1, x2) >= x + SIZE.width - 0.2 ||
+          Math.max(y1, y2) <= y + 0.2 ||
+          Math.min(y1, y2) >= y + SIZE.height - 0.2;
+        assert.ok(beside, `${line} is over ${id}`);
+      }
+    }
+  }
+  // Only wires from the same dot may share a part.
+  all.forEach((a, index) => {
+    for (const b of all.slice(index + 1)) {
+      if (a.dot === b.dot) continue;
+      for (const [ax1, ay1, ax2, ay2] of a.parts) {
+        for (const [bx1, by1, bx2, by2] of b.parts) {
+          const shared = (p1: number, p2: number, q1: number, q2: number) =>
+            Math.min(Math.max(p1, p2), Math.max(q1, q2)) -
+            Math.max(Math.min(p1, p2), Math.min(q1, q2));
+          const together =
+            Math.abs(ay1 - by1) < 3 && ay1 === ay2 && by1 === by2
+              ? shared(ax1, ax2, bx1, bx2)
+              : Math.abs(ax1 - bx1) < 3 && ax1 === ax2 && bx1 === bx2
+                ? shared(ay1, ay2, by1, by2)
+                : 0;
+          assert.ok(together < 1, `${a.dot} is on ${b.dot}`);
+        }
+      }
+    }
+  });
+  return drawing;
+}
+
+test("wires have right angles, and are not on a node or on each other", () => {
+  for (const nodes of [big, loop]) {
+    for (const vertical of [false, true]) check(nodes, vertical);
+  }
+});
+
+test("the same when somebody puts the nodes anywhere", () => {
+  // Not really random, so that a failure can be repeated.
+  let seed = 7;
+  const next = (max: number) => {
+    seed = (seed * 16807) % 2147483647;
+    return seed % max;
+  };
+  for (let round = 0; round < 40; round++) {
+    const cells = Array.from({ length: 20 }, (_, index) => index);
+    const layout = Object.fromEntries(
+      Object.keys(big).map((id) => {
+        const [cell] = cells.splice(next(cells.length), 1);
+        const place = [(cell! % 5) * 340, Math.floor(cell! / 5) * 150];
+        return [id, [place[0]! + next(3) * 10, place[1]! + next(3) * 10]];
+      })
+    );
+    check(big, false, layout);
+  }
+});
+
+test("a wire back goes between the rows, not around the outside", () => {
+  const nodes: FlowNodes = {
+    door: node("trigger", { next: ["wait"] }),
+    evening: node("trigger", { next: ["open"] }),
+    wait: node("action", { next: ["open"] }),
+    open: node("condition", { then: ["warn"], else: ["done"] }),
+    warn: node("action", { next: ["wait"] }),
+    done: node("action"),
+  };
+  const drawing = check(nodes, false);
+  const back = drawing.links.find(({ from }) => from === "warn")!;
+  const ys = parts(back.path).flatMap(([, y1, , y2]) => [y1, y2]);
+  assert.ok(Math.max(...ys) < drawing.nodes.get("done")!.y + SIZE.height);
+  assert.ok(Math.min(...ys) > drawing.nodes.get("warn")!.y);
+});
+
+test("a level wire gets an arch where it goes over another one", () => {
+  const nodes: FlowNodes = {
+    a: node("trigger", { next: ["d"] }),
+    b: node("trigger", { next: ["c"] }),
+    c: node("action"),
+    d: node("action"),
+  };
+  const layout = { a: [0, 0], b: [0, 200], c: [500, 0], d: [500, 200] };
+  const drawing = check(nodes, false, layout);
+  const arches = drawing.links.map(({ path }) => path.split("A").length - 1);
+  assert.equal(arches[0]! + arches[1]!, 1);
+});
+
+test("nodes against each other can still be drawn", () => {
+  const layout = Object.fromEntries(
+    Object.keys(big).map((id, index) => [id, [(index % 3) * 230, index * 20]])
+  );
+  assert.equal(
+    draw(big, SIZE, false, layout).links.length,
+    edgesOf(big).length
+  );
 });

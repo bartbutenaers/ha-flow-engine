@@ -57,7 +57,7 @@ export const canvasStyles = css`
   }
   .label {
     position: absolute;
-    transform: translate(-10px, -50%);
+    line-height: 18px;
     padding: 0 4px;
     white-space: nowrap;
     border-radius: 8px;

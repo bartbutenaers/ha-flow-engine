@@ -1,6 +1,7 @@
 /** Take a copy of nodes, and put it in a flow. That can be another flow. */
 
 import type { Flow, FlowNodes } from "../../types.ts";
+import { STEP } from "./add.ts";
 import { freeId, type Place, type Places, placesOf } from "./common.ts";
 
 /** Nodes with the connections between them. */
@@ -62,7 +63,7 @@ function placesFor(flow: Flow, part: Part, newId: Map<string, string>): Places {
   // Copied on a phone, where nodes have no places. Then below each other.
   const places = Object.keys(part.nodes).map((id, index): [string, Place] => [
     id,
-    part.places?.[id] ?? [0, index * 116],
+    part.places?.[id] ?? [0, index * STEP.y],
   ]);
   let away = 0;
   const moved = ([x, y]: Place): Place => [x + away, y + away];

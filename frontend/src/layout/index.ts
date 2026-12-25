@@ -10,15 +10,11 @@ import { portsOf } from "../nodes/index.ts";
 import type { FlowNodes, Port } from "../types.ts";
 import { arrange } from "./arrange.ts";
 import { type Edge, edgesOf, markLoops } from "./edges.ts";
-import {
-  GAP_LANE,
-  lineBack,
-  lineForward,
-  type NodeSize,
-  route,
-  type Spot,
-} from "./lines.ts";
-import { DROP, SIDE } from "./sides.ts";
+import type { NodeSize, Spot } from "./axes.ts";
+import { exitOf } from "./wires/ends.ts";
+import type { Area } from "./wires/grid.ts";
+import { wires } from "./wires/index.ts";
+import { pathOf } from "./wires/path.ts";
 
 export interface Size {
   width: number;
@@ -42,6 +38,7 @@ export interface Exit {
   from: string;
   port: Port;
   at: Point;
+  /** The left top of the word next to it. */
   label: Point;
 }
 
@@ -53,9 +50,12 @@ export interface Drawing extends Size {
   origin: Point;
 }
 
-const GAP_LAYER = 90;
-/** Room at the side for a line that goes back. */
-const GAP_SIDE = 40;
+/** Room for the words next to the dots, and for the wires that turn there. */
+const GAP_LAYER = 110;
+/** About the size of the longest word next to a dot. */
+const LABEL = { width: 48, short: 36, height: 18 };
+/** Between nodes next to each other: for three wires, and on a phone also for a word. */
+const GAP_NODE = { right: 48, down: 72 };
 
 /** Use the places from flows.yaml. All or none, or nodes would end up on each other. */
 function savedPlaces(
@@ -79,7 +79,8 @@ function middles(
   nodes: FlowNodes,
   edges: Edge[],
   size: NodeSize,
-  saved: Map<string, Point> | undefined
+  saved: Map<string, Point> | undefined,
+  gap: number
 ): Map<string, Spot> {
   const middle = new Map<string, Spot>();
   if (saved) {
@@ -91,7 +92,8 @@ function middles(
     for (const { id, layer, cross } of arrange(
       nodes,
       edges,
-      size.cross
+      size.cross,
+      gap
     ).values()) {
       middle.set(id, [layer * (size.main + GAP_LAYER) + size.main / 2, cross]);
     }
@@ -99,24 +101,9 @@ function middles(
   return middle;
 }
 
-/** Move everything so that it starts at zero. Returns how far that was. */
-function toZero(
-  middle: Map<string, Spot>,
-  ids: string[],
-  size: NodeSize,
-  side: number
-): Spot {
-  const left = Math.min(...ids.map((id) => middle.get(id)![0])) - size.main / 2;
-  const top = Math.min(
-    ...ids.map((id) => middle.get(id)![1] - size.cross / 2),
-    ...[...middle.values()].map((spot) => spot[1])
-  );
-  const shift: Spot = [side - left, -top];
-  for (const [id, [main, cross]] of middle) {
-    middle.set(id, [main + shift[0], cross + shift[1]]);
-  }
-  return shift;
-}
+/** The left top of the word next to a dot. It is beside the wire, not on it. */
+const labelAt = ({ x, y }: Point, down: boolean): Point =>
+  down ? { x: x + 6, y: y + 12 } : { x: x + 12, y: y - LABEL.height - 2 };
 
 export function draw(
   nodes: FlowNodes,
@@ -135,76 +122,81 @@ export function draw(
       origin: { x: 0, y: 0 },
     };
   }
+  // The same both ways, because it only swaps them.
   const point = ([main, cross]: Spot): Point =>
     vertical ? { x: cross, y: main } : { x: main, y: cross };
-  const text = (spot: Spot): string => {
-    const { x, y } = point(spot);
-    return `${round(x)} ${round(y)}`;
-  };
   const node: NodeSize = vertical
     ? { main: size.height, cross: size.width }
     : { main: size.width, cross: size.height };
 
   const edges = edgesOf(nodes);
   const saved = vertical ? undefined : savedPlaces(nodes, layout);
-  const middle = middles(nodes, edges, node, saved);
-  const side = edges.some((edge) => edge.back) ? GAP_SIDE : 0;
-  const shift = toZero(middle, ids, node, side);
-
-  const spots = [...middle.values()];
-  let mainEnd =
-    Math.max(...spots.map((spot) => spot[0])) + node.main / 2 + side;
-  let crossEnd = Math.max(
-    ...ids.map((id) => middle.get(id)![1] + node.cross / 2),
-    ...spots.map((spot) => spot[1])
+  const all = middles(
+    nodes,
+    edges,
+    node,
+    saved,
+    vertical ? GAP_NODE.down : GAP_NODE.right
   );
+  const middle = new Map(ids.map((id) => [id, all.get(id)!]));
 
-  const links = edges.map((edge): Link => {
-    const base = { from: edge.from, port: edge.port, to: edge.to };
-    const line = route(edge, middle, node);
-    if (!line.back) {
-      const lanes = edge.via.map((id) => middle.get(id)!);
-      return { ...base, path: lineForward(line, lanes, node.main, text) };
-    }
-    // Below everything, or in between when one is well below the other.
-    const between =
-      saved && Math.abs(line.to[1] - line.from[1]) > node.cross + 2 * GAP_LANE;
-    if (!between) crossEnd += GAP_LANE;
-    mainEnd = Math.max(mainEnd, line.start[0] + GAP_SIDE);
-    const lane = between ? (line.from[1] + line.to[1]) / 2 : crossEnd;
-    return { ...base, path: lineBack(line, lane, text) };
-  });
-
+  const used = new Set(edges.map(({ from, port }) => `${from} ${port}`));
   const exits = ids.flatMap((from) =>
     portsOf(nodes[from]!).map((port): Exit => {
-      const [main, cross] = middle.get(from)!;
-      const error = port === "on_error";
-      const at: Spot = [
-        error ? main : main + node.main / 2,
-        cross + SIDE[port] * node.cross,
-      ];
-      const label: Spot = error
-        ? [main + 34, at[1] + DROP]
-        : [at[0] + 20, at[1]];
-      return { from, port, at: point(at), label: point(label) };
+      const at = point(exitOf(port, middle.get(from)!, node));
+      const label = labelAt(at, vertical !== (port === "on_error"));
+      return { from, port, at, label };
     })
   );
+  const labels = exits
+    .filter(({ from, port }) => port !== "next" && used.has(`${from} ${port}`))
+    .map(({ port, label: { x, y } }): Area => {
+      const width = port === "on_error" ? LABEL.short : LABEL.width;
+      const [right, bottom] = [x + width, y + LABEL.height];
+      return vertical ? [y, bottom, x, right] : [x, right, y, bottom];
+    });
+  const lines = wires(edges, middle, node, labels).map(({ corners, by }) => ({
+    by,
+    points: corners.map(point),
+  }));
 
-  const places = new Map<string, Point>();
-  for (const id of ids) {
-    const { x, y } = point(middle.get(id)!);
-    places.set(id, { x: x - size.width / 2, y: y - size.height / 2 });
-  }
-  const end = point([mainEnd, crossEnd]);
+  const places = [...middle].map(([id, spot]): [string, Point] => {
+    const { x, y } = point(spot);
+    return [id, { x: x - size.width / 2, y: y - size.height / 2 }];
+  });
+  // Everything starts at zero, also a wire that goes around the outside.
+  const bounds = [
+    ...lines.flatMap(({ points }) => points),
+    ...places.flatMap(([, { x, y }]) => [
+      { x, y },
+      { x: x + size.width, y: y + size.height },
+    ]),
+  ];
+  const [xs, ys] = [bounds.map(({ x }) => x), bounds.map(({ y }) => y)];
+  const origin = { x: -Math.min(...xs), y: -Math.min(...ys) };
+  const move = ({ x, y }: Point): Point => ({
+    x: x + origin.x,
+    y: y + origin.y,
+  });
+  const moved = lines.map(({ by, points }) => ({
+    by,
+    points: points.map(move),
+  }));
   return {
-    width: end.x,
-    height: end.y,
-    nodes: places,
-    links,
-    exits,
-    origin: point(shift),
+    width: Math.max(...xs) + origin.x,
+    height: Math.max(...ys) + origin.y,
+    nodes: new Map(places.map(([id, place]) => [id, move(place)])),
+    links: edges.map(({ from, port, to }, index) => ({
+      from,
+      port,
+      to,
+      path: pathOf(moved[index]!, moved),
+    })),
+    exits: exits.map((exit) => ({
+      ...exit,
+      at: move(exit.at),
+      label: move(exit.label),
+    })),
+    origin,
   };
 }
-
-/** Nobody sees the difference, and the page gets smaller. */
-const round = (value: number) => Math.round(value * 10) / 10;

@@ -425,7 +425,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
           >
             ${arrows} ${links.map((link) => line(link, link === chosen))}
             ${this.editing ? links.map((link) => grip(link, this._choose)) : nothing}
-            ${loose(this.from?.at, this.pointer)}
+            ${loose(this.from, this.pointer, this.narrow)}
           </svg>
           ${labels.map(
             ({ label, port, from }) => html`

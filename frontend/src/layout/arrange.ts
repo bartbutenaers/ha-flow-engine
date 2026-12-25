@@ -11,7 +11,6 @@ interface Item {
   size: number;
 }
 
-const GAP_NODE = 32;
 const LANE_SIZE = 12;
 const SWEEPS = 8;
 
@@ -19,11 +18,11 @@ const mean = (values: number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /** Move the items of a layer to where they want to be, without overlap. */
-function settle(layer: Item[], wanted: number[]): void {
+function settle(layer: Item[], wanted: number[], gap: number): void {
   let edge = -Infinity;
   const placed = layer.map((item, index) => {
     const cross = Math.max(wanted[index]!, edge + item.size / 2);
-    edge = cross + item.size / 2 + GAP_NODE;
+    edge = cross + item.size / 2 + gap;
     return cross;
   });
   const shift = mean(placed.map((cross, index) => wanted[index]! - cross));
@@ -35,7 +34,8 @@ function settle(layer: Item[], wanted: number[]): void {
 export function arrange(
   nodes: FlowNodes,
   edges: Edge[],
-  nodeSize: number
+  nodeSize: number,
+  gap: number
 ): Map<string, Item> {
   const order = markLoops(nodes, edges);
   const layerOf = layersOf(order, edges);
@@ -80,7 +80,8 @@ export function arrange(
   for (const layer of layers) {
     settle(
       layer,
-      layer.map((_, index) => index)
+      layer.map((_, index) => index),
+      gap
     );
   }
   for (let sweep = 0; sweep < SWEEPS; sweep++) {
@@ -101,7 +102,8 @@ export function arrange(
       layer.sort((a, b) => wishes.get(a)! - wishes.get(b)!);
       settle(
         layer,
-        layer.map((item) => wishes.get(item)!)
+        layer.map((item) => wishes.get(item)!),
+        gap
       );
     }
   }
