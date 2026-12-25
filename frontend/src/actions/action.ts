@@ -10,6 +10,8 @@ export interface Action<Context> {
   danger?: boolean;
   /** A number on the button. */
   count?(context: Context): number;
+  /** For a button that switches something on and off. */
+  pressed?(context: Context): boolean;
   /** Not there at all, such as on a phone. */
   hidden?(context: Context): boolean;
   enabled?(context: Context): boolean;

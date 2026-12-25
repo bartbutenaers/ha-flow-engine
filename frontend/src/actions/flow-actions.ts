@@ -8,6 +8,7 @@
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
+import { ifDefined } from "lit/directives/if-defined.js";
 
 import { text } from "../strings/index.ts";
 import { icon } from "../ui/icons.ts";
@@ -65,6 +66,7 @@ export class FlowActions<Context> extends LitElement {
     return html`
       <button class=${classMap({ round: true, danger: Boolean(action.danger) })}
         title=${title} aria-label=${label}
+        aria-pressed=${ifDefined(action.pressed && (action.pressed(context) ? "true" : "false"))}
         ?disabled=${this.disabled || !(action.enabled?.(context) ?? true)}
         @click=${() => action.run(context)}>
         ${icon(now(action.icon, context))}
@@ -95,6 +97,10 @@ export class FlowActions<Context> extends LitElement {
       .round:disabled {
         opacity: 0.4;
         cursor: default;
+      }
+      .round[aria-pressed="true"] {
+        color: var(--busy);
+        background: color-mix(in srgb, var(--busy) 16%, transparent);
       }
       .danger:not(:disabled) {
         color: var(--bad);

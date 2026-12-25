@@ -41,6 +41,19 @@ export function zoomAt({ x: left, y: top, zoom }: View, factor: number, { x, y }
   return { x: x - (x - left) * scale, y: y - (y - top) * scale, zoom: next };
 }
 
+/** The place in the drawing that is in the middle of the screen. */
+export const middleOf = ({ x, y, zoom }: View, { width, height }: Size): Point => ({
+  x: (width / 2 - x) / zoom,
+  y: (height / 2 - y) / zoom,
+});
+
+/** Bring a place in the drawing to the middle of the screen. */
+export const centerOn = ({ zoom }: View, { x, y }: Point, { width, height }: Size): View => ({
+  x: width / 2 - x * zoom,
+  y: height / 2 - y * zoom,
+  zoom,
+});
+
 /** How far to move before all of a node can be seen. */
 export function toSee({ x, y, zoom }: View, place: Point, space: Size): Point {
   const shift = (at: number, size: number, room: number) =>

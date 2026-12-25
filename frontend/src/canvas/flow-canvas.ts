@@ -19,7 +19,9 @@ import { kindOf, portText } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass, Run } from "../types.ts";
 import { icon } from "../ui/icons.ts";
+import { recall, remember } from "../ui/remember.ts";
 import { styles } from "../ui/styles.ts";
+import type { CanvasContext } from "./actions/context.ts";
 import { CANVAS_ACTIONS } from "./actions/index.ts";
 import { dot, removeButton } from "./dot.ts";
 import { type Box, type Gesture, pointOf, type Stage } from "./gestures/gesture.ts";
@@ -28,8 +30,10 @@ import { pan } from "./gestures/pan.ts";
 import { pinch } from "./gestures/pinch.ts";
 import { arrows, grip, halfway, line, loose } from "./lines.ts";
 import { nodeCard } from "./node-card.ts";
+import { OVERLAYS } from "./overlays/index.ts";
+import type { OverlayContext } from "./overlays/overlay.ts";
 import { canvasStyles } from "./styles.ts";
-import { fit, NODE, toSee, type View, zoomAt } from "./viewport.ts";
+import { centerOn, fit, NODE, toSee, type View, zoomAt } from "./viewport.ts";
 
 /** Movement in pixels before a press becomes a drag. */
 const SLOP = 5;
@@ -42,7 +46,7 @@ const boxOf = ({ from, to }: Box) => html`
 `;
 
 @customElement("flow-canvas")
-export class FlowCanvas extends LitElement implements Stage {
+export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) flow!: Flow;
   @property({ attribute: false }) run?: Run;
@@ -58,6 +62,10 @@ export class FlowCanvas extends LitElement implements Stage {
   @state() view: View = { x: 0, y: 0, zoom: 1 };
   drawing: Drawing = draw({}, NODE);
 
+  /** The names of the overlays that are shown, see `overlays/`. */
+  @state() shown = recall("overlays");
+  @state() private _size = { width: 0, height: 0 };
+
   /** The chosen line. */
   @state() private _link?: Connection;
   @query(".stage") private _stage!: HTMLElement;
@@ -68,7 +76,11 @@ export class FlowCanvas extends LitElement implements Stage {
   private _gesture?: Gesture | undefined;
   /** Follow the size of the screen until the person moves the drawing. */
   private _untouched = true;
-  private _resize = new ResizeObserver(() => this._untouched && this._fit());
+  private _resize = new ResizeObserver(() => {
+    const { width, height } = this._stage.getBoundingClientRect();
+    this._size = { width, height };
+    if (this._untouched) this._fit();
+  });
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("editing") && !this.editing) {
@@ -168,6 +180,12 @@ export class FlowCanvas extends LitElement implements Stage {
   pan(x: number, y: number): void {
     this._untouched = false;
     this.view = { ...this.view, x: this.view.x + x, y: this.view.y + y };
+  }
+
+  toggle(name: string): void {
+    const others = this.shown.filter((other) => other !== name);
+    this.shown = others.length < this.shown.length ? others : [...others, name];
+    remember("overlays", this.shown);
   }
 
   nodeAt(target: EventTarget | null): string | undefined {
@@ -367,9 +385,30 @@ export class FlowCanvas extends LitElement implements Stage {
             </div>
           `
         : nothing}
+      ${OVERLAYS.map((overlay) =>
+        this.shown.includes(overlay.name) ? overlay.render(this._overlayContext) : nothing,
+      )}
       <flow-actions class="zoom card" .language=${this.hass.language} .groups=${CANVAS_ACTIONS}
         .context=${this}></flow-actions>
     `;
+  }
+
+  private get _overlayContext(): OverlayContext {
+    const { hass, flow, run, selected, narrow, drawing, view } = this;
+    return {
+      hass,
+      flow,
+      run,
+      selected,
+      narrow,
+      drawing,
+      view,
+      size: this._size,
+      centerOn: (point) => {
+        this._untouched = false;
+        this.view = centerOn(this.view, point, this._size);
+      },
+    };
   }
 
   private _name(id: string): string {

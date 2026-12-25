@@ -83,6 +83,7 @@ decides the order:
 | A change to a flow, such as pasting | `edit/changes/`, which has no list |
 | A property of a flow in the form | `edit/properties/` |
 | Something to do by dragging | `canvas/gestures/` |
+| Something on top of the drawing that people can hide, such as the minimap | `canvas/overlays/`, which also gives it a button |
 | A screen | `pages/` |
 
 They all get one `context` with what they can use, such as the chosen nodes. An action says

@@ -41,9 +41,8 @@ directly, see "Testing" in the architecture document.
   dark theme. Texts are in English and Dutch, in `frontend/src/strings/`.
 - Keep it small. A person has to understand and defend every line.
 - One node type, keyword, button, card or gesture is one file, and does not know about
-  the others. No
-  `if type == ...` anywhere else: what differs per type goes in its own file. See "Adding
-  something" in the architecture document.
+  the others. No `if type == ...` anywhere else: what differs per type goes in its own
+  file. See "Adding something" in the architecture document.
 - The goal is that graphs replace the tree inside Home Assistant, with classic YAML
   still working through `convert/`. So a converted automation must do exactly the
   same. Add a case to `tests/classic.yaml` for everything you change there, and run

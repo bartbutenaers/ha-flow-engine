@@ -179,4 +179,6 @@ export const en = {
   key_alt: "Alt",
   key_enter: "Enter",
   key_delete: "Delete",
+  minimap: "Minimap",
+  minimap_help: "Click or drag to look somewhere else",
 };
