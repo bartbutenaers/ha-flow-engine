@@ -35,7 +35,7 @@ test("a new node goes behind the chosen one, on the side that is free", () => {
   assert.equal(id, "light_turn_on");
   assert.deepEqual(next.nodes["dark"]!.links, { then: ["on"], else: [id] });
   // Not on top of the node that is there already.
-  assert.deepEqual(next.layout![id], [660, 132]);
+  assert.deepEqual(next.layout![id], [660, 160]);
   assert.equal(
     addNode(next, { action: "light.turn_on" }).id,
     "light_turn_on_2"
@@ -50,7 +50,7 @@ test("a new node is only tied when that is sure to be meant", () => {
   assert.deepEqual(after.flow.nodes["start"]!.links, { next: ["dark"] });
   const trigger = addNode(flow, { trigger: "sun" }, "on");
   assert.deepEqual(trigger.flow.nodes["on"]!.links, flow.nodes["on"]!.links);
-  assert.deepEqual(trigger.flow.layout![trigger.id], [0, 132]);
+  assert.deepEqual(trigger.flow.layout![trigger.id], [0, 160]);
 });
 
 test("the steps inside a loop are not kept, they are nodes here", () => {
@@ -88,11 +88,11 @@ test("copies are tied to each other, and not to the rest", () => {
   assert.deepEqual(next.nodes["dark_2"]!.links, { then: ["on_2"] });
   assert.deepEqual(next.nodes["on_2"]!.links, { on_error: ["on_2", "dark_2"] });
   assert.deepEqual(next.nodes["start"], flow.nodes["start"]);
-  assert.deepEqual(next.layout!["dark_2"], [370, 50]);
+  assert.deepEqual(next.layout!["dark_2"], [360, 40]);
   // Again, so not on top of the first copy.
   const again = pasteNodes(next, copyNodes(next, ["dark_2"]));
   assert.deepEqual(again.ids, ["dark_3"]);
-  assert.deepEqual(again.flow.layout!["dark_3"], [420, 100]);
+  assert.deepEqual(again.flow.layout!["dark_3"], [400, 80]);
 });
 
 test("nodes that were cut come back as they were", () => {
@@ -109,7 +109,7 @@ test("nodes that were cut come back as they were", () => {
 test("copied on a phone, where nodes have no places", () => {
   const part = copyNodes({ ...flow, layout: null }, ["dark", "on"]);
   const { flow: next } = pasteNodes({ ...flow, nodes: {}, layout: {} }, part);
-  assert.deepEqual(next.layout, { dark: [0, 0], on: [0, 132] });
+  assert.deepEqual(next.layout, { dark: [0, 0], on: [0, 160] });
   assert.equal(pasteNodes({ ...flow, layout: null }, part).flow.layout, null);
 });
 

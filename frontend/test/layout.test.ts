@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { edgesOf } from "../src/layout/edges.ts";
+import { snap } from "../src/layout/snap.ts";
 import { draw } from "../src/layout/index.ts";
 import { portsOf } from "../src/nodes/index.ts";
 import type { FlowNode, FlowNodes, NodeType } from "../src/types.ts";
@@ -279,20 +280,26 @@ test("the same when somebody puts the nodes anywhere", () => {
   }
 });
 
-test("a wire back goes between the rows, not around the outside", () => {
+test("wires back go between the rows, not around the outside", () => {
   const nodes: FlowNodes = {
     door: node("trigger", { next: ["wait"] }),
     evening: node("trigger", { next: ["open"] }),
     wait: node("action", { next: ["open"] }),
     open: node("condition", { then: ["warn"], else: ["done"] }),
-    warn: node("action", { next: ["wait"] }),
+    warn: node("action", { next: ["wait"], on_error: ["wait"] }),
     done: node("action"),
   };
   const drawing = check(nodes, false);
-  const back = drawing.links.find(({ from }) => from === "warn")!;
-  const ys = parts(back.path).flatMap(([, y1, , y2]) => [y1, y2]);
-  assert.ok(Math.max(...ys) < drawing.nodes.get("done")!.y + SIZE.height);
-  assert.ok(Math.min(...ys) > drawing.nodes.get("warn")!.y);
+  const [top, bottom] = ["wait", "evening"].map((id) => drawing.nodes.get(id)!);
+  const back = drawing.links.filter(({ from }) => from === "warn");
+  assert.equal(back.length, 2);
+  for (const { path } of back) {
+    // The longest level part is what people see as the way back.
+    const [, y] = parts(path).sort(
+      (a, b) => Math.abs(b[2] - b[0]) - Math.abs(a[2] - a[0])
+    )[0]!;
+    assert.ok(y > top!.y + SIZE.height && y < bottom!.y + SIZE.height, path);
+  }
 });
 
 test("a level wire gets an arch where it goes over another one", () => {
@@ -316,4 +323,15 @@ test("nodes against each other can still be drawn", () => {
     draw(big, SIZE, false, layout).links.length,
     edgesOf(big).length
   );
+});
+
+test("arranged nodes are on the grid", () => {
+  for (const nodes of [big, loop]) {
+    const drawing = draw(nodes, SIZE);
+    for (const [id, { x, y }] of drawing.nodes) {
+      const [left, top] = [x - drawing.origin.x, y - drawing.origin.y];
+      assert.ok(Math.abs(left - snap(left)) < 0.01, id);
+      assert.ok(Math.abs(top - snap(top)) < 0.01, id);
+    }
+  }
 });

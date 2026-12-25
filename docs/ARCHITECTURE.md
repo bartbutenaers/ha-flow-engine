@@ -83,7 +83,7 @@ decides the order:
 | A change to a flow, such as pasting | `edit/changes/`, which has no list |
 | A property of a flow in the form | `edit/properties/` |
 | Something to do by dragging | `canvas/gestures/` |
-| Something on top of the drawing that people can hide, such as the minimap | `canvas/overlays/`, which also gives it a button |
+| Something on or behind the drawing that people can hide, such as the minimap or the grid | `canvas/overlays/`, which also gives it a button |
 | A screen | `pages/` |
 
 They all get one `context` with what they can use, such as the chosen nodes. An action says
@@ -145,6 +145,9 @@ In those texts, put a value between double quotes: `hassfest` refuses single one
   way. So a wire back goes between the nodes as long as there is room. Nothing is
   forbidden, because then there would be no way when nodes are against each other. This runs
   on every step while somebody moves a node, so look at the time after a change here.
+- `GRID` in `layout/snap.ts` is the grid that people see, that moved nodes snap to, and that
+  arranged nodes are on. The room between rows and columns has to fit it, or two nodes next
+  to each other end up closer than there is room for wires.
 - `flow/subscribe` tells when a run starts or ends, and then the panel gets the runs
   again. During a run it asks every second.
 - The panel is optional: flows also run without the frontend, or when it breaks.

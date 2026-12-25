@@ -11,6 +11,7 @@ import type { FlowNodes, Port } from "../types.ts";
 import { arrange } from "./arrange.ts";
 import { type Edge, edgesOf, markLoops } from "./edges.ts";
 import type { NodeSize, Spot } from "./axes.ts";
+import { snap } from "./snap.ts";
 import { exitOf } from "./wires/ends.ts";
 import type { Area } from "./wires/grid.ts";
 import { wires } from "./wires/index.ts";
@@ -54,8 +55,11 @@ export interface Drawing extends Size {
 const GAP_LAYER = 110;
 /** About the size of the longest word next to a dot. */
 const LABEL = { width: 48, short: 36, height: 18 };
-/** Between nodes next to each other: for three wires, and on a phone also for a word. */
-const GAP_NODE = { right: 48, down: 72 };
+/**
+ * Between nodes next to each other: for three wires, and on a phone also for a word.
+ * With a node, and the layers too, it is a whole number of steps of the grid.
+ */
+const GAP_NODE = { right: 76, down: 72 };
 
 /** Use the places from flows.yaml. All or none, or nodes would end up on each other. */
 function savedPlaces(
@@ -89,13 +93,16 @@ function middles(
       middle.set(id, [x + size.main / 2, y + size.cross / 2]);
     }
   } else {
-    for (const { id, layer, cross } of arrange(
-      nodes,
-      edges,
-      size.cross,
-      gap
-    ).values()) {
-      middle.set(id, [layer * (size.main + GAP_LAYER) + size.main / 2, cross]);
+    const items = arrange(nodes, edges, size.cross, gap);
+    const top = Math.min(
+      ...Object.keys(nodes).map((id) => items.get(id)!.cross)
+    );
+    for (const { id, layer, cross } of items.values()) {
+      // On the grid, so that a node that somebody moves can line up with the others.
+      middle.set(id, [
+        layer * (size.main + GAP_LAYER) + size.main / 2,
+        snap(cross - top) + size.cross / 2,
+      ]);
     }
   }
   return middle;

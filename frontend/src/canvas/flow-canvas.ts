@@ -72,6 +72,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
 
   /** The names of the overlays that are shown, see `overlays/`. */
   @state() shown = recall("overlays");
+  /** On until somebody switches it off, because it keeps nodes in line. */
+  @state() snapping = recall("snap", ["on"]).length > 0;
   @state() private _size = { width: 0, height: 0 };
 
   /** The chosen line. */
@@ -126,12 +128,13 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     };
   }
 
-  /** Where the nodes are now, to save. */
+  /** Where the nodes are now, to save. Without the shift, or they leave the grid. */
   get places(): Record<string, [number, number]> {
+    const { nodes, origin } = this.drawing;
     return Object.fromEntries(
-      [...this.drawing.nodes].map(([id, { x, y }]) => [
+      [...nodes].map(([id, { x, y }]) => [
         id,
-        [Math.round(x), Math.round(y)],
+        [Math.round(x - origin.x), Math.round(y - origin.y)],
       ])
     );
   }
@@ -221,6 +224,11 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     const others = this.shown.filter((other) => other !== name);
     this.shown = others.length < this.shown.length ? others : [...others, name];
     remember("overlays", this.shown);
+  }
+
+  toggleSnap(): void {
+    this.snapping = !this.snapping;
+    remember("snap", this.snapping ? ["on"] : []);
   }
 
   nodeAt(target: EventTarget | null): string | undefined {
@@ -413,6 +421,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
         @click=${this._clickEmpty}
         @keydown=${this._key}
       >
+        ${this._overlays(true)}
         <div
           class="world"
           style="transform: translate(${x}px, ${y}px) scale(${zoom})"
@@ -476,11 +485,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
             `
           : nothing
       }
-      ${OVERLAYS.map((overlay) =>
-        this.shown.includes(overlay.name)
-          ? overlay.render(this._overlayContext)
-          : nothing
-      )}
+      ${this._overlays(false)}
       <flow-actions
         class="zoom card"
         .language=${this.hass.language}
@@ -488,6 +493,15 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
         .context=${this}
       ></flow-actions>
     `;
+  }
+
+  private _overlays(behind: boolean) {
+    return OVERLAYS.filter(
+      (overlay) =>
+        this.shown.includes(overlay.name) &&
+        Boolean(overlay.behind) === behind &&
+        !(overlay.wide && this.narrow)
+    ).map((overlay) => overlay.render(this._overlayContext));
   }
 
   private get _overlayContext(): OverlayContext {

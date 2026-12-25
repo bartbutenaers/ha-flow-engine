@@ -2,15 +2,15 @@
 
 const PREFIX = "flow-panel-";
 
-export function recall(name: string): string[] {
+/** `usual` is for who never chose. */
+export function recall(name: string, usual: string[] = []): string[] {
   try {
-    const value: unknown = JSON.parse(
-      localStorage.getItem(PREFIX + name) ?? "[]"
-    );
-    return Array.isArray(value) ? value.map(String) : [];
+    const saved = localStorage.getItem(PREFIX + name);
+    const value: unknown = saved === null ? usual : JSON.parse(saved);
+    return Array.isArray(value) ? value.map(String) : usual;
   } catch {
-    // Some browsers refuse this in private mode. Then it starts empty every time.
-    return [];
+    // Some browsers refuse this in private mode. Then it starts the same every time.
+    return usual;
   }
 }
 

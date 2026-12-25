@@ -187,6 +187,8 @@ export const nl: typeof en = {
   key_alt: "Alt",
   key_enter: "Enter",
   key_delete: "Delete",
+  snap: "Vastklikken op raster",
+  grid: "Raster",
   minimap: "Minimap",
   minimap_help: "Klik of sleep om ergens anders te kijken",
 };

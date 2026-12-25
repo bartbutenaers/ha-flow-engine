@@ -1,6 +1,7 @@
 /** Take a copy of nodes, and put it in a flow. That can be another flow. */
 
 import type { Flow, FlowNodes } from "../../types.ts";
+import { GRID } from "../../layout/snap.ts";
 import { STEP } from "./add.ts";
 import { freeId, type Place, type Places, placesOf } from "./common.ts";
 
@@ -11,7 +12,7 @@ export interface Part {
 }
 
 /** How far a copy is from what it was made of. */
-const AWAY = 50;
+const AWAY = 2 * GRID;
 
 export function copyNodes(flow: Flow, ids: string[]): Part {
   const nodes: FlowNodes = {};

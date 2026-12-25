@@ -13,6 +13,7 @@ export interface Box {
 export interface Stage {
   readonly editing: boolean;
   readonly narrow: boolean;
+  readonly snapping: boolean;
   readonly selected: string[];
   readonly drawing: Drawing;
   readonly view: View;

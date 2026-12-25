@@ -21,6 +21,16 @@ export const canvasStyles = css`
   .stage:active {
     cursor: grabbing;
   }
+  .grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--quiet) 45%, transparent) 1px,
+      transparent 1.5px
+    );
+  }
   .world {
     position: absolute;
     transform-origin: 0 0;

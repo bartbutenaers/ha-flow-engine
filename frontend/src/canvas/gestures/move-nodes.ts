@@ -1,8 +1,6 @@
+import { GRID, snap } from "../../layout/snap.ts";
 import type { Start } from "./gesture.ts";
 import { pointOf } from "./gesture.ts";
-
-/** Moved nodes snap to this, so they are easy to line up. */
-const GRID = 10;
 
 /** Move a node, and the other chosen ones along with it. */
 export const moveNodes: Start = (stage, event) => {
@@ -21,12 +19,12 @@ export const moveNodes: Start = (stage, event) => {
     move(to) {
       const { zoom } = stage.view;
       const { x, y } = start.get(id)!;
-      const snap = (at: number, by: number) =>
-        Math.round((at + by / zoom) / GRID) * GRID;
+      // Without the grid still whole numbers, to keep flows.yaml easy to read.
+      const step = stage.snapping ? GRID : 1;
       // Only this one snaps. The others stay as far from it as they were.
       const by = {
-        x: snap(x, to.x - pressed.x) - x,
-        y: snap(y, to.y - pressed.y) - y,
+        x: snap(x + (to.x - pressed.x) / zoom, step) - x,
+        y: snap(y + (to.y - pressed.y) / zoom, step) - y,
       };
       const now = placeOf(id);
       if (now.x === x + by.x && now.y === y + by.y) return;

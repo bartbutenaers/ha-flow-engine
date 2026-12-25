@@ -4,6 +4,8 @@ import { test } from "node:test";
 import type { Stage } from "../src/canvas/gestures/gesture.ts";
 import { moveNodes } from "../src/canvas/gestures/move-nodes.ts";
 import { pinch } from "../src/canvas/gestures/pinch.ts";
+import { spacing } from "../src/canvas/overlays/grid.ts";
+import { GRID } from "../src/layout/snap.ts";
 import { selectBox } from "../src/canvas/gestures/select-box.ts";
 
 function stage(extra: Partial<Stage> = {}) {
@@ -16,6 +18,7 @@ function stage(extra: Partial<Stage> = {}) {
   const fake = {
     editing: true,
     narrow: false,
+    snapping: true,
     selected: [],
     drawing: { nodes, origin: { x: 40, y: 0 } },
     view: { x: 0, y: 0, zoom: 0.5 },
@@ -35,12 +38,28 @@ const press = (target?: string, extra = {}) =>
 
 test("chosen nodes move together, the others stay", () => {
   const { fake, told } = stage({ selected: ["a", "b"] });
-  moveNodes(fake, press("a"))!.move({ x: 107, y: 95 }, { x: 0, y: 0 });
-  assert.deepEqual(told, [["nodes-moved", { a: [10, -10], b: [373, -10] }]]);
+  moveNodes(fake, press("a"))!.move({ x: 113, y: 92 }, { x: 0, y: 0 });
+  assert.deepEqual(told, [["nodes-moved", { a: [20, -20], b: [383, -20] }]]);
   told.length = 0;
   // Not one of the chosen ones, so only this one.
-  moveNodes(fake, press("c"))!.move({ x: 105, y: 100 }, { x: 0, y: 0 });
-  assert.deepEqual(told, [["nodes-moved", { c: [10, 500] }]]);
+  moveNodes(fake, press("c"))!.move({ x: 108, y: 100 }, { x: 0, y: 0 });
+  assert.deepEqual(told, [["nodes-moved", { c: [20, 500] }]]);
+});
+
+test("without snapping, nodes go exactly where they are put", () => {
+  const { fake, told } = stage({ snapping: false });
+  moveNodes(fake, press("a"))!.move({ x: 103.6, y: 98 }, { x: 0, y: 0 });
+  assert.deepEqual(told, [["nodes-moved", { a: [7, -4] }]]);
+});
+
+test("the dots of the grid never get too close", () => {
+  assert.equal(spacing(1), GRID);
+  for (const zoom of [0.2, 0.35, 0.7, 2]) {
+    const steps = spacing(zoom) / (GRID * zoom);
+    assert.ok(spacing(zoom) >= 14);
+    // Then every dot still is a place to snap to.
+    assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9);
+  }
 });
 
 test("nodes only move while editing, on a wide screen", () => {

@@ -1,5 +1,5 @@
 /**
- * Something extra on top of the drawing, that people can show or hide.
+ * Something extra on or behind the drawing, that people can show or hide.
  *
  * Every overlay is a file of its own. It gets its button by being in the list.
  */
@@ -28,5 +28,9 @@ export interface Overlay {
   name: string;
   label: TextKey;
   icon: string;
+  /** Under the nodes, instead of on top of everything. */
+  behind?: boolean;
+  /** Not on a phone. */
+  wide?: boolean;
   render(context: OverlayContext): unknown;
 }
