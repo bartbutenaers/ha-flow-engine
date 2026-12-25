@@ -1,0 +1,36 @@
+name: Every night
+
+# Too slow for every change. By hand: Actions > Every night > Run workflow.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  slow:
+    name: ${{ matrix.script }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # One that fails says nothing about the others.
+      fail-fast: false
+      matrix:
+        script: [live_check, compare_core, browser_check]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: scripts/setup
+      - run: scripts/${{ matrix.script }}
+      # For a person to look at, also when it went well.
+      - uses: actions/upload-artifact@v5
+        if: always() && matrix.script == 'browser_check'
+        with:
+          name: pictures
+          path: frontend/browser/pictures
+          retention-days: 14

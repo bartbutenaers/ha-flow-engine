@@ -85,6 +85,7 @@ decides the order:
 | Something to do by dragging | `canvas/gestures/` |
 | Something on or behind the drawing that people can hide, such as the minimap or the grid | `canvas/overlays/`, which also gives it a button |
 | A screen | `pages/` |
+| Something to try in a real browser | `frontend/browser/checks/`, next to `src` |
 
 They all get one `context` with what they can use, such as the chosen nodes. An action says
 when it is enabled and what it does. The button, the shortcut and the tooltip come from that.
@@ -144,7 +145,8 @@ In those texts, put a value between double quotes: `hassfest` refuses single one
   on top of another wire, a bit more around the outside. `search.ts` takes the cheapest
   way. So a wire back goes between the nodes as long as there is room. Nothing is
   forbidden, because then there would be no way when nodes are against each other. This runs
-  on every step while somebody moves a node, so look at the time after a change here.
+  on every step while somebody moves a node, so there is a test for the time. Hundreds of nodes with
+  two or more wires each still take seconds.
 - `GRID` in `layout/snap.ts` is the grid that people see, that moved nodes snap to, and that
   arranged nodes are on. The room between rows and columns has to fit it, or two nodes next
   to each other end up closer than there is room for wires.
@@ -278,6 +280,11 @@ reason `mock_restore_cache` does nothing.
 `scripts/live_check` starts a real Home Assistant with flows that misbehave, crashes
 it, and breaks the code. It found the loop that keeps splitting, which the tests had
 missed.
+
+`scripts/browser_check` starts a real Home Assistant too, and uses the panel in Chrome. Every
+check is a file in `frontend/browser/checks/`, with a line in the list there. It works with
+the flows in `frontend/browser/flows.yaml`. The tests in `frontend/test` do not need a
+browser and run on every change, so put there what can be there.
 
 ## Not there yet
 

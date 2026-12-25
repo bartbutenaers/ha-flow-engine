@@ -19,6 +19,7 @@ scripts/develop     # Home Assistant on http://localhost:8123, with dev/flows.ya
 npm --prefix frontend run build  # after a change in frontend/src
 scripts/compare_core  # runs the script tests of Home Assistant on our engine
 scripts/live_check  # sabotages a real Home Assistant in a temporary folder
+scripts/browser_check  # tries the panel in a real browser, and keeps pictures
 ```
 
 One test: `.venv/bin/python tests/run.py -k test_modes`. Do not call `pytest`
@@ -37,8 +38,9 @@ directly, see "Testing" in the architecture document.
   `docs/FORMAT.md` in the same change.
 - Nodes hold plain Home Assistant settings. Do not invent own names for something
   that Home Assistant already has.
-- Look at the panel in a browser after a change to it: wide, as on a phone, and in the
-  dark theme. Texts are in English and Dutch, in `frontend/src/strings/`.
+- Run `scripts/browser_check` after a change to the panel, and look at its pictures: wide,
+  as on a phone, and in the dark theme. Add a check for what is new.
+- Texts of the panel are in English and Dutch, in `frontend/src/strings/`.
 - Keep it small. A person has to understand and defend every line.
 - One node type, keyword, button, card or gesture is one file, and does not know about
   the others. No `if type == ...` anywhere else: what differs per type goes in its own

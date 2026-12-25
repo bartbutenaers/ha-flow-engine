@@ -125,17 +125,24 @@ test("a flow with only loops and an empty flow can be drawn", () => {
   assert.equal(draw({}, SIZE).nodes.size, 0);
 });
 
-test("a large flow is drawn quickly", () => {
-  const many: FlowNodes = { n0: node("trigger", { next: ["n1", "n2"] }) };
-  for (let index = 1; index < 300; index++) {
-    const next = [index * 2, index + 7]
-      .filter((to) => to < 300)
-      .map((to) => `n${to}`);
-    many[`n${index}`] = node("action", { next });
+test("a flow is drawn quickly, because that also happens while moving a node", () => {
+  // The small one too: up to 80 wires, all of them look again for a better way.
+  for (const [count, limit] of [
+    [50, 500],
+    [300, 1000],
+  ] as const) {
+    const many: FlowNodes = { n0: node("trigger", { next: ["n1", "n2"] }) };
+    for (let index = 1; index < count; index++) {
+      const next = [index * 2, index + 7]
+        .filter((to) => to < count)
+        .map((to) => `n${to}`);
+      many[`n${index}`] = node("action", { next });
+    }
+    const before = performance.now();
+    draw(many, SIZE);
+    const time = Math.round(performance.now() - before);
+    assert.ok(time < limit, `${count} nodes take ${time} ms`);
   }
-  const before = performance.now();
-  draw(many, SIZE);
-  assert.ok(performance.now() - before < 1000);
 });
 
 test("every connection starts at the dot of its node", () => {

@@ -15,6 +15,7 @@ everything; the first time takes some minutes. Then **Terminal > Run Task** offe
   integration in Home Assistant and then the page in the browser to see it
 - **Check everything**
 - **Sabotage Home Assistant**
+- **Try the panel in a browser**
 
 This also works in the browser, without installing anything: on GitHub choose **Code >
 Codespaces > Create codespace on main**. Start **Run Home Assistant** in the same way, and
@@ -37,6 +38,16 @@ Without a container you need Linux or macOS, [uv](https://docs.astral.sh/uv/),
 - **Home Assistant's own checks** (`hassfest`) on the manifest, actions, icons and
   translations; these only run on GitHub
 - **You understand it.** You can explain every line in your own words
+
+Three more are too slow for every change. GitHub runs them every night. Run them yourself
+when your change touches what they are about:
+
+- `scripts/live_check` sabotages a real Home Assistant: for loading, starting, stopping and
+  limits
+- `scripts/compare_core` runs the script tests of Home Assistant on our engine: for the
+  engine and `convert/`
+- `scripts/browser_check` tries the panel in a real browser. Also look at the pictures in
+  `frontend/browser/pictures`, because it does not see what is ugly
 
 Further:
 

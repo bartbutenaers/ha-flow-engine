@@ -44,6 +44,8 @@ import { centerOn, fit, NODE, toSee, type View, zoomAt } from "./viewport.ts";
 const SLOP = 5;
 /** Height of the toolbar in `flow-view.ts`, with the space above it. */
 const TOOLBAR = 56;
+/** Height of the buttons at the bottom, with the space below them. */
+const BUTTONS = 60;
 
 const boxOf = ({ from, to }: Box) => html`
   <div
@@ -174,7 +176,9 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     if (!space.width || !space.height || !drawing.width) return;
     const first = Object.keys(this.flow.nodes).find((id) => this._starts(id));
     const start = (first && drawing.nodes.get(first)) || { x: 0, y: 0 };
-    const view = fit(space, drawing, start, this.narrow, all);
+    // Otherwise the last node ends up behind the buttons.
+    const free = all ? { ...space, height: space.height - BUTTONS } : space;
+    const view = fit(free, drawing, start, this.narrow, all);
     this.view = { ...view, y: view.y + space.top };
   }
 

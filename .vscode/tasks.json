@@ -25,6 +25,12 @@
       "type": "shell",
       "command": "scripts/live_check",
       "problemMatcher": []
+    },
+    {
+      "label": "Try the panel in a browser",
+      "type": "shell",
+      "command": "scripts/browser_check",
+      "problemMatcher": []
     }
   ]
 }

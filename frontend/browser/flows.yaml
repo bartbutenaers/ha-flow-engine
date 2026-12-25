@@ -1,0 +1,47 @@
+# What the browser checks look at. It has a wire back, an error, a split and a merge.
+- id: garage
+  alias: Garage is open
+  flow:
+    opened:
+      { trigger: state, entity_id: input_boolean.garage, to: "on", next: wait }
+    evening: { trigger: time, at: "22:00:00", next: still_open }
+    wait: { delay: 600, next: still_open }
+    still_open:
+      {
+        condition: state,
+        entity_id: input_boolean.garage,
+        state: "on",
+        then: warn,
+        else: closed,
+      }
+    warn:
+      {
+        action: persistent_notification.create,
+        data: { message: It is open },
+        next: wait,
+        on_error: closed,
+      }
+    closed:
+      {
+        action: persistent_notification.create,
+        data: { message: It is closed },
+      }
+- id: evening
+  alias: Evening
+  flow:
+    start: { trigger: event, event_type: evening, next: [light, note] }
+    light:
+      {
+        action: input_boolean.turn_on,
+        target: { entity_id: input_boolean.light },
+        next: together,
+      }
+    note:
+      {
+        action: persistent_notification.create,
+        data: { message: Good evening },
+        next: together,
+      }
+    together: { wait_for_all, next: failing }
+    failing: { action: input_boolean.does_not_exist, on_error: saved }
+    saved: { event: saved }

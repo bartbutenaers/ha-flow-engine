@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Try the panel in a real browser, on a real Home Assistant in a temporary folder.
+# The pictures in frontend/browser/pictures are for a person to look at.
+set -euo pipefail
+cd "$(dirname "$0")/../frontend"
+CHROME=${CHROME:-$(command -v google-chrome || command -v chromium || true)}
+if [ -z "$CHROME" ]; then
+  npx playwright-core install --with-deps chromium
+  unset CHROME
+else
+  export CHROME
+fi
+exec node --test browser/main.test.ts
