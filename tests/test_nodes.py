@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -12,7 +13,7 @@ EXAMPLES = json.loads((Path(__file__).parent / "node_types.json").read_text())
 
 
 @pytest.mark.parametrize("example", EXAMPLES, ids=lambda item: str(item["config"]))
-def test_type_and_links(example):
+def test_type_and_links(example: dict[str, Any]):
     """The panel has its own list of types, that has to say the same."""
     config = example["config"]
     kind = kind_of(config)

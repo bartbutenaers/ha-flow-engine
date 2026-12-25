@@ -23,7 +23,8 @@ function stage(extra: Partial<Stage> = {}) {
     nodeAt: (target: unknown) => target ?? undefined,
     tell: (name: string, detail: unknown) => told.push([name, detail]),
     pan: (x: number, y: number) => told.push(["pan", [x, y]]),
-    zoomAt: (factor: number, point: unknown) => told.push(["zoom", [factor, point]]),
+    zoomAt: (factor: number, point: unknown) =>
+      told.push(["zoom", [factor, point]]),
     ...extra,
   } as unknown as Stage;
   return { fake, told };
@@ -43,7 +44,10 @@ test("chosen nodes move together, the others stay", () => {
 });
 
 test("nodes only move while editing, on a wide screen", () => {
-  assert.equal(moveNodes(stage({ editing: false }).fake, press("a")), undefined);
+  assert.equal(
+    moveNodes(stage({ editing: false }).fake, press("a")),
+    undefined
+  );
   assert.equal(moveNodes(stage({ narrow: true }).fake, press("a")), undefined);
   assert.equal(moveNodes(stage().fake, press()), undefined);
 });
@@ -67,5 +71,8 @@ test("a box chooses what it touches", () => {
 test("two fingers zoom around the middle", () => {
   const { fake, told } = stage();
   pinch(fake).move({ x: 200, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 0 });
-  assert.deepEqual(told, [["pan", [50, 0]], ["zoom", [2, { x: 100, y: 0 }]]]);
+  assert.deepEqual(told, [
+    ["pan", [50, 0]],
+    ["zoom", [2, { x: 100, y: 0 }]],
+  ]);
 });

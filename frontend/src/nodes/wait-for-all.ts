@@ -14,5 +14,8 @@ export const waitForAll: NodeKind = {
   add: { label: "merge", config: { wait_for_all: null } },
   describe: (hass) => text(hass.language, "merge"),
   explain: (hass, _node, step) =>
-    text(hass.language, step.outcome === "running" ? "paths_waiting" : "paths_in"),
+    text(
+      hass.language,
+      step.outcome === "running" ? "paths_waiting" : "paths_in"
+    ),
 };

@@ -1,16 +1,14 @@
 """`stop`: the end of the whole run."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any
 
-from ..common import ConvertError
-from ..graph import End
+from custom_components.flow.convert.common import ConvertError
+from custom_components.flow.convert.graph import End
 
 _SETTINGS = ("alias", "stop", "error")
 
 if TYPE_CHECKING:
-    from ..converter import Converter
+    from custom_components.flow.convert.converter import Converter
 
 
 def convert_stop(
@@ -18,7 +16,7 @@ def convert_stop(
 ) -> list[End]:
     """Add the end. Nothing can come after it."""
     if "response_variable" in step:
-        raise ConvertError("'stop' with a 'response_variable'")
+        raise ConvertError("convert_stop")
     if step.get("enabled") is False:
         return ends
     config = {key: step[key] for key in _SETTINGS if key in step}

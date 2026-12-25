@@ -5,8 +5,6 @@ helpers of Home Assistant, so they are the same as in the trace of an automation
 Nothing in here may ever make a run fail.
 """
 
-from __future__ import annotations
-
 from collections import deque
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -20,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import LOGGER, STORED_STEPS
+from .errors import describe
 
 # Everything is kept in memory and sent to the browser, so keep it small.
 _MAX_TEXT = 500
@@ -67,14 +66,15 @@ class Step:
     started: datetime
     finished: datetime | None = None
     outcome: Outcome = Outcome.RUNNING
-    error: str | None = None
+    # For the panel, see `describe`.
+    error: dict[str, Any] | None = None
     details: dict[str, Any] = field(default_factory=dict)
 
-    def finish(self, outcome: Outcome, error: str | None = None) -> None:
+    def finish(self, outcome: Outcome, error: Exception | None = None) -> None:
         """Close the step."""
         self.finished = dt_util.utcnow()
         self.outcome = outcome
-        self.error = error[:_MAX_TEXT] if error else None
+        self.error = plain(describe(error)) if error else None
 
     def add_trace(self) -> None:
         """Keep what the trace helpers of Home Assistant noted for this node."""
@@ -84,7 +84,7 @@ class Step:
                 found = {key: data[key] for key in ("result", "error") if key in data}
                 if found:
                     self.details[path] = plain(found)
-        except Exception:
+        except Exception:  # noqa: BLE001
             LOGGER.debug("No details for node '%s'", self.node, exc_info=True)
 
     def as_dict(self) -> dict[str, Any]:
@@ -109,7 +109,7 @@ class RunLog:
         self.started = dt_util.utcnow()
         self.finished: datetime | None = None
         self.outcome = Outcome.QUEUED
-        self.error: str | None = None
+        self.error: dict[str, Any] | None = None
         self._trigger = _describe_trigger(trigger)
         # A loop can take many steps, only the last ones are kept in full. The
         # counts and connections are for the whole run.
@@ -136,7 +136,7 @@ class RunLog:
             if step.finished is None:
                 step.add_trace()
                 if isinstance(err, Exception):
-                    step.finish(Outcome.ERROR, str(err) or type(err).__name__)
+                    step.finish(Outcome.ERROR, err)
                 else:
                     step.finish(Outcome.CANCELLED)
             raise
@@ -145,12 +145,12 @@ class RunLog:
         """Note that a connection was followed."""
         self._links.add((source, port, target))
 
-    def finish(self, outcome: Outcome, error: str | None = None) -> None:
+    def finish(self, outcome: Outcome, error: Exception | None = None) -> None:
         """Close the run. The first reason counts."""
         if self.finished is None:
             self.finished = dt_util.utcnow()
             self.outcome = outcome
-            self.error = error[:_MAX_TEXT] if error else None
+            self.error = plain(describe(error)) if error else None
 
     def summary(self) -> dict[str, Any]:
         """Return the run without its steps."""

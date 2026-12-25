@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { kindFor, KINDS, kindOf, portsOf, portText } from "../src/nodes/index.ts";
+import {
+  kindFor,
+  KINDS,
+  kindOf,
+  portsOf,
+  portText,
+} from "../src/nodes/index.ts";
 import type { FlowNode, NodeType, Port, Settings } from "../src/types.ts";
 
 interface Example {
@@ -13,7 +19,7 @@ interface Example {
 
 // The integration is tested with the same list, see tests/test_nodes.py.
 const examples = JSON.parse(
-  readFileSync(new URL("../../tests/node_types.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../tests/node_types.json", import.meta.url), "utf8")
 ) as Example[];
 
 test("the types and connections are the same as in the integration", () => {
@@ -22,7 +28,10 @@ test("the types and connections are the same as in the integration", () => {
     const node: FlowNode = { type, enabled: true, links: {}, config };
     assert.deepEqual(portsOf(node), links, JSON.stringify(config));
   }
-  assert.deepEqual(new Set(examples.map(({ type }) => type)), new Set(KINDS.map(({ type }) => type)));
+  assert.deepEqual(
+    new Set(examples.map(({ type }) => type)),
+    new Set(KINDS.map(({ type }) => type))
+  );
 });
 
 test("a type from a newer integration is still shown", () => {

@@ -7,7 +7,10 @@ import type { Action, Group } from "./action.ts";
 const TYPING =
   "input, textarea, select, [contenteditable], [role=dialog], flow-settings, flow-fields, flow-properties";
 
-type Keys = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
+type Keys = Pick<
+  KeyboardEvent,
+  "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey"
+>;
 
 export function shortcutOf(event: Keys, mac: boolean): string {
   const parts = [
@@ -22,7 +25,7 @@ export function shortcutOf(event: Keys, mac: boolean): string {
 export function findAction<Context>(
   groups: Group<Context>[],
   context: Context,
-  shortcut: string,
+  shortcut: string
 ): Action<Context> | undefined {
   return groups
     .flat()
@@ -30,7 +33,7 @@ export function findAction<Context>(
       (action) =>
         action.shortcuts?.includes(shortcut) &&
         !action.hidden?.(context) &&
-        (action.enabled?.(context) ?? true),
+        (action.enabled?.(context) ?? true)
     );
 }
 
@@ -38,7 +41,9 @@ export function findAction<Context>(
 export function isForPage(event: KeyboardEvent, host: EventTarget): boolean {
   if (event.defaultPrevented) return false;
   const path = event.composedPath();
-  if (path.some((item) => item instanceof Element && item.matches(TYPING))) return false;
+  if (path.some((item) => item instanceof Element && item.matches(TYPING))) {
+    return false;
+  }
   // Somebody copies a piece of text.
   if (event.key.toLowerCase() === "c" && String(getSelection())) return false;
   // Without focus it goes to the body. Otherwise it can be for a dialog or the sidebar.
@@ -59,7 +64,11 @@ const ARROWS: Record<string, string> = {
   arrowdown: "↓",
 };
 
-export function shortcutText(shortcut: string, language: string, mac: boolean): string {
+export function shortcutText(
+  shortcut: string,
+  language: string,
+  mac: boolean
+): string {
   const show = (part: string) => {
     if (part === "ctrl" && mac) return "⌘";
     if (ARROWS[part]) return ARROWS[part];

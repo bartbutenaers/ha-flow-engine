@@ -4,8 +4,6 @@ What comes right behind a trigger and only looks, such as a condition, is done b
 there is a run. So a condition that says no does not disturb a run that is going on.
 """
 
-from __future__ import annotations
-
 import asyncio
 from collections import deque
 from collections.abc import Callable, Mapping
@@ -116,7 +114,7 @@ class FlowEngine:
                     continue
                 start.steps += 1
                 if start.steps > min(_LEAD_IN_STEPS, self.flow.max_steps):
-                    raise FlowError("there is a loop of only conditions")
+                    raise FlowError("condition_loop")  # noqa: TRY301
                 with start.log.step_for(node.id) as step:
                     trace_clear()
                     port = self._skipped(node, step)
@@ -125,8 +123,8 @@ class FlowEngine:
                     targets = self.follow(node, port, start.log)
                 todo.extend(path.fork(target) for target in targets)
                 if len(todo) + len(start.paths) > LIMIT_PATHS:
-                    raise too_many_paths(node.id)
-        except Exception as err:
+                    raise too_many_paths(node.id)  # noqa: TRY301
+        except Exception as err:  # noqa: BLE001
             # A broken flow must not disturb what fired the trigger.
             self._report(err, start.log)
             start.paths.clear()
@@ -199,7 +197,7 @@ class FlowEngine:
             else:
                 start.log.outcome = Outcome.RUNNING
                 await run.async_run()
-        except* Exception as group:
+        except* Exception as group:  # noqa: BLE001
             self._report(group, start.log)
 
     def _report(self, problem: Exception, log: RunLog) -> None:
@@ -214,7 +212,7 @@ class FlowEngine:
                     "Unexpected error in flow '%s'", self.flow.alias, exc_info=err
                 )
             seen.add(str(err))
-            log.finish(Outcome.ERROR, str(err) or type(err).__name__)
+            log.finish(Outcome.ERROR, err)
 
     def follow(self, node: Node, port: str, log: RunLog) -> list[str]:
         """Return the nodes behind a connection key."""

@@ -1,9 +1,7 @@
 """An action, and everything else that Home Assistant can do in one step."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -12,10 +10,17 @@ from homeassistant.helpers.script import Script, async_validate_actions_config
 from homeassistant.helpers.trace import script_execution_get
 import probatio
 
-from ..const import CONF_NEXT, CONF_ON_ERROR, DOMAIN, LOGGER, MODE_PARALLEL
-from ..errors import FlowConfigError, StopRun
-from ..path import Path
-from ..run_log import Outcome, Step
+from custom_components.flow.const import (
+    CONF_NEXT,
+    CONF_ON_ERROR,
+    DOMAIN,
+    LOGGER,
+    MODE_PARALLEL,
+)
+from custom_components.flow.errors import FlowConfigError, StopRun
+from custom_components.flow.path import Path
+from custom_components.flow.run_log import Outcome, Step
+
 from .base import NodeKind
 
 # These build a tree inside one step, which is what the connections are for.
@@ -31,21 +36,21 @@ class ActionNode(NodeKind):
     script: Script | None = None
 
     @classmethod
+    @override
     def matches(cls, config: Mapping[str, Any]) -> bool:
         """Take what no other type knows. Home Assistant tells if it is right."""
         return True
 
     @classmethod
+    @override
     def check(cls, node_id: str, config: Mapping[str, Any]) -> None:
         """Refuse steps with other steps inside."""
         for key in _TREES:
             if key in config:
-                raise FlowConfigError(
-                    f"Node '{node_id}': '{key}' is not supported,"
-                    " connect separate nodes instead"
-                )
+                raise FlowConfigError("tree_not_supported", node=node_id, key=key)
 
     @classmethod
+    @override
     async def async_validate(
         cls,
         hass: HomeAssistant,
@@ -56,6 +61,7 @@ class ActionNode(NodeKind):
         """Have Home Assistant validate the step."""
         return await async_validate_actions_config(hass, cv.SCRIPT_SCHEMA([config]))
 
+    @override
     async def async_setup(self, hass: HomeAssistant) -> None:
         """Prepare the script."""
         self.script = Script(
@@ -72,11 +78,13 @@ class ActionNode(NodeKind):
             running_description="flow node",
         )
 
+    @override
     async def async_unload(self) -> None:
         """Stop the script."""
         if self.script:
             await self.script.async_unload()
 
+    @override
     async def async_run(self, path: Path, context: Context, step: Step) -> str:
         """Run the script."""
         assert self.script

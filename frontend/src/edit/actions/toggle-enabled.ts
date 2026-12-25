@@ -1,4 +1,8 @@
-import { mdiCancel, mdiCheckCircleOutline, mdiToggleSwitchOutline } from "@mdi/js";
+import {
+  mdiCancel,
+  mdiCheckCircleOutline,
+  mdiToggleSwitchOutline,
+} from "@mdi/js";
 
 import type { Action } from "../../actions/action.ts";
 import { changeNode } from "../changes/settings.ts";
@@ -11,16 +15,27 @@ function stateOf({ draft, selected }: EditContext): "on" | "off" | "both" {
 }
 
 export const toggleEnabled: Action<EditContext> = {
-  label: (context) => ({ on: "disable", off: "enable", both: "toggle" } as const)[stateOf(context)],
+  label: (context) =>
+    (({ on: "disable", off: "enable", both: "toggle" }) as const)[
+      stateOf(context)
+    ],
   icon: (context) =>
-    ({ on: mdiCancel, off: mdiCheckCircleOutline, both: mdiToggleSwitchOutline })[stateOf(context)],
+    ({
+      on: mdiCancel,
+      off: mdiCheckCircleOutline,
+      both: mdiToggleSwitchOutline,
+    })[stateOf(context)],
   shortcuts: ["ctrl+e"],
   enabled: ({ selected }) => selected.length > 0,
   run({ session, draft, selected }) {
     let flow = draft;
     for (const id of selected) {
       const { enabled: _, ...config } = flow.nodes[id]!.config;
-      flow = changeNode(flow, id, flow.nodes[id]!.enabled ? { ...config, enabled: false } : config);
+      flow = changeNode(
+        flow,
+        id,
+        flow.nodes[id]!.enabled ? { ...config, enabled: false } : config
+      );
     }
     session.change(flow);
   },

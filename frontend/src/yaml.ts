@@ -17,7 +17,8 @@ export function toYaml(value: unknown, indent = ""): string {
     return entries
       .map(([key, item]) => {
         const nested =
-          (Array.isArray(item) && item.length) || (isObject(item) && Object.keys(item).length);
+          (Array.isArray(item) && item.length) ||
+          (isObject(item) && Object.keys(item).length);
         return nested
           ? `${indent}${key}:\n${toYaml(item, `${indent}  `)}`
           : `${indent}${key}: ${toYaml(item)}`.trimEnd();
@@ -27,7 +28,8 @@ export function toYaml(value: unknown, indent = ""): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") {
     // Without quotes, YAML would read these as something else than text.
-    const risky = /^$|^[\s\-?:,[\]{}#&*!|>'"%@`]|: | #|\n|^(on|off|yes|no|true|false|null|~)$|^[\d.+-]+$/i;
+    const risky =
+      /^$|^[\s\-?:,[\]{}#&*!|>'"%@`]|: | #|\n|^(on|off|yes|no|true|false|null|~)$|^[\d.+-]+$/i;
     return risky.test(value) ? JSON.stringify(value) : value;
   }
   return String(value);

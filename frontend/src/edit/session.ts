@@ -63,25 +63,41 @@ export class EditSession {
   /** Start with an empty flow. */
   create(flow: Flow, alias: string, layout: Places | null): void {
     this.shown = flow.nodes;
-    this.original = this.draft = { ...flow, alias, layout, properties: { alias } };
+    this.original = this.draft = {
+      ...flow,
+      alias,
+      layout,
+      properties: { alias },
+    };
     this.changed();
   }
 
   /** Start with a flow that exists. `current` tells which one is on the page by then. */
-  async open(hass: Hass, flow: Flow, layout: Flow["layout"], current: () => Flow): Promise<void> {
+  async open(
+    hass: Hass,
+    flow: Flow,
+    layout: Flow["layout"],
+    current: () => Flow
+  ): Promise<void> {
     try {
       const { flow_id } = flow;
-      const full = await hass.callWS<FlowConfig>({ type: "flow/config", flow_id });
+      const full = await hass.callWS<FlowConfig>({
+        type: "flow/config",
+        flow_id,
+      });
       if (current().nodes !== flow.nodes) return;
       const nodes = Object.fromEntries(
-        Object.entries(flow.nodes).map(([id, node]) => [id, { ...node, config: full.nodes[id]! }]),
+        Object.entries(flow.nodes).map(([id, node]) => [
+          id,
+          { ...node, config: full.nodes[id]! },
+        ])
       );
       this.version = full.version;
       this.shown = flow.nodes;
       const { properties } = full;
       this.original = this.draft = { ...flow, nodes, layout, properties };
     } catch (err) {
-      this.error = errorText(err);
+      this.error = errorText(err, hass);
     }
     this.changed();
   }
@@ -89,7 +105,12 @@ export class EditSession {
   /** Stop editing. Or only if everything was saved, when the page gets a new flow. */
   close(onlyIfSaved = false): void {
     if (onlyIfSaved && !this.saved) return;
-    this.draft = this.original = this.error = this.shown = this.subject = undefined;
+    this.draft =
+      this.original =
+      this.error =
+      this.shown =
+      this.subject =
+        undefined;
     this.history = [];
     this.undone = [];
     this.saving = this.saved = this.leaving = this.deleting = false;
@@ -98,7 +119,9 @@ export class EditSession {
 
   /** Change the draft. Changes in a row about the same thing are undone together. */
   change(draft: Flow, subject?: string): void {
-    if (!subject || subject !== this.subject) this.history = [...this.history, this.draft!];
+    if (!subject || subject !== this.subject) {
+      this.history = [...this.history, this.draft!];
+    }
     this.undone = [];
     this.subject = subject;
     this.error = undefined;
@@ -113,15 +136,15 @@ export class EditSession {
   }
 
   undo(): void {
-    this.swap(this.history, this.undone);
+    this._swap(this.history, this.undone);
   }
 
   redo(): void {
-    this.swap(this.undone, this.history);
+    this._swap(this.undone, this.history);
   }
 
   /** Take the draft from one list, and keep the present one in the other. */
-  private swap(from: Flow[], to: Flow[]): void {
+  private _swap(from: Flow[], to: Flow[]): void {
     const draft = from.pop();
     if (!draft) return;
     to.push(this.draft!);
@@ -131,7 +154,9 @@ export class EditSession {
   }
 
   /** Ask or answer a question, or show what is not possible. */
-  set(state: Partial<Pick<EditSession, "leaving" | "deleting" | "error">>): void {
+  set(
+    state: Partial<Pick<EditSession, "leaving" | "deleting" | "error">>
+  ): void {
     Object.assign(this, state);
     this.changed();
   }
@@ -148,13 +173,27 @@ export class EditSession {
       return undefined;
     }
     const { flow_id, properties } = draft;
-    const change = { nodes: this.changedNodes(), properties, ...(places && { layout: places }) };
+    const change = {
+      nodes: this._changedNodes(),
+      properties,
+      ...(places && { layout: places }),
+    };
     this.leaving = false;
-    return this.send(hass, "edit_failed", async () => {
+    return this._send(hass, "edit_failed", async () => {
       if (!flow_id) {
-        return (await hass.callWS<{ flow_id: string }>({ type: "flow/create", ...change })).flow_id;
+        return (
+          await hass.callWS<{ flow_id: string }>({
+            type: "flow/create",
+            ...change,
+          })
+        ).flow_id;
       }
-      await hass.callWS({ type: "flow/save", flow_id, version: this.version, ...change });
+      await hass.callWS({
+        type: "flow/save",
+        flow_id,
+        version: this.version,
+        ...change,
+      });
       this.saved = true;
       return undefined;
     });
@@ -164,25 +203,35 @@ export class EditSession {
   async remove(hass: Hass): Promise<boolean> {
     const { flow_id } = this.draft!;
     this.deleting = false;
-    const done = await this.send(hass, "delete_failed", async () => {
-      await hass.callWS({ type: "flow/delete", flow_id, version: this.version });
+    const done = await this._send(hass, "delete_failed", async () => {
+      await hass.callWS({
+        type: "flow/delete",
+        flow_id,
+        version: this.version,
+      });
       return true;
     });
     return done ?? false;
   }
 
-  private changedNodes() {
+  private _changedNodes() {
     const old = this.original!.nodes;
     return Object.fromEntries(
       Object.entries(this.draft!.nodes).map(([id, { links, config }]) => [
         id,
         // The rest stays in the file as somebody wrote it.
-        config === old[id]?.config ? { links } : ({ links, settings: config } as Settings),
-      ]),
+        config === old[id]?.config
+          ? { links }
+          : ({ links, settings: config } as Settings),
+      ])
     );
   }
 
-  private async send<T>(hass: Hass, failed: TextKey, call: () => Promise<T>): Promise<T | undefined> {
+  private async _send<T>(
+    hass: Hass,
+    failed: TextKey,
+    call: () => Promise<T>
+  ): Promise<T | undefined> {
     this.saving = true;
     this.error = undefined;
     this.changed();
@@ -190,7 +239,7 @@ export class EditSession {
       return await call();
     } catch (err) {
       this.saving = false;
-      this.error = text(hass.language, failed, { error: errorText(err) });
+      this.error = text(hass.language, failed, { error: errorText(err, hass) });
       this.changed();
       return undefined;
     }

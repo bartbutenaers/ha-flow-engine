@@ -5,7 +5,7 @@ import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import { nodeTitle, runDuration } from "../explain.ts";
-import { clock } from "../format.ts";
+import { clock, errorText } from "../format.ts";
 import { kindOf } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Flow, Hass, Run } from "../types.ts";
@@ -39,7 +39,13 @@ export class FlowRuns extends LitElement {
   }
 
   private get _starts(): string[] {
-    return Object.keys(this.flow.nodes).filter((id) => kindOf(this.flow.nodes[id]!).starts);
+    return Object.keys(this.flow.nodes).filter(
+      (id) => kindOf(this.flow.nodes[id]!).starts
+    );
+  }
+
+  private _startChosen(event: Event): void {
+    this._start = (event.target as HTMLSelectElement).value;
   }
 
   private _go(): void {
@@ -48,59 +54,77 @@ export class FlowRuns extends LitElement {
       "flow",
       "trigger",
       { node: this._start ?? this._starts[0] },
-      { entity_id: this.flow.entity_id },
+      { entity_id: this.flow.entity_id }
     );
   }
 
   protected override render() {
     const { flow } = this;
-    const state = this.hass.states[flow.entity_id]?.state;
+    const current = this.hass.states[flow.entity_id]?.state;
     const starts = this._starts;
     return html`
       <section class="card">
         <div class="start">
-          ${starts.length > 1
-            ? html`
-                <select aria-label=${this._text("start_from")}
-                  @change=${(event: Event) => {
-                    this._start = (event.target as HTMLSelectElement).value;
-                  }}>
-                  ${starts.map(
-                    (id) => html`
-                      <option value=${id} ?selected=${id === this._start}>
-                        ${nodeTitle(id, flow.nodes[id]!)}
-                      </option>
-                    `,
-                  )}
-                </select>
-              `
-            : nothing}
-          <button class="main" ?disabled=${state === "unavailable"} @click=${this._go}>
+          ${
+            starts.length > 1
+              ? html`
+                  <select
+                    aria-label=${this._text("start_from")}
+                    @change=${this._startChosen}
+                  >
+                    ${starts.map(
+                      (id) => html`
+                        <option value=${id} ?selected=${id === this._start}>
+                          ${nodeTitle(id, flow.nodes[id]!)}
+                        </option>
+                      `
+                    )}
+                  </select>
+                `
+              : nothing
+          }
+          <button
+            class="main"
+            ?disabled=${current === "unavailable"}
+            @click=${this._go}
+          >
             ${icon(mdiPlay)} ${this._text("start")}
           </button>
         </div>
         <h2>${this._text("runs")}</h2>
-        ${this.runs.length
-          ? html`
-              <div class="runs">${this.runs.map((run) => this._runRow(run))}</div>
-              <p class="hint">${this._text(this.picked ? "runs_help" : "pick_node")}</p>
-            `
-          : html`<p class="hint">${this._text("no_runs")}</p>`}
+        ${
+          this.runs.length
+            ? html`
+                <div class="runs">
+                  ${this.runs.map((run) => this._runRow(run))}
+                </div>
+                <p class="hint">
+                  ${this._text(this.picked ? "runs_help" : "pick_node")}
+                </p>
+              `
+            : html`<p class="hint">${this._text("no_runs")}</p>`
+        }
       </section>
     `;
   }
 
   private _runRow(run: Run) {
+    const choose = () => this._tell("run-chosen", run);
     return html`
-      <button class="run" aria-pressed=${run === this.chosen ? "true" : "false"}
-        @click=${() => this._tell("run-chosen", run)}>
-        <span class="outcome-${run.outcome}">${icon(outcomeIcon[run.outcome])}</span>
+      <button
+        class="run"
+        aria-pressed=${run === this.chosen ? "true" : "false"}
+        @click=${choose}
+      >
+        <span class="outcome-${run.outcome}"
+          >${icon(outcomeIcon[run.outcome])}</span
+        >
         <span class="when">${clock(this.hass, run.started, true)}</span>
         <span class="how">
           ${this._text(`run_${run.outcome}` as TextKey)}
           ${runDuration(this.hass, run) ? html`· ${runDuration(this.hass, run)}` : nothing}
         </span>
-        ${run.error ? html`<span class="error">${run.error}</span>` : nothing}
+        ${run.error ? html`<span class="error">${errorText(run.error, this.hass)}</span>` : nothing}
       </button>
     `;
   }

@@ -23,7 +23,9 @@ Without a container you need Linux or macOS, [uv](https://docs.astral.sh/uv/),
 
 `scripts/check` runs everything below, except for the last two. GitHub runs it too.
 
-- **Format and lint:** `ruff`
+- **Format and lint:** `ruff`, `eslint` and `prettier`, with the rules of Home Assistant
+  itself. They are in `pyproject.toml` and `frontend/eslint.config.js`. When our version of
+  Home Assistant goes up, take the rules over again
 - **Types:** `mypy --strict`, and `tsc` for the panel
 - **The panel is built:** `flow-panel.js` belongs to what is in `frontend/src`
 - **Tests:** all pass, and at least 95% of the code is covered
@@ -38,6 +40,7 @@ Further:
 - A bug fix comes with a test that fails without the fix.
 - New text for users goes in `translations/en.json` and `translations/nl.json`, or for
   the panel in `frontend/src/strings/`. In English and Dutch.
+- An error is a key with a text under `exceptions` in the translations, see `errors.py`.
 - A change to the format goes together with `docs/FORMAT.md`.
 - Raise `version` in `manifest.json` when the integration itself changes.
 
@@ -59,8 +62,19 @@ an idea there, nothing has been decided. The intended order:
 3. Agree on the architecture before any code is sent in.
 4. Small pull requests, written and defended by a person.
 
-This code cannot be sent in as it is: a large part was written with AI. What that
-means for choices made here:
+A large part of this code was written with AI. Their policy allows that, but only when the
+person who sends it in has reviewed all of it and can explain every change. So sending it
+in takes that work first, and small pieces.
+
+What is still different from how they work:
+
+- The buttons, switch, shortcuts and texts of the panel are our own. Theirs are not made for
+  use from outside, so this only makes sense inside their repository.
+- Parts of the panel get the whole `hass` object, where they use small contexts.
+- Runs have a log of their own instead of the traces of Home Assistant, and there are no
+  blueprints for flows. Both need a talk with them first.
+
+Choices made here with that in mind:
 
 - The editor uses Lit and TypeScript, like the Home Assistant frontend. No React.
 - The engine does not know about entities, so it can move to another place.

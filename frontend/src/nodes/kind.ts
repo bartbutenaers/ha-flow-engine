@@ -2,7 +2,14 @@
 
 import type { Dialog } from "../edit/flow-settings.ts";
 import type { TextKey } from "../strings/index.ts";
-import type { FlowNode, Hass, NodeType, Port, Settings, Step } from "../types.ts";
+import type {
+  FlowNode,
+  Hass,
+  NodeType,
+  Port,
+  Settings,
+  Step,
+} from "../types.ts";
 
 /** A setting of our own, for a node that Home Assistant has no editor for. */
 export interface Field {

@@ -4,7 +4,9 @@ const PREFIX = "flow-panel-";
 
 export function recall(name: string): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(PREFIX + name) ?? "[]");
+    const value: unknown = JSON.parse(
+      localStorage.getItem(PREFIX + name) ?? "[]"
+    );
     return Array.isArray(value) ? value.map(String) : [];
   } catch {
     // Some browsers refuse this in private mode. Then it starts empty every time.

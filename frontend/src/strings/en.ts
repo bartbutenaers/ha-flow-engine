@@ -106,8 +106,10 @@ export const en = {
   edit_help_phone:
     "Tap a dot and then the node it leads to. Tap a line to remove it. Moving nodes works on a wide screen.",
   edit_busy: "This flow is running. Saving stops that.",
-  edit_no_settings: "This version of Home Assistant cannot show the settings here. Change them in flows.yaml.",
-  edit_tree: "“{name}” holds other steps. In a flow you draw that with conditions and connections.",
+  edit_no_settings:
+    "This version of Home Assistant cannot show the settings here. Change them in flows.yaml.",
+  edit_tree:
+    "“{name}” holds other steps. In a flow you draw that with conditions and connections.",
   undo: "Undo",
   add_node: "Add a node",
   add_repeat: "Repeat",
@@ -143,7 +145,8 @@ export const en = {
   delete_sure: "Delete “{name}”? This cannot be undone.",
   delete_yes: "Delete",
   delete_failed: "Not deleted: {error}",
-  edit_changed: "This flow was changed somewhere else. Choose Cancel and start again.",
+  edit_changed:
+    "This flow was changed somewhere else. Choose Cancel and start again.",
   edit_failed: "Not saved: {error}",
   edit_leave: "Your changes are not saved.",
   edit_discard: "Discard",
@@ -161,7 +164,8 @@ export const en = {
   run_nodes_failed: "{name} failed: {error}",
   select_all: "Select all",
   selected: "{count} nodes selected",
-  selected_help: "Drag one to move them all. The buttons above the drawing work on all of them.",
+  selected_help:
+    "Drag one to move them all. The buttons above the drawing work on all of them.",
   duplicate: "Duplicate",
   copy: "Copy",
   cut: "Cut",

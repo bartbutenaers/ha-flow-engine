@@ -3,8 +3,6 @@
 Only for administrators, because a flow can control everything in the house.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import websocket_api
@@ -16,12 +14,31 @@ import probatio
 from .config import LINKS, FlowConfig
 from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN, SIGNAL_RUNS
 from .editor import properties_of, settings_of, version_of
+from .errors import FlowConfigError, describe
 from .flows_file import to_yaml
 from .importer import async_convert, async_list_automations
 from .run_log import plain
 
 if TYPE_CHECKING:
     from .entity import FlowEntity
+
+
+def _send_error(
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    err: Exception,
+    code: str = websocket_api.ERR_NOT_SUPPORTED,
+) -> None:
+    """Tell what went wrong, so that the panel can translate it."""
+    connection.send_error(msg["id"], code, **describe(err))
+
+
+def _send_unknown_flow(
+    connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Tell that a flow is not there."""
+    err = FlowConfigError("unknown_flow", flow=msg["flow_id"])
+    _send_error(connection, msg, err, websocket_api.ERR_NOT_FOUND)
 
 
 @callback
@@ -84,7 +101,7 @@ def websocket_list(
         {
             "flows": sorted(flows, key=lambda flow: flow["alias"].casefold()),
             "problems": [
-                {"flow_id": flow_id, "name": name, "error": error}
+                {"flow_id": flow_id, "name": name, "error": describe(error)}
                 for flow_id, (name, error) in manager.problems.items()
             ],
         },
@@ -111,9 +128,7 @@ def websocket_runs(
                 msg["id"], [run.as_dict() for run in entity.run_logs]
             )
             return
-    connection.send_error(
-        msg["id"], websocket_api.ERR_NOT_FOUND, f"There is no flow {msg['flow_id']}"
-    )
+    _send_unknown_flow(connection, msg)
 
 
 @websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/subscribe"})
@@ -166,7 +181,7 @@ async def websocket_convert(
         raw, flow = await async_convert(hass, msg["entity_id"])
         text = to_yaml(raw)
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, str(err))
+        _send_error(connection, msg, err)
         return
     connection.send_result(msg["id"], {"nodes": _graph(flow), "yaml": text})
 
@@ -188,7 +203,7 @@ async def websocket_import(
     try:
         flow_id = await hass.data[DATA_MANAGER].async_import(msg["entity_id"])
     except (HomeAssistantError, OSError) as err:
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, str(err))
+        _send_error(connection, msg, err)
         return
     connection.send_result(msg["id"], {"flow_id": flow_id})
 
@@ -220,9 +235,7 @@ def websocket_config(
             }
             connection.send_result(msg["id"], result)
             return
-    connection.send_error(
-        msg["id"], websocket_api.ERR_NOT_FOUND, f"There is no flow {msg['flow_id']}"
-    )
+    _send_unknown_flow(connection, msg)
 
 
 _NODES = {
@@ -233,15 +246,6 @@ _NODES = {
     }
 }
 _LAYOUT = {str: probatio.All([int], probatio.Length(min=2, max=2))}
-
-
-def _send_error(
-    connection: websocket_api.ActiveConnection, msg: dict[str, Any], err: Exception
-) -> None:
-    """Tell why something is not saved."""
-    # A timeout has no text of its own.
-    reason = str(err) or type(err).__name__
-    connection.send_error(msg["id"], websocket_api.ERR_NOT_SUPPORTED, reason)
 
 
 @websocket_api.websocket_command(

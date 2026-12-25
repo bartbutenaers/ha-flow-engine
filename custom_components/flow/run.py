@@ -5,8 +5,6 @@ connection to several nodes splits it. A ``wait_for_all`` node merges paths: it
 holds them until no other path of the same run can still arrive there.
 """
 
-from __future__ import annotations
-
 import asyncio
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -89,10 +87,7 @@ class FlowRun:
 
             self._steps += 1
             if self._steps > self._flow.max_steps:
-                raise FlowError(
-                    f"stopped after {self._flow.max_steps} steps, is there an"
-                    " endless loop? Raise max_steps if this is intended"
-                )
+                raise FlowError("too_many_steps", count=self._flow.max_steps)
             with self._log.step_for(node.id) as step:
                 # Otherwise this node also gets the details of the one before.
                 trace_clear()
@@ -163,7 +158,4 @@ class FlowRun:
 
 def too_many_paths(node_id: str) -> FlowError:
     """Return the error for a flow that keeps splitting."""
-    return FlowError(
-        f"stopped, more than {LIMIT_PATHS} paths run at the same time. Is there a"
-        f" loop that keeps splitting? It was at node '{node_id}'"
-    )
+    return FlowError("too_many_paths", count=LIMIT_PATHS, node=node_id)

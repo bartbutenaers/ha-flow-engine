@@ -1,7 +1,5 @@
 """Show in the logbook which flow did something."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import Any
 

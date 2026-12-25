@@ -53,5 +53,154 @@
       "name": "Herladen",
       "description": "Leest de flows opnieuw. Flows die niet veranderd zijn, lopen door."
     }
+  },
+  "exceptions": {
+    "targets_not_ids": {
+      "message": "Node \"{node}\": bij \"{key}\" horen id's van nodes"
+    },
+    "node_id_is_boolean": {
+      "message": "YAML leest een node-id zoals on, off, yes of no als true of false, kies een ander id"
+    },
+    "node_id_invalid": {
+      "message": "Node-id \"{node}\" mag alleen kleine letters, cijfers en _ bevatten"
+    },
+    "node_empty": {
+      "message": "Node \"{node}\" heeft geen instellingen"
+    },
+    "link_not_allowed": {
+      "message": "Node \"{node}\" is een {type}: mogelijk is {allowed}, niet \"{key}\""
+    },
+    "enabled_not_boolean": {
+      "message": "Node \"{node}\": \"enabled\" moet true of false zijn"
+    },
+    "node_invalid": {
+      "message": "Node \"{node}\": {error}"
+    },
+    "flow_invalid": {
+      "message": "De instellingen van de flow kloppen niet: {error}"
+    },
+    "target_missing": {
+      "message": "Node \"{node}\" leidt naar \"{target}\", maar die bestaat niet"
+    },
+    "target_is_trigger": {
+      "message": "Node \"{node}\" leidt naar \"{target}\", maar een trigger kan een flow alleen starten"
+    },
+    "no_trigger": {
+      "message": "De flow heeft geen trigger"
+    },
+    "double_id": {
+      "message": "Dit id wordt meer dan één keer gebruikt"
+    },
+    "unknown_flow": {
+      "message": "Er is geen flow \"{flow}\""
+    },
+    "changed_meanwhile": {
+      "message": "De flow is intussen gewijzigd"
+    },
+    "file_unreadable": {
+      "message": "{file} kan niet gelezen worden: {error}"
+    },
+    "file_not_a_list": {
+      "message": "{file} moet een lijst van flows bevatten"
+    },
+    "not_yaml": {
+      "message": "Dit kan niet als YAML geschreven worden"
+    },
+    "id_taken": {
+      "message": "Er is al een flow met id \"{flow}\""
+    },
+    "file_too_special": {
+      "message": "{file} is geschreven op een manier die het paneel niet kan wijzigen"
+    },
+    "file_changed": {
+      "message": "{file} is gewijzigd, herlaad het eerst"
+    },
+    "secret_readable": {
+      "message": "Dit gebruikt het geheim \"{secret}\", dat leesbaar zou worden in {file}"
+    },
+    "not_a_property": {
+      "message": "Geen eigenschap: {names}"
+    },
+    "link_in_settings": {
+      "message": "Node \"{node}\": teken een verbinding in plaats van \"{key}\" te schrijven"
+    },
+    "node_setting_elsewhere": {
+      "message": "Node \"{node}\": \"{key}\" gebruikt !secret of een ander bestand, wijzig het in {file}"
+    },
+    "property_elsewhere": {
+      "message": "\"{key}\" van de flow gebruikt !secret of een ander bestand, wijzig het in {file}"
+    },
+    "trigger_needed": {
+      "message": "{entity} heeft meer dan één trigger, geef er een mee als \"node\": {triggers}"
+    },
+    "trigger_unknown": {
+      "message": "{entity} heeft geen trigger \"{node}\", wel: {triggers}"
+    },
+    "condition_loop": {
+      "message": "Er is een lus met alleen condities"
+    },
+    "too_many_steps": {
+      "message": "Gestopt na {count} stappen, is er een eindeloze lus? Verhoog max_steps als dit de bedoeling is"
+    },
+    "unknown_settings": {
+      "message": "Node \"{node}\": onbekende instelling {names}"
+    },
+    "node_failed": {
+      "message": "Node \"{node}\" is mislukt: {error}"
+    },
+    "stopped_with_error": {
+      "message": "{reason} (node \"{node}\")"
+    },
+    "one_trigger": {
+      "message": "Node \"{node}\" moet precies één trigger bevatten"
+    },
+    "else_needs_timeout": {
+      "message": "Node \"{node}\": \"else\" heeft een \"timeout\" nodig"
+    },
+    "for_each_not_a_list": {
+      "message": "Node \"{node}\": \"for_each\" moet een lijst zijn"
+    },
+    "tree_not_supported": {
+      "message": "Node \"{node}\": \"{key}\" kan niet, verbind in plaats daarvan aparte nodes"
+    },
+    "convert_blueprint": {
+      "message": "De blueprint is niet ingevuld"
+    },
+    "convert_unknown": {
+      "message": "Onbekende instelling: {names}"
+    },
+    "convert_not_loaded": {
+      "message": "Home Assistant kon deze automatisering niet laden"
+    },
+    "convert_missing": {
+      "message": "Er is geen automatisering {entity}"
+    },
+    "convert_repeat": {
+      "message": "Een onbekende soort \"repeat\""
+    },
+    "convert_while": {
+      "message": "Een \"while\" zonder condities"
+    },
+    "convert_continue_on_error": {
+      "message": "\"continue_on_error\" bij \"{key}\""
+    },
+    "convert_conversation": {
+      "message": "\"set_conversation_response\""
+    },
+    "convert_enabled": {
+      "message": "Een template voor \"enabled\""
+    },
+    "convert_stop": {
+      "message": "\"stop\" met een \"response_variable\""
+    },
+    "convert_no_trigger": {
+      "message": "Er is geen trigger"
+    },
+    "too_many_paths": {
+      "message": "Gestopt, er lopen meer dan {count} paden tegelijk. Is er een lus die blijft splitsen? Het was bij node \"{node}\""
+    },
+    "no_links_allowed": {
+      "message": "Node \"{node}\" is een {type}: daar kan niets na komen"
+    }
   }
 }

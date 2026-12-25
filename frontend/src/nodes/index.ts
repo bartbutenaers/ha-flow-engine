@@ -27,12 +27,15 @@ export const KINDS: NodeKind[] = [
 const byType = new Map(KINDS.map((kind) => [kind.type, kind]));
 
 /** The type of settings that the integration has not seen yet. */
-export const kindFor = (config: Settings): NodeKind => KINDS.find((kind) => kind.matches(config))!;
+export const kindFor = (config: Settings): NodeKind =>
+  KINDS.find((kind) => kind.matches(config))!;
 
 /** A type of a newer integration is shown as an action, instead of nothing at all. */
-export const kindOf = (node: { type: NodeType }): NodeKind => byType.get(node.type) ?? action;
+export const kindOf = (node: { type: NodeType }): NodeKind =>
+  byType.get(node.type) ?? action;
 
-export const portsOf = (node: FlowNode): Port[] => kindOf(node).ports(node.config);
+export const portsOf = (node: FlowNode): Port[] =>
+  kindOf(node).ports(node.config);
 
 /** The word next to a connection. */
 export function portText(node: FlowNode, port: Port): TextKey {

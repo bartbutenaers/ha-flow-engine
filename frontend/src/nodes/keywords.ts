@@ -25,14 +25,26 @@ const KEYWORDS: Record<string, Describe> = {
 /** The settings that say most, for the other keywords. */
 const TELLING = ["at", "event_type", "event", "topic", "id"];
 
-export function describeKeyword(hass: Hass, keyword: string, config: Settings): string {
+export function describeKeyword(
+  hass: Hass,
+  keyword: string,
+  config: Settings
+): string {
   const entities = names(hass, config["entity_id"]);
   // Not from the prototype, such as `constructor`.
-  if (Object.hasOwn(KEYWORDS, keyword)) return KEYWORDS[keyword]!(hass, config, entities);
-  const extra = TELLING.map((key) => config[key]).find((value) => value !== undefined && value !== null);
+  if (Object.hasOwn(KEYWORDS, keyword)) {
+    return KEYWORDS[keyword]!(hass, config, entities);
+  }
+  const extra = TELLING.map((key) => config[key]).find(
+    (value) => value !== undefined && value !== null
+  );
   const values = list(extra).filter((value) => !isObject(value));
-  return [keyword.replaceAll("_", " "), entities, values.join(", ")].filter(Boolean).join(" · ");
+  return [keyword.replaceAll("_", " "), entities, values.join(", ")]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export const names = (hass: Hass, ids: unknown): string =>
-  list(ids).map((id) => entityName(hass, id)).join(", ");
+  list(ids)
+    .map((id) => entityName(hass, id))
+    .join(", ");

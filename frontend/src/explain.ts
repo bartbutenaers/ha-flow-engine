@@ -1,6 +1,6 @@
 /** Say in plain words what a node does, and what happened there. */
 
-import { duration, secondsBetween } from "./format.ts";
+import { duration, errorText, secondsBetween } from "./format.ts";
 import { kindOf } from "./nodes/index.ts";
 import { text } from "./strings/index.ts";
 import type { FlowNode, Hass, Run, Step } from "./types.ts";
@@ -8,7 +8,7 @@ import type { FlowNode, Hass, Run, Step } from "./types.ts";
 /** How long it took, or nothing if that was no time at all. */
 export function runDuration(
   hass: Hass,
-  run: { started: string; finished: string | null },
+  run: { started: string; finished: string | null }
 ): string {
   const seconds = secondsBetween(run);
   return seconds < 0.1 ? "" : duration(hass, seconds);
@@ -29,14 +29,23 @@ export const describeNode = (hass: Hass, node: FlowNode): string =>
 /** What happened at one visit to a node. */
 export function explainStep(hass: Hass, node: FlowNode, step: Step): string {
   // These are the same for every type.
-  if (step.outcome === "error") return text(hass.language, "failed", { error: step.error ?? "" });
+  if (step.outcome === "error") {
+    return text(hass.language, "failed", {
+      error: errorText(step.error ?? "", hass),
+    });
+  }
   if (step.outcome === "skipped") return text(hass.language, "skipped");
   if (step.outcome === "cancelled") return text(hass.language, "interrupted");
   return kindOf(node).explain?.(hass, node, step) ?? "";
 }
 
 /** What happened at a node in a run, going by its last visit. */
-export function explainNode(hass: Hass, id: string, node: FlowNode, run: Run): string {
+export function explainNode(
+  hass: Hass,
+  id: string,
+  node: FlowNode,
+  run: Run
+): string {
   const step = lastStep(run, id);
   if (step) return explainStep(hass, node, step);
   return text(hass.language, run.visits[id] ? "times" : "not_reached", {

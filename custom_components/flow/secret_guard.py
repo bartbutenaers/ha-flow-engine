@@ -4,16 +4,14 @@ The panel gets the values of secrets, because it shows the real settings. So a n
 somebody copies would write them out.
 """
 
-from __future__ import annotations
-
 from collections import Counter
 from pathlib import Path
 
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import yaml as yaml_util
 import yaml
 
 from .const import CONF_LAYOUT, FLOWS_FILE
+from .errors import FlowEditError
 from .yaml_text import parse
 
 # A shorter one, such as `on`, would be found everywhere by accident.
@@ -34,10 +32,7 @@ def refuse_secrets(config_dir: str, before: str, after: str) -> None:
     more = _values(after) - _values(before)
     for value in more:
         if value in names:
-            raise HomeAssistantError(
-                f"This uses the secret '{names[value]}', which would become readable"
-                f" in {FLOWS_FILE}"
-            )
+            raise FlowEditError("secret_readable", secret=names[value], file=FLOWS_FILE)
 
 
 def _values(text: str) -> Counter[str]:

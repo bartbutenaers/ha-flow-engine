@@ -27,20 +27,23 @@ export class FlowFields extends LitElement {
 
   protected override render() {
     return [this._name, ...this.fields].map(
-      ({ label, selector, value, change }) => html`
-        <ha-selector
-          .hass=${this.hass}
-          .label=${text(this.hass.language, label)}
-          .selector=${selector}
-          .value=${value}
-          .required=${false}
-          @value-changed=${(event: CustomEvent<{ value?: unknown }>) => {
-            event.stopPropagation();
-            const detail = [change(event.detail.value)];
-            this.dispatchEvent(new CustomEvent("configs", { detail }));
-          }}
-        ></ha-selector>
-      `,
+      ({ label, selector, value, change }) => {
+        const changed = (event: CustomEvent<{ value?: unknown }>) => {
+          event.stopPropagation();
+          const detail = [change(event.detail.value)];
+          this.dispatchEvent(new CustomEvent("configs", { detail }));
+        };
+        return html`
+          <ha-selector
+            .hass=${this.hass}
+            .label=${text(this.hass.language, label)}
+            .selector=${selector}
+            .value=${value}
+            .required=${false}
+            @value-changed=${changed}
+          ></ha-selector>
+        `;
+      }
     );
   }
 

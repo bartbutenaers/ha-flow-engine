@@ -24,17 +24,27 @@ function editorOf(context: EditContext, id: string) {
   const { hass, narrow, draft } = context;
   const node = draft.nodes[id]!;
   const { editor } = kindOf(node);
-  const change = (event: CustomEvent<Settings[]>) => setNode(context, id, event.detail);
+  const change = (event: CustomEvent<Settings[]>) =>
+    setNode(context, id, event.detail);
   if (typeof editor === "function") {
     return html`
       <section class="card">
-        <flow-fields .hass=${hass} .config=${node.config} .fields=${editor(node.config)}
-          @configs=${change}></flow-fields>
+        <flow-fields
+          .hass=${hass}
+          .config=${node.config}
+          .fields=${editor(node.config)}
+          @configs=${change}
+        ></flow-fields>
       </section>
     `;
   }
   return html`
-    <flow-settings .hass=${hass} .kind=${editor} .config=${node.config} .narrow=${narrow}
-      @configs=${change}></flow-settings>
+    <flow-settings
+      .hass=${hass}
+      .kind=${editor}
+      .config=${node.config}
+      .narrow=${narrow}
+      @configs=${change}
+    ></flow-settings>
   `;
 }

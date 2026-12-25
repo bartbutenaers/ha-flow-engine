@@ -8,5 +8,5 @@ export const arrange: Action<EditContext> = {
   icon: mdiGraphOutline,
   hidden: ({ narrow }) => narrow,
   enabled: ({ draft }) => Object.keys(draft.nodes).length > 0,
-  run: ({ arrange }) => arrange(),
+  run: (context) => context.arrange(),
 };

@@ -2,7 +2,8 @@ import { css } from "lit";
 
 import { NODE } from "./viewport.ts";
 
-export const canvasStyles = css`  :host {
+export const canvasStyles = css`
+  :host {
     display: block;
     position: relative;
     overflow: hidden;

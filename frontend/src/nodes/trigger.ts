@@ -16,12 +16,18 @@ export const trigger: NodeKind = {
   editor: "trigger",
   // Several triggers in one: each has to be a node of its own.
   describe: (hass, config) =>
-    describeKeyword(hass, String(config["trigger"] ?? config["platform"]), config),
+    describeKeyword(
+      hass,
+      String(config["trigger"] ?? config["platform"]),
+      config
+    ),
 
   explain(hass, _node, step) {
     const time = clock(hass, step.started);
     const detail = step.details["trigger"];
-    if (!detail || detail["platform"] === null) return text(hass.language, "manual", { time });
+    if (!detail || detail["platform"] === null) {
+      return text(hass.language, "manual", { time });
+    }
     const entity = detail["entity_id"];
     const state = detail["to_state"];
     if (typeof entity === "string" && state !== undefined && state !== null) {

@@ -68,7 +68,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary)
         text = fetch(folder).read_text()
-        names = sorted(set(re.findall(r"^(?:async )?def (test_\w+)", text, re.M)))
+        names = sorted(
+            set(re.findall(r"^(?:async )?def (test_\w+)", text, re.MULTILINE))
+        )
         if len(sys.argv) > 1:
             names = [name for name in names if sys.argv[1] in name]
         with ThreadPoolExecutor(os.cpu_count() or 2) as pool:

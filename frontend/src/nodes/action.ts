@@ -14,7 +14,9 @@ const COMMON = ["alias", "enabled"];
 /** How a step of Home Assistant went, also for other types that are one. */
 export function explainStep(hass: Hass, step: Step): string {
   const time = clock(hass, step.started);
-  if (step.outcome === "running") return text(hass.language, "busy_since", { time });
+  if (step.outcome === "running") {
+    return text(hass.language, "busy_since", { time });
+  }
   if (step.outcome === "stopped") return text(hass.language, "timed_out");
   return text(hass.language, "done_at", { time });
 }
@@ -35,7 +37,9 @@ export const action: NodeKind = {
   describe(hass, config) {
     const name = config["action"] ?? config["service"];
     if (typeof name === "string") {
-      const target = isObject(config["target"]) ? config["target"]["entity_id"] : undefined;
+      const target = isObject(config["target"])
+        ? config["target"]["entity_id"]
+        : undefined;
       return [name, names(hass, target)].filter(Boolean).join(" · ");
     }
     return Object.keys(config).find((key) => !COMMON.includes(key)) ?? "";

@@ -9,5 +9,6 @@ export const disconnect: Action<EditContext> = {
   icon: mdiLinkOff,
   shortcuts: ["ctrl+shift+d"],
   enabled: ({ draft, selected }) => isConnected(draft, selected),
-  run: ({ session, draft, selected }) => session.change(disconnectNodes(draft, selected)),
+  run: ({ session, draft, selected }) =>
+    session.change(disconnectNodes(draft, selected)),
 };

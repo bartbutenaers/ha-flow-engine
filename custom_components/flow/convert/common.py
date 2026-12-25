@@ -1,14 +1,12 @@
 """Small things that all parts of the converter need."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Any
 
-from homeassistant.exceptions import HomeAssistantError
+from custom_components.flow.errors import FlowEngineError
 
 
-class ConvertError(HomeAssistantError):
+class ConvertError(FlowEngineError):
     """This automation has something that a flow cannot do."""
 
 
@@ -27,7 +25,7 @@ def renamed(config: Mapping[str, Any], old: str, new: str) -> dict[str, Any]:
 def check_enabled(step: Mapping[str, Any]) -> None:
     """Refuse a template that decides if a step is enabled."""
     if not isinstance(step.get("enabled", True), bool):
-        raise ConvertError("A template for 'enabled'")
+        raise ConvertError("convert_enabled")
 
 
 def name_of(kind: str, config: Mapping[str, Any]) -> str:
@@ -39,5 +37,5 @@ def name_of(kind: str, config: Mapping[str, Any]) -> str:
     if isinstance(entity, list) and len(entity) == 1:
         entity = entity[0]
     if isinstance(entity, str) and entity.count(".") == 1 and "{" not in entity:
-        return f"{kind.split('.')[-1]}_{entity.split('.')[1]}"
+        return f"{kind.rsplit('.', maxsplit=1)[-1]}_{entity.split('.')[1]}"
     return kind

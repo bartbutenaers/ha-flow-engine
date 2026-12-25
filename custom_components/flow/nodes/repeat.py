@@ -1,10 +1,8 @@
 """A counter for a loop. The loop itself is a connection back to this node."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Any, override
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import TemplateError
@@ -12,10 +10,11 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.template import Template, render_complex
 import probatio
 
-from ..const import CONF_ELSE, CONF_REPEAT, CONF_THEN
-from ..errors import FlowError
-from ..path import Loop, Path
-from ..run_log import Outcome, Step, plain
+from custom_components.flow.const import CONF_ELSE, CONF_REPEAT, CONF_THEN
+from custom_components.flow.errors import FlowError
+from custom_components.flow.path import Loop, Path
+from custom_components.flow.run_log import Outcome, Step, plain
+
 from .base import NodeKind
 
 # Not None, because a variable can be None.
@@ -45,6 +44,7 @@ class RepeatNode(NodeKind):
     skip = CONF_ELSE
 
     @classmethod
+    @override
     async def async_validate(
         cls,
         hass: HomeAssistant,
@@ -57,6 +57,7 @@ class RepeatNode(NodeKind):
         config[CONF_REPEAT] = _SCHEMA(config[CONF_REPEAT]) or {}
         return config
 
+    @override
     def run(self, path: Path, step: Step) -> str:
         """Count, and pick the side for another time or for being done."""
         node_id = self.node.id
@@ -105,11 +106,11 @@ class RepeatNode(NodeKind):
             if "for_each" in config:
                 items = render_complex(config["for_each"], variables)
                 if not isinstance(items, list):
-                    raise FlowError(f"node '{self.node.id}': 'for_each' must be a list")
+                    raise FlowError("for_each_not_a_list", node=self.node.id)
                 return len(items), items
             times = config.get("count")
             if isinstance(times, Template):
                 times = int(times.async_render(variables))
         except (TemplateError, ValueError) as err:
-            raise FlowError(f"node '{self.node.id}' failed: {err}") from err
+            raise FlowError("node_failed", node=self.node.id, error=err) from err
         return times, None

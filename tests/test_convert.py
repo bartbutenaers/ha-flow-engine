@@ -4,7 +4,10 @@ import asyncio
 from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import yaml as yaml_util
@@ -18,11 +21,11 @@ from custom_components.flow.convert import ConvertError, convert_automation
 CASES = yaml_util.load_yaml(str(Path(__file__).parent / "classic.yaml"))
 
 
-async def _play(hass, freezer, script):
+async def _play(hass: HomeAssistant, freezer: FrozenDateTimeFactory, script: Any):
     """Play the events of a test, and return what was done."""
     done = []
 
-    async def mark(call):
+    async def mark(call: ServiceCall):
         done.append((call.service, dict(call.data)))
         for entity_id, state in (call.data.get("set") or {}).items():
             hass.states.async_set(entity_id, state)
@@ -61,7 +64,9 @@ async def _play(hass, freezer, script):
 
 @pytest.mark.parametrize("engine", ["classic", "flow"])
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["name"])
-async def test_both_engines_do_the_same(hass, freezer, case, engine):
+async def test_both_engines_do_the_same(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, case: Any, engine: str
+):
     start = await _play(hass, freezer, case["play"])
     automation = {"id": "one", "alias": "One", **deepcopy(case["automation"])}
     if engine == "classic":
@@ -87,52 +92,53 @@ async def test_both_engines_do_the_same(hass, freezer, case, engine):
 @pytest.mark.parametrize(
     ("automation", "reason"),
     [
-        ({"use_blueprint": {"path": "x"}}, "blueprint"),
-        ({"triggers": [], "actions": []}, "no trigger"),
-        ({"triggers": {"trigger": "event"}, "surprise": 1}, "surprise"),
+        ({"use_blueprint": {"path": "x"}}, "convert_blueprint"),
+        ({"triggers": [], "actions": []}, "convert_no_trigger"),
+        ({"triggers": {"trigger": "event"}, "surprise": 1}, "convert_unknown"),
         (
             {
                 "triggers": {"trigger": "event"},
                 "actions": [{"set_conversation_response": "x"}],
             },
-            "conversation",
+            "convert_conversation",
         ),
         (
             {
                 "triggers": {"trigger": "event"},
                 "actions": [{"delay": 1, "enabled": "{{ true }}"}],
             },
-            "enabled",
+            "convert_enabled",
         ),
         (
             {
                 "triggers": {"trigger": "event"},
                 "actions": [{"if": "{{ 1 }}", "then": [], "continue_on_error": True}],
             },
-            "continue_on_error",
+            "convert_continue_on_error",
         ),
         (
             {
                 "triggers": {"trigger": "event"},
                 "actions": [{"stop": "x", "response_variable": "y"}],
             },
-            "response_variable",
+            "convert_stop",
         ),
         (
             {
                 "triggers": {"trigger": "event"},
                 "actions": [{"repeat": {"while": [], "sequence": []}}],
             },
-            "while",
+            "convert_while",
         ),
     ],
 )
-def test_what_cannot_be_converted_is_refused(automation, reason):
-    with pytest.raises(ConvertError, match=reason):
+def test_what_cannot_be_converted_is_refused(automation: dict[str, Any], reason: str):
+    with pytest.raises(ConvertError) as raised:
         convert_automation(automation)
+    assert raised.value.translation_key == reason
 
 
-async def test_result_reads_well(hass):
+async def test_result_reads_well(hass: HomeAssistant):
     """Names come from what a node does, and settings stay as they were."""
     automation = {
         "id": "123",

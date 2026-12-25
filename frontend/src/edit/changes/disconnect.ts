@@ -7,21 +7,25 @@ export function withoutTargets(nodes: FlowNodes, ids: string[]): FlowNodes {
   return Object.fromEntries(
     Object.entries(nodes).map(([id, node]) => {
       // The same object if nothing changed, by which we know what to save.
-      if (!Object.values(node.links).some((to) => to.some((x) => ids.includes(x)))) return [id, node];
+      if (
+        !Object.values(node.links).some((to) => to.some((x) => ids.includes(x)))
+      ) {
+        return [id, node];
+      }
       const links = Object.entries(node.links).map(([port, to]) => [
         port,
         to.filter((x) => !ids.includes(x)),
       ]);
       return [id, { ...node, links: Object.fromEntries(links) }];
-    }),
+    })
   );
 }
 
 export const isConnected = (flow: Flow, ids: string[]): boolean =>
   Object.entries(flow.nodes).some(([id, node]) =>
     Object.values(node.links).some((to) =>
-      ids.includes(id) ? to.length > 0 : to.some((x) => ids.includes(x)),
-    ),
+      ids.includes(id) ? to.length > 0 : to.some((x) => ids.includes(x))
+    )
   );
 
 export function disconnectNodes(flow: Flow, ids: string[]): Flow {

@@ -14,7 +14,12 @@ import { html, svg, type TemplateResult } from "lit";
 import type { Outcome } from "../types.ts";
 
 export const icon = (path: string, label?: string): TemplateResult => html`
-  <svg class="icon" viewBox="0 0 24 24" role=${label ? "img" : "presentation"} aria-label=${label ?? ""}>
+  <svg
+    class="icon"
+    viewBox="0 0 24 24"
+    role=${label ? "img" : "presentation"}
+    aria-label=${label ?? ""}
+  >
     ${svg`<path d=${path}></path>`}
   </svg>
 `;

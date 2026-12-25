@@ -10,8 +10,10 @@ const languages: Record<string, typeof en> = { en, nl };
 export function text(
   language: string | undefined,
   key: TextKey,
-  values: Record<string, string | number> = {},
+  values: Record<string, string | number> = {}
 ): string {
   const strings = languages[(language ?? "en").split("-")[0]!] ?? en;
-  return strings[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ""));
+  return strings[key].replace(/\{(\w+)\}/g, (_, name: string) =>
+    String(values[name] ?? "")
+  );
 }

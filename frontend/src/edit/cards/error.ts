@@ -11,5 +11,7 @@ const messageOf = ({ session, flow, text }: EditContext) =>
 export const error: Card<EditContext> = {
   shows: (context) => Boolean(messageOf(context)),
   render: (context) =>
-    html`<section class="card error" role="alert">${messageOf(context)}</section>`,
+    html`<section class="card error" role="alert">
+      ${messageOf(context)}
+    </section>`,
 };

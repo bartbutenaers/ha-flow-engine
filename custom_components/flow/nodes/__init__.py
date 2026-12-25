@@ -1,7 +1,5 @@
 """The types of nodes. A new one is a file here, and a line in the list below."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Any
 

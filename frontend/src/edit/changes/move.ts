@@ -13,7 +13,7 @@ export function alignNodes(
   flow: Flow,
   ids: string[],
   axis: "x" | "y",
-  pick: (...values: number[]) => number,
+  pick: (...values: number[]) => number
 ): Flow {
   const places = placesOf(flow);
   if (!places) return flow;

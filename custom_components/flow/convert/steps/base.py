@@ -1,15 +1,13 @@
 """What a keyword looks like for the converter."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from ..common import ConvertError
-from ..graph import End
+from custom_components.flow.convert.common import ConvertError
+from custom_components.flow.convert.graph import End
 
 if TYPE_CHECKING:
-    from ..converter import Converter
+    from custom_components.flow.convert.converter import Converter
 
 # Adds one step behind the loose ends, and returns the new loose ends.
 type StepConverter = Callable[[Converter, dict[str, Any], list[End]], list[End]]
@@ -25,7 +23,7 @@ def block(keyword: str, convert: StepConverter) -> StepConverter:
             return ends
         # One node cannot catch the errors of everything inside.
         if step.get("continue_on_error"):
-            raise ConvertError(f"'continue_on_error' on '{keyword}'")
+            raise ConvertError("convert_continue_on_error", key=keyword)
         return convert(converter, step, ends)
 
     return convert_block

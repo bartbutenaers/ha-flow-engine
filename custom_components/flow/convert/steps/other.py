@@ -1,11 +1,9 @@
 """Every other step, such as an action or a delay."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any
 
-from ..common import name_of, renamed
-from ..graph import End
+from custom_components.flow.convert.common import name_of, renamed
+from custom_components.flow.convert.graph import End
 
 # To give a node a name, when the step has no action.
 _NAMES = (
@@ -19,7 +17,7 @@ _NAMES = (
 )
 
 if TYPE_CHECKING:
-    from ..converter import Converter
+    from custom_components.flow.convert.converter import Converter
 
 
 def convert_other(

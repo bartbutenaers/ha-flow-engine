@@ -4,8 +4,6 @@ A type is one class in a file of its own. The class itself tells how to recogniz
 validate a node. An instance is one node of a flow that is ready to run.
 """
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -13,13 +11,13 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from homeassistant.const import CONF_ALIAS, CONF_ENABLED, CONF_NOTE
 from homeassistant.core import Context, HomeAssistant
 
-from ..const import CONF_NEXT, CONF_ON_ERROR, LOGGER
-from ..errors import FlowConfigError, FlowError
-from ..path import Path
-from ..run_log import Outcome, Step
+from custom_components.flow.const import CONF_NEXT, CONF_ON_ERROR, LOGGER
+from custom_components.flow.errors import FlowConfigError, FlowError
+from custom_components.flow.path import Path
+from custom_components.flow.run_log import Outcome, Step
 
 if TYPE_CHECKING:
-    from ..config import FlowConfig
+    from custom_components.flow.config import FlowConfig
 
 
 @dataclass(slots=True)
@@ -90,7 +88,7 @@ class NodeKind:
         known = {CONF_ALIAS, CONF_ENABLED, CONF_NOTE, *cls.keys, *cls.settings}
         if unknown := set(config) - known:
             names = ", ".join(sorted(map(str, unknown)))
-            raise FlowConfigError(f"Node '{node_id}': unknown setting {names}")
+            raise FlowConfigError("unknown_settings", node=node_id, names=names)
         return config
 
     async def async_setup(self, hass: HomeAssistant) -> None:
@@ -112,10 +110,10 @@ class NodeKind:
         """Take the connection for errors, or stop the run if there is none."""
         step.add_trace()
         reason = str(err) or type(err).__name__
-        step.finish(Outcome.ERROR, reason)
+        step.finish(Outcome.ERROR, err)
         if self.node.links.get(CONF_ON_ERROR):
             LOGGER.warning(
                 "Flow '%s': node '%s' failed: %s", self.flow.alias, self.node.id, reason
             )
             return CONF_ON_ERROR
-        raise FlowError(f"node '{self.node.id}' failed: {reason}") from err
+        raise FlowError("node_failed", node=self.node.id, error=reason) from err

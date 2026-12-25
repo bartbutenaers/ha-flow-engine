@@ -1,20 +1,17 @@
 """Load, reload and save the flows, and report what is wrong with them."""
 
-from __future__ import annotations
-
 import asyncio
 from collections import Counter
 from collections.abc import Container, Mapping
 from typing import Any
 
-from homeassistant.const import (
-    CONF_ID,
-)
+from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers import restore_state
+from homeassistant.helpers import (
+    entity_registry as er,
+    issue_registry as ir,
+    restore_state,
+)
 from homeassistant.helpers.entity_component import EntityComponent
 from homeassistant.helpers.storage import Store
 
@@ -30,7 +27,7 @@ from .const import (
 )
 from .editor import change_flow, create_flow, new_flow, save_flow, version_of
 from .entity import FlowEntity
-from .errors import FlowConfigError
+from .errors import FlowConfigError, FlowEditError, async_localize
 from .flows_file import append_flow, load_flows_file
 from .importer import async_convert
 
@@ -58,7 +55,7 @@ class FlowManager:
         self._lock = asyncio.Lock()
         self._issues: set[str] = set()
         # Flows that did not load: id, then name and reason.
-        self.problems: dict[str, tuple[str, str]] = {}
+        self.problems: dict[str, tuple[str, Exception]] = {}
         self._store: Store[dict[str, int]] = Store(hass, 1, f"{DOMAIN}.starts")
 
     @property
@@ -163,9 +160,9 @@ class FlowManager:
         for entity in self.component.entities:
             if entity.flow.id == flow_id:
                 if version != version_of(entity.flow.raw):
-                    raise HomeAssistantError("The flow was changed in the meantime")
+                    raise FlowEditError("changed_meanwhile")
                 return entity
-        raise FlowConfigError(f"There is no flow {flow_id}")
+        raise FlowConfigError("unknown_flow", flow=flow_id)
 
     async def _async_ensure_on(self, flow_id: str) -> None:
         """Switch a flow on if it is not."""
@@ -180,16 +177,16 @@ class FlowManager:
         """
         try:
             await self.async_load()
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             if isinstance(err, FlowConfigError):
                 LOGGER.error("No flows are loaded: %s", err)
             else:
                 LOGGER.exception("Unexpected error while loading the flows")
-            self.problems = {FLOWS_FILE: (FLOWS_FILE, str(err) or type(err).__name__)}
+            self.problems = {FLOWS_FILE: (FLOWS_FILE, err)}
             self._create_issue(
                 ISSUE_NOT_LOADED,
                 ISSUE_NOT_LOADED,
-                {"error": str(err) or type(err).__name__, "file": FLOWS_FILE},
+                {"error": async_localize(self.hass, err), "file": FLOWS_FILE},
             )
 
     async def async_is_start_allowed(self) -> bool:
@@ -202,7 +199,7 @@ class FlowManager:
             data = await self._store.async_load() or {}
             count = int(data.get("count", 0))
             await self._store.async_save({"count": count + 1})
-        except Exception:
+        except Exception:  # noqa: BLE001
             LOGGER.exception("Cannot keep track of the starts of Home Assistant")
             # Our own problem is no reason to leave the flows out.
             return True
@@ -247,7 +244,7 @@ class FlowManager:
         """Split the flows in those to keep and those to (re)create."""
         keep: set[str] = set()
         new: list[FlowConfig] = []
-        problems: dict[str, tuple[str, str]] = {}
+        problems: dict[str, tuple[str, Exception]] = {}
         ids = Counter(
             str(raw[CONF_ID])
             for raw in raw_flows
@@ -258,7 +255,7 @@ class FlowManager:
             has_id = isinstance(raw, dict) and CONF_ID in raw
             flow_id = str(raw[CONF_ID]) if has_id else f"#{index + 1}"
             if ids[flow_id] > 1:
-                problems[flow_id] = (flow_id, "This id is used more than once")
+                problems[flow_id] = (flow_id, FlowConfigError("double_id"))
                 continue
             if (entity := current.get(flow_id)) and _same(entity.flow.raw, raw):
                 entity.flow.raw = raw
@@ -268,17 +265,17 @@ class FlowManager:
                 # Home Assistant can be waiting for this to start.
                 async with asyncio.timeout(LOAD_TIMEOUT):
                     new.append(await async_parse_flow(self.hass, raw))
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 # Whatever it is, the other flows must still load.
                 if not isinstance(err, FlowConfigError):
                     LOGGER.exception("Unexpected error in flow '%s'", flow_id)
                 name = (raw.get("alias") if has_id else None) or flow_id
-                problems[flow_id] = (str(name), str(err) or type(err).__name__)
+                problems[flow_id] = (str(name), err)
 
         self._report(problems)
         return keep, new
 
-    def _report(self, problems: dict[str, tuple[str, str]]) -> None:
+    def _report(self, problems: dict[str, tuple[str, Exception]]) -> None:
         """Show flows that are not valid under Repairs."""
         self.problems = problems
         issues = set()
@@ -289,7 +286,11 @@ class FlowManager:
             self._create_issue(
                 issue_id,
                 "invalid_flow",
-                {"name": name, "error": error, "file": FLOWS_FILE},
+                {
+                    "name": name,
+                    "error": async_localize(self.hass, error),
+                    "file": FLOWS_FILE,
+                },
             )
         for issue_id in self._issues - issues:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)

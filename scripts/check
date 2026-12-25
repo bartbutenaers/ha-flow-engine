@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=.venv/bin
+npm --prefix frontend run --silent lint
 npm --prefix frontend run --silent types
 npm --prefix frontend run --silent test -- --test-reporter=dot
 npm --prefix frontend run --silent build -- --check

@@ -1,16 +1,15 @@
 """A trigger, where a flow starts."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, override
 
 from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.trigger import async_validate_trigger_config
 
-from ..errors import FlowConfigError
+from custom_components.flow.errors import FlowConfigError
+
 from .base import NodeKind
 
 
@@ -23,6 +22,7 @@ class TriggerNode(NodeKind):
     lead_in = True
 
     @classmethod
+    @override
     async def async_validate(
         cls,
         hass: HomeAssistant,
@@ -36,5 +36,5 @@ class TriggerNode(NodeKind):
         triggers = await async_validate_trigger_config(hass, cv.TRIGGER_SCHEMA(config))
         # The panel and the runs show which node started, so each needs its own.
         if len(triggers) != 1:
-            raise FlowConfigError(f"Node '{node_id}' must hold exactly one trigger")
+            raise FlowConfigError("one_trigger", node=node_id)
         return triggers[0]

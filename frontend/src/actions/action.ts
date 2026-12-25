@@ -24,5 +24,8 @@ export type Group<Context> = Action<Context>[];
 /** Something that is the same for all, or depends on the moment. */
 export const now = <Context, Value>(
   value: Value | ((context: Context) => Value),
-  context: Context,
-): Value => (typeof value === "function" ? (value as (context: Context) => Value)(context) : value);
+  context: Context
+): Value =>
+  typeof value === "function"
+    ? (value as (context: Context) => Value)(context)
+    : value;

@@ -22,11 +22,16 @@ interface Card {
   focus(): void;
 }
 
-export function nodeCard(hass: Hass, { id, node, place, run, selected, refused, click, focus }: Card) {
+export function nodeCard(
+  hass: Hass,
+  { id, node, place, run, selected, refused, click, focus }: Card
+) {
   const kind = kindOf(node);
   const visits = run?.visits[id] ?? 0;
   const outcome = run ? lastStep(run, id)?.outcome : undefined;
-  const line = run ? explainNode(hass, id, node, run) : describeNode(hass, node);
+  const line = run
+    ? explainNode(hass, id, node, run)
+    : describeNode(hass, node);
   return html`
     <button
       class=${classMap({
@@ -45,21 +50,25 @@ export function nodeCard(hass: Hass, { id, node, place, run, selected, refused, 
       @click=${click}
       @focus=${focus}
     >
-      <span class="kind">${icon(kind.icon, text(hass.language, kind.label))}</span>
+      <span class="kind"
+        >${icon(kind.icon, text(hass.language, kind.label))}</span
+      >
       <span class="words">
         <span class="title">${nodeTitle(id, node)}</span>
         <span class="line">
           ${!run && !node.enabled ? text(hass.language, "disabled") : line}
         </span>
       </span>
-      ${outcome
-        ? html`
-            <span class="badge outcome-${outcome}">
-              ${icon(outcomeIcon[outcome])}
-              ${visits > 1 ? html`<span class="count">${visits}×</span>` : nothing}
-            </span>
-          `
-        : nothing}
+      ${
+        outcome
+          ? html`
+              <span class="badge outcome-${outcome}">
+                ${icon(outcomeIcon[outcome])}
+                ${visits > 1 ? html`<span class="count">${visits}×</span>` : nothing}
+              </span>
+            `
+          : nothing
+      }
     </button>
   `;
 }

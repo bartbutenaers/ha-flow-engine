@@ -7,7 +7,14 @@ import type { Page } from "./page.ts";
 export const listPage: Page = {
   shows: () => true,
   render: ({ hass, data, error, base, narrow, searching, gone }) => html`
-    <flow-list .hass=${hass} .data=${data} .error=${error} .base=${base} .narrow=${narrow}
-      .searching=${searching} .gone=${gone}></flow-list>
+    <flow-list
+      .hass=${hass}
+      .data=${data}
+      .error=${error}
+      .base=${base}
+      .narrow=${narrow}
+      .searching=${searching}
+      .gone=${gone}
+    ></flow-list>
   `,
 };

@@ -7,5 +7,6 @@ import type { ViewContext } from "../context.ts";
 
 export const error: Card<ViewContext> = {
   shows: (context) => Boolean(context.error),
-  render: (context) => html`<section class="card error" role="alert">${context.error}</section>`,
+  render: (context) =>
+    html`<section class="card error" role="alert">${context.error}</section>`,
 };

@@ -24,7 +24,12 @@ import { styles } from "../ui/styles.ts";
 import type { CanvasContext } from "./actions/context.ts";
 import { CANVAS_ACTIONS } from "./actions/index.ts";
 import { dot, removeButton } from "./dot.ts";
-import { type Box, type Gesture, pointOf, type Stage } from "./gestures/gesture.ts";
+import {
+  type Box,
+  type Gesture,
+  pointOf,
+  type Stage,
+} from "./gestures/gesture.ts";
 import { GESTURES } from "./gestures/index.ts";
 import { pan } from "./gestures/pan.ts";
 import { pinch } from "./gestures/pinch.ts";
@@ -41,8 +46,11 @@ const SLOP = 5;
 const TOOLBAR = 56;
 
 const boxOf = ({ from, to }: Box) => html`
-  <div class="box" style="left:${Math.min(from.x, to.x)}px;top:${Math.min(from.y, to.y)}px;
-    width:${Math.abs(from.x - to.x)}px;height:${Math.abs(from.y - to.y)}px"></div>
+  <div
+    class="box"
+    style="left:${Math.min(from.x, to.x)}px;top:${Math.min(from.y, to.y)}px;
+    width:${Math.abs(from.x - to.x)}px;height:${Math.abs(from.y - to.y)}px"
+  ></div>
 `;
 
 @customElement("flow-canvas")
@@ -69,6 +77,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   /** The chosen line. */
   @state() private _link?: Connection;
   @query(".stage") private _stage!: HTMLElement;
+  @query(".remove") private _removeButton?: HTMLElement | null;
 
   private _pointers = new Map<number, Point>();
   private _pressed?: Point;
@@ -89,21 +98,41 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     if (!changed.has("flow") && !changed.has("narrow")) return;
     const old = changed.get("flow");
     const same = old?.flow_id === this.flow.flow_id && !changed.has("narrow");
-    if (same && old.nodes === this.flow.nodes && old.layout === this.flow.layout) return;
+    if (
+      same &&
+      old.nodes === this.flow.nodes &&
+      old.layout === this.flow.layout
+    ) {
+      return;
+    }
     const { origin } = this.drawing;
     this.drawing = draw(this.flow.nodes, NODE, this.narrow, this.flow.layout);
     this._untouched = !same || !(this.narrow ? this.editing : this.flow.layout);
-    if (this._untouched || this.narrow || changed.has("editing") || !old?.layout) return;
+    if (
+      this._untouched ||
+      this.narrow ||
+      changed.has("editing") ||
+      !old?.layout
+    ) {
+      return;
+    }
     // What the person sees stays where it is, also when the drawing grows.
     const { x, y, zoom } = this.view;
     const now = this.drawing.origin;
-    this.view = { x: x + (origin.x - now.x) * zoom, y: y + (origin.y - now.y) * zoom, zoom };
+    this.view = {
+      x: x + (origin.x - now.x) * zoom,
+      y: y + (origin.y - now.y) * zoom,
+      zoom,
+    };
   }
 
   /** Where the nodes are now, to save. */
   get places(): Record<string, [number, number]> {
     return Object.fromEntries(
-      [...this.drawing.nodes].map(([id, { x, y }]) => [id, [Math.round(x), Math.round(y)]]),
+      [...this.drawing.nodes].map(([id, { x, y }]) => [
+        id,
+        [Math.round(x), Math.round(y)],
+      ])
     );
   }
 
@@ -114,7 +143,9 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   }
 
   protected override updated(changed: PropertyValues<this>): void {
-    if ((changed.has("flow") || changed.has("narrow")) && this._untouched) this._fit();
+    if ((changed.has("flow") || changed.has("narrow")) && this._untouched) {
+      this._fit();
+    }
   }
 
   override connectedCallback(): void {
@@ -163,7 +194,10 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   zoomAt(factor: number, point: Point): void {
     const box = this._stage.getBoundingClientRect();
     this._untouched = false;
-    this.view = zoomAt(this.view, factor, { x: point.x - box.x, y: point.y - box.y });
+    this.view = zoomAt(this.view, factor, {
+      x: point.x - box.x,
+      y: point.y - box.y,
+    });
   }
 
   zoomMiddle(factor: number): void {
@@ -173,8 +207,9 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
 
   private _wheel = (event: WheelEvent): void => {
     event.preventDefault();
-    if (event.ctrlKey || event.metaKey) this.zoomAt(Math.exp(-event.deltaY / 200), pointOf(event));
-    else this.pan(-event.deltaX, -event.deltaY);
+    if (event.ctrlKey || event.metaKey) {
+      this.zoomAt(Math.exp(-event.deltaY / 200), pointOf(event));
+    } else this.pan(-event.deltaX, -event.deltaY);
   };
 
   pan(x: number, y: number): void {
@@ -189,7 +224,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   }
 
   nodeAt(target: EventTarget | null): string | undefined {
-    const node = target instanceof Element ? target.closest<HTMLElement>(".node") : null;
+    const node =
+      target instanceof Element ? target.closest<HTMLElement>(".node") : null;
     return node?.dataset["id"];
   }
 
@@ -201,7 +237,10 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   inside({ x, y }: Point): Point {
     const box = this._stage.getBoundingClientRect();
     const { view } = this;
-    return { x: (x - box.x - view.x) / view.zoom, y: (y - box.y - view.y) / view.zoom };
+    return {
+      x: (x - box.x - view.x) / view.zoom,
+      y: (y - box.y - view.y) / view.zoom,
+    };
   }
 
   connect(to: string | undefined): void {
@@ -225,7 +264,9 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   /** Only for a chosen line. For nodes there is the toolbar. */
   private _key(event: KeyboardEvent): void {
     if (event.key === "Escape") this.from = this._link = undefined;
-    if (!this._link || (event.key !== "Delete" && event.key !== "Backspace")) return;
+    if (!this._link || (event.key !== "Delete" && event.key !== "Backspace")) {
+      return;
+    }
     // Otherwise the toolbar removes the chosen nodes too.
     event.preventDefault();
     this._remove();
@@ -237,7 +278,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     this._link = link;
     // Then Enter and Delete work at once.
     void this.updateComplete.then(() =>
-      this.renderRoot.querySelector<HTMLElement>(".remove")?.focus({ preventScroll: true }),
+      this._removeButton?.focus({ preventScroll: true })
     );
   };
 
@@ -252,7 +293,9 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     }
     this._pressed = pointOf(event);
     this._dragging = false;
-    for (const start of GESTURES) if ((this._gesture = start(this, event))) break;
+    for (const start of GESTURES) {
+      if ((this._gesture = start(this, event))) break;
+    }
     if (this.from) this._link = undefined;
   }
 
@@ -261,22 +304,38 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     if (!old) return;
     const point = pointOf(event);
     if (!this._dragging && this._pressed) {
-      if (Math.hypot(point.x - this._pressed.x, point.y - this._pressed.y) < SLOP) return;
+      if (
+        Math.hypot(point.x - this._pressed.x, point.y - this._pressed.y) < SLOP
+      ) {
+        return;
+      }
       this._dragging = true;
       // Keep following it outside of the drawing.
       this._stage.setPointerCapture(event.pointerId);
     }
     this._pointers.set(event.pointerId, point);
-    const other = [...this._pointers].find(([id]) => id !== event.pointerId)?.[1];
+    const other = [...this._pointers].find(
+      ([id]) => id !== event.pointerId
+    )?.[1];
     this._gesture?.move(point, old, other);
   }
 
   private _up(event: PointerEvent): void {
     if (!this._pointers.delete(event.pointerId)) return;
     // When the browser breaks it off, nobody chose a place.
-    this._gesture?.end?.(event.type === "pointerup" ? pointOf(event) : undefined);
+    this._gesture?.end?.(
+      event.type === "pointerup" ? pointOf(event) : undefined
+    );
     // The finger that is left after zooming moves the drawing.
     this._gesture = this._pointers.size ? pan(this, event) : undefined;
+  }
+
+  private _clickEmpty(event: MouseEvent): void {
+    this._click(event);
+  }
+
+  private _stopConnecting(): void {
+    this.from = undefined;
   }
 
   private _click(event: MouseEvent, id?: string): void {
@@ -292,7 +351,11 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       return;
     }
     // With one of these keys, a node is added to the others or taken out.
-    if (id && this.editing && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+    if (
+      id &&
+      this.editing &&
+      (event.shiftKey || event.ctrlKey || event.metaKey)
+    ) {
       const others = this.selected.filter((other) => other !== id);
       const added = others.length === this.selected.length;
       this.tell("node-selected", added ? [...others, id] : others);
@@ -308,7 +371,11 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     // The browser must not scroll what is moved with a transform.
     this._stage.scrollTo(0, 0);
     const space = this._space;
-    const { x, y } = toSee({ ...this.view, y: this.view.y - space.top }, place, space);
+    const { x, y } = toSee(
+      { ...this.view, y: this.view.y - space.top },
+      place,
+      space
+    );
     if (x || y) this.pan(x, y);
   }
 
@@ -322,14 +389,18 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     }));
     // The taken ones last, so they are on top.
     links.sort((a, b) => Number(a.taken) - Number(b.taken));
-    const used = new Set(drawing.links.map((link) => `${link.from} ${link.port}`));
+    const used = new Set(
+      drawing.links.map((link) => `${link.from} ${link.port}`)
+    );
     const labels = drawing.exits.filter(
       ({ from, port }) =>
         port !== "next" &&
-        (used.has(`${from} ${port}`) || (this.editing && port !== "on_error")),
+        (used.has(`${from} ${port}`) || (this.editing && port !== "on_error"))
     );
     const isChosen = (link: Connection) =>
-      link.from === this._link?.from && link.port === this._link.port && link.to === this._link.to;
+      link.from === this._link?.from &&
+      link.port === this._link.port &&
+      link.to === this._link.to;
     const chosen = links.find(isChosen);
     const middle = chosen && halfway(chosen.path);
     return html`
@@ -339,11 +410,19 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
         @pointermove=${this._drag}
         @pointerup=${this._up}
         @pointercancel=${this._up}
-        @click=${(event: MouseEvent) => this._click(event)}
+        @click=${this._clickEmpty}
         @keydown=${this._key}
       >
-        <div class="world" style="transform: translate(${x}px, ${y}px) scale(${zoom})">
-          <svg class="links" width=${drawing.width} height=${drawing.height} aria-hidden="true">
+        <div
+          class="world"
+          style="transform: translate(${x}px, ${y}px) scale(${zoom})"
+        >
+          <svg
+            class="links"
+            width=${drawing.width}
+            height=${drawing.height}
+            aria-hidden="true"
+          >
             ${arrows} ${links.map((link) => line(link, link === chosen))}
             ${this.editing ? links.map((link) => grip(link, this._choose)) : nothing}
             ${loose(this.from?.at, this.pointer)}
@@ -353,43 +432,61 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
               <span class="label" style="left:${label.x}px;top:${label.y}px">
                 ${this._text(portText(this.flow.nodes[from]!, port))}
               </span>
-            `,
+            `
           )}
           ${repeat(
             drawing.nodes,
             ([id]) => id,
-            ([id, place]) => this._node(id, place),
+            ([id, place]) => this._node(id, place)
           )}
           ${this.editing ? drawing.exits.map((exit) => this._dot(exit)) : nothing}
-          ${chosen && middle
-            ? removeButton(
-                middle,
-                this._text("disconnect", { name: this._name(chosen.to) }),
-                () => this._remove(),
-              )
-            : nothing}
+          ${
+            chosen && middle
+              ? removeButton(
+                  middle,
+                  this._text("disconnect", { name: this._name(chosen.to) }),
+                  () => this._remove()
+                )
+              : nothing
+          }
           ${this.box ? boxOf(this.box) : nothing}
         </div>
       </div>
-      ${this.editing && !drawing.nodes.size
-        ? html`<div class="hint words card" role="status">${this._text("new_flow_help")}</div>`
-        : nothing}
-      ${this.from
-        ? html`
-            <div class="hint card" role="status">
-              ${this._text("connect_to", { name: this._name(this.from.from) })}
-              <button class="round" title=${this._text("cancel")} aria-label=${this._text("cancel")}
-                @click=${() => (this.from = undefined)}>
-                ${icon(mdiClose)}
-              </button>
-            </div>
-          `
-        : nothing}
+      ${
+        this.editing && !drawing.nodes.size
+          ? html`<div class="hint words card" role="status">
+              ${this._text("new_flow_help")}
+            </div>`
+          : nothing
+      }
+      ${
+        this.from
+          ? html`
+              <div class="hint card" role="status">
+                ${this._text("connect_to", { name: this._name(this.from.from) })}
+                <button
+                  class="round"
+                  title=${this._text("cancel")}
+                  aria-label=${this._text("cancel")}
+                  @click=${this._stopConnecting}
+                >
+                  ${icon(mdiClose)}
+                </button>
+              </div>
+            `
+          : nothing
+      }
       ${OVERLAYS.map((overlay) =>
-        this.shown.includes(overlay.name) ? overlay.render(this._overlayContext) : nothing,
+        this.shown.includes(overlay.name)
+          ? overlay.render(this._overlayContext)
+          : nothing
       )}
-      <flow-actions class="zoom card" .language=${this.hass.language} .groups=${CANVAS_ACTIONS}
-        .context=${this}></flow-actions>
+      <flow-actions
+        class="zoom card"
+        .language=${this.hass.language}
+        .groups=${CANVAS_ACTIONS}
+        .context=${this}
+      ></flow-actions>
     `;
   }
 
@@ -438,7 +535,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       place,
       run: this.run,
       selected: this.selected.includes(id),
-      refused: Boolean(this.from) && (this._starts(id) || this.from?.from === id),
+      refused:
+        Boolean(this.from) && (this._starts(id) || this.from?.from === id),
       click: (event) => this._click(event, id),
       focus: () => this.show(id),
     });

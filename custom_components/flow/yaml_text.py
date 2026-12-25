@@ -3,8 +3,6 @@
 Knows nothing about flows.
 """
 
-from __future__ import annotations
-
 from homeassistant.util import yaml as yaml_util
 import yaml
 

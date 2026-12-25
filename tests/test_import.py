@@ -1,8 +1,11 @@
 """Tests for adding automations of Home Assistant as flows."""
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 import pytest
@@ -39,7 +42,7 @@ MINE = """# My own flows
 
 
 @pytest.fixture
-async def setup(hass, tmp_path):
+async def setup(hass: HomeAssistant, tmp_path: Path):
     """Set up automations, and flows from a real file."""
     hass.config.config_dir = str(tmp_path)
     (tmp_path / "flows.yaml").write_text(MINE)
@@ -52,24 +55,24 @@ async def setup(hass, tmp_path):
     return tmp_path / "flows.yaml"
 
 
-async def command(hass, handler, **msg):
+async def command(hass: HomeAssistant, handler: Callable[..., Any], **msg: Any):
     """Call an asynchronous command, and return what it sends."""
     connection = Mock(user=Mock(is_admin=True))
     handler(hass, connection, {"id": 1, **msg})
     await hass.async_block_till_done(wait_background_tasks=True)
     if connection.send_error.called:
-        return connection.send_error.call_args.args[2]
+        return connection.send_error.call_args.kwargs["message"]
     return next(iter(connection.send_result.call_args.args[1:]), None)
 
 
-async def test_list_tells_what_is_possible(hass, setup):
+async def test_list_tells_what_is_possible(hass: HomeAssistant, setup: Path):
     found = {item["name"]: item for item in ask(hass, api.websocket_automations)}
     assert found["Hall light"]["problem"] is None
-    assert "conversation" in found["Answers"]["problem"]
-    assert "could not load" in found["Broken"]["problem"]
+    assert "conversation" in found["Answers"]["problem"]["message"]
+    assert "could not load" in found["Broken"]["problem"]["message"]
 
 
-async def test_add_an_automation(hass, setup):
+async def test_add_an_automation(hass: HomeAssistant, setup: Path):
     calls = async_mock_service(hass, "test", "mark")
     hall = {"entity_id": "automation.hall_light"}
     preview = await command(hass, api.websocket_convert, **hall)
@@ -101,10 +104,10 @@ async def test_add_an_automation(hass, setup):
     assert len(calls) == 3
 
     again = await command(hass, api.websocket_import, **hall)
-    assert "already a flow with id 100" in again
+    assert 'already a flow with id "100"' in again
 
 
-async def test_errors_are_passed_on(hass, setup):
+async def test_errors_are_passed_on(hass: HomeAssistant, setup: Path):
     for handler in (api.websocket_convert, api.websocket_import):
         assert "no automation" in await command(hass, handler, entity_id="x.y")
         odd = await command(hass, handler, entity_id="automation.answers")
@@ -112,7 +115,7 @@ async def test_errors_are_passed_on(hass, setup):
     assert setup.read_text() == MINE
 
 
-async def test_without_automations(hass):
+async def test_without_automations(hass: HomeAssistant):
     assert ask(hass, api.websocket_automations) == []
 
 
@@ -124,14 +127,14 @@ FLOW = {
 
 
 @pytest.mark.parametrize("before", [None, "", "[]\n", "# Only this\n", "# This\n[]"])
-def test_first_flow_in_the_file(tmp_path, before):
+def test_first_flow_in_the_file(tmp_path: Path, before: str):
     path = tmp_path / "flows.yaml"
     if before is not None:
         path.write_text(before)
     append_flow(str(tmp_path), FLOW)
     text = path.read_text()
     assert ("#" in text) is ("#" in (before or ""))
-    with pytest.raises(HomeAssistantError, match="already"):
+    with pytest.raises(HomeAssistantError, match="id_taken"):
         append_flow(str(tmp_path), FLOW)
     assert path.read_text() == text
 
@@ -139,7 +142,7 @@ def test_first_flow_in_the_file(tmp_path, before):
 @pytest.mark.parametrize(
     "before", ["[{id: a, flow: {}}]", "!include_dir_list flows", "- id: ["]
 )
-def test_a_file_that_cannot_be_added_to_stays_as_it_is(tmp_path, before):
+def test_a_file_that_cannot_be_added_to_stays_as_it_is(tmp_path: Path, before: str):
     path = tmp_path / "flows.yaml"
     path.write_text(before)
     (tmp_path / "flows").mkdir()
@@ -149,11 +152,11 @@ def test_a_file_that_cannot_be_added_to_stays_as_it_is(tmp_path, before):
     assert path.read_text() == before
 
 
-def test_secrets_are_not_copied(tmp_path):
+def test_secrets_are_not_copied(tmp_path: Path):
     (tmp_path / "secrets.yaml").write_text("door: very-secret\nshort: 'a'\n")
     (Path(tmp_path) / "flows.yaml").write_text("- id: x\n  key: !secret door\n")
     leak = {**FLOW, "flow": {"a": {"data": [{"code": "very-secret"}]}}}
-    with pytest.raises(HomeAssistantError, match="secret 'door'"):
+    with pytest.raises(HomeAssistantError, match="secret_readable"):
         append_flow(str(tmp_path), leak)
     append_flow(str(tmp_path), FLOW)
     assert "!secret door" in (tmp_path / "flows.yaml").read_text()

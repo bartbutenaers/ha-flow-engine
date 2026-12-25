@@ -7,5 +7,6 @@ import type { EditContext } from "../context.ts";
 
 export const busy: Card<EditContext> = {
   shows: ({ session, running }) => session.rebuilt && running,
-  render: ({ text }) => html`<section class="card" role="status">${text("edit_busy")}</section>`,
+  render: ({ text }) =>
+    html`<section class="card" role="status">${text("edit_busy")}</section>`,
 };

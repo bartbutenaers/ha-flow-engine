@@ -7,15 +7,14 @@ still have to lead somewhere. Every next step is tied to all loose ends.
 Settings are copied as they were written, so nothing gets lost in between.
 """
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 
 from homeassistant.util import slugify
 
-from ..const import CONF_FLOW, CONF_MAX_STEPS, LIMIT_MAX_STEPS
+from custom_components.flow.const import CONF_FLOW, CONF_MAX_STEPS, LIMIT_MAX_STEPS
+
 from .common import ConvertError, as_list
 from .converter import Converter
 
@@ -50,9 +49,9 @@ def convert_automation(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Return the flow that does the same as an automation."""
     config = {_OLD_NAMES.get(key, key): value for key, value in raw.items()}
     if "use_blueprint" in config:
-        raise ConvertError("The blueprint is not filled in")
+        raise ConvertError("convert_blueprint")
     if unknown := set(config) - _KNOWN:
-        raise ConvertError(f"Unknown setting: {', '.join(sorted(unknown))}")
+        raise ConvertError("convert_unknown", names=", ".join(sorted(unknown)))
 
     converter = Converter()
     ends = converter.triggers(config)

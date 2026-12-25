@@ -1,11 +1,9 @@
 """The entity that stands for a flow."""
 
-from __future__ import annotations
-
 from collections import deque
 from datetime import datetime
 import logging
-from typing import Any
+from typing import Any, override
 
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_NAME, CONF_ID, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, Context, CoreState, HassJob, callback
@@ -63,6 +61,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         return self._engine.logs if self._engine else []
 
     @property
+    @override
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the attributes."""
         return {
@@ -72,13 +71,14 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             ATTR_CURRENT: self._engine.runs if self._engine else 0,
         }
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Prepare the flow and go back to being on or off."""
         await super().async_added_to_hass()
         self._engine = FlowEngine(self.hass, self.flow, self._engine_changed)
         try:
             await self._engine.async_setup()
-        except Exception:
+        except Exception:  # noqa: BLE001
             # Only this flow is out, shown as unavailable.
             LOGGER.exception("Flow '%s' cannot be prepared", self.flow.alias)
             self._attr_available = False
@@ -96,6 +96,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         if enable and not self._start_off:
             await self._async_enable()
 
+    @override
     async def async_will_remove_from_hass(self) -> None:
         """Stop the flow."""
         await super().async_will_remove_from_hass()
@@ -108,6 +109,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         if engine:
             await engine.async_unload()
 
+    @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Listen for the triggers."""
         # Somebody switched it on again, so it gets another chance.
@@ -117,6 +119,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         await self._async_enable()
         self.async_write_ha_state()
 
+    @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop listening, and stop what is running."""
         self._attr_is_on = False
@@ -130,16 +133,20 @@ class FlowEntity(ToggleEntity, RestoreEntity):
     ) -> None:
         """Start the flow by hand, from one of its triggers."""
         starts = [trigger.id for trigger in self.flow.triggers]
+        values = {"entity": self.entity_id, "triggers": ", ".join(starts)}
         if node is None:
             if len(starts) > 1:
                 raise ServiceValidationError(
-                    f"{self.entity_id} has more than one trigger, pass one as"
-                    f" 'node': {', '.join(starts)}"
+                    translation_domain=DOMAIN,
+                    translation_key="trigger_needed",
+                    translation_placeholders=values,
                 )
             node = starts[0]
         elif node not in starts:
             raise ServiceValidationError(
-                f"{self.entity_id} has no trigger '{node}', it has: {', '.join(starts)}"
+                translation_domain=DOMAIN,
+                translation_key="trigger_unknown",
+                translation_placeholders={**values, "node": node},
             )
         trigger = {"platform": None, "id": self.flow.nodes[node].config[CONF_ID]}
         self._start(node, {"trigger": trigger}, context or self._context)
@@ -176,7 +183,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
                 self._log,
                 variables=variables,
             )
-        except Exception:
+        except Exception:  # noqa: BLE001
             LOGGER.exception("Flow '%s': triggers do not work", self.flow.alias)
             return
         # Switched off, or removed, while the triggers were being attached.

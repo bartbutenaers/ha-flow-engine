@@ -31,9 +31,13 @@ export const wait: NodeKind = {
   explain(hass, _node, step) {
     if (step.outcome === "no") return text(hass.language, "too_late");
     if (step.outcome === "running") {
-      return text(hass.language, "waiting_since", { time: clock(hass, step.started) });
+      return text(hass.language, "waiting_since", {
+        time: clock(hass, step.started),
+      });
     }
     if (step.outcome === "stopped") return explainStep(hass, step);
-    return text(hass.language, "waited", { duration: duration(hass, secondsBetween(step)) });
+    return text(hass.language, "waited", {
+      duration: duration(hass, secondsBetween(step)),
+    });
   },
 };

@@ -8,5 +8,9 @@ import { PATHS } from "./paths.ts";
 export const importPage: Page = {
   shows: ({ path }) => path === `/${PATHS.import}`,
   render: ({ hass, base, narrow }) =>
-    html`<flow-import .hass=${hass} .base=${base} .narrow=${narrow}></flow-import>`,
+    html`<flow-import
+      .hass=${hass}
+      .base=${base}
+      .narrow=${narrow}
+    ></flow-import>`,
 };

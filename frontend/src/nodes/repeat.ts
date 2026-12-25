@@ -20,7 +20,9 @@ export const repeat: NodeKind = {
   add: { label: "add_repeat", config: { repeat: { count: 2 } } },
   // A loop with a condition is a condition and a connection back.
   refuses: (config) =>
-    "while" in timesOf(config) || "until" in timesOf(config) ? "repeat" : undefined,
+    "while" in timesOf(config) || "until" in timesOf(config)
+      ? "repeat"
+      : undefined,
 
   /** The steps inside a loop are nodes of their own here. */
   clean(config) {
@@ -48,7 +50,10 @@ export const repeat: NodeKind = {
         label: "repeat_times",
         selector: { number: { min: 0, mode: "box" } },
         value: times["count"],
-        change: (value) => ({ ...config, repeat: value === undefined ? null : { count: value } }),
+        change: (value) => ({
+          ...config,
+          repeat: value === undefined ? null : { count: value },
+        }),
       },
     ];
   },
@@ -56,7 +61,9 @@ export const repeat: NodeKind = {
   describe(hass, config) {
     const times = timesOf(config);
     if ("count" in times) {
-      return text(hass.language, "repeat_count", { count: String(times["count"]) });
+      return text(hass.language, "repeat_count", {
+        count: String(times["count"]),
+      });
     }
     if ("for_each" in times) {
       const items = list(times["for_each"])
@@ -69,11 +76,20 @@ export const repeat: NodeKind = {
 
   explain(hass, _node, step) {
     const result = step.details["repeat"]?.result ?? {};
-    const { index, count, item, finished } = result as Record<string, string | number>;
-    if (finished) return text(hass.language, "rounds_done", { count: count ?? 0 });
+    const { index, count, item, finished } = result as Record<
+      string,
+      string | number
+    >;
+    if (finished) {
+      return text(hass.language, "rounds_done", { count: count ?? 0 });
+    }
     if (index === undefined) return "";
     const known = count !== undefined && count !== null;
-    const key = !known ? "round" : item === undefined ? "round_of" : "round_item";
+    const key = !known
+      ? "round"
+      : item === undefined
+        ? "round_of"
+        : "round_item";
     const shown = isObject(item) || Array.isArray(item) ? "…" : (item ?? "");
     return text(hass.language, key, { index, count: count ?? "", item: shown });
   },

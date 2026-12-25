@@ -45,7 +45,10 @@ export interface Gesture {
 /** Returns nothing when this press is for another gesture. */
 export type Start = (stage: Stage, event: PointerEvent) => Gesture | undefined;
 
-export const pointOf = (event: { clientX: number; clientY: number }): Point => ({
+export const pointOf = (event: {
+  clientX: number;
+  clientY: number;
+}): Point => ({
   x: event.clientX,
   y: event.clientY,
 });

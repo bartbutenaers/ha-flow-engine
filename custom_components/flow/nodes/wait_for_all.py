@@ -1,8 +1,7 @@
 """The place where paths come together."""
 
-from __future__ import annotations
+from custom_components.flow.const import CONF_WAIT_FOR_ALL
 
-from ..const import CONF_WAIT_FOR_ALL
 from .base import NodeKind
 
 

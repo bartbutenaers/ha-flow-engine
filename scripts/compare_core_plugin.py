@@ -12,7 +12,7 @@ from homeassistant.helpers import script as ha_script
 from homeassistant.helpers.script_variables import ScriptVariables
 from homeassistant.helpers.template import Template
 import pytest
-import pytest_homeassistant_custom_component.common as common
+from pytest_homeassistant_custom_component import common
 
 # The name that the tests of Home Assistant use for it.
 package = types.ModuleType("pytest_homeassistant")

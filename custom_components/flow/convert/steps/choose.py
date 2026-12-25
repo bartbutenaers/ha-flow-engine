@@ -1,15 +1,13 @@
 """`choose`: the first option that fits."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from ..common import as_list
-from ..graph import End
+from custom_components.flow.convert.common import as_list
+from custom_components.flow.convert.graph import End
 
 if TYPE_CHECKING:
-    from ..converter import Converter
+    from custom_components.flow.convert.converter import Converter
 
 
 def convert_choose(

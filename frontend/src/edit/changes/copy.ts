@@ -23,11 +23,17 @@ export function copyNodes(flow: Flow, ids: string[]): Part {
     nodes[id] = { ...node, links: Object.fromEntries(links) };
   }
   const places = placesOf(flow);
-  return { nodes, places: places && Object.fromEntries(ids.map((id) => [id, places[id]!])) };
+  return {
+    nodes,
+    places: places && Object.fromEntries(ids.map((id) => [id, places[id]!])),
+  };
 }
 
 /** Put copied nodes in a flow. Also returns their new ids. */
-export function pasteNodes(flow: Flow, part: Part): { flow: Flow; ids: string[] } {
+export function pasteNodes(
+  flow: Flow,
+  part: Part
+): { flow: Flow; ids: string[] } {
   const nodes = { ...flow.nodes };
   const newId = new Map<string, string>();
   for (const id of Object.keys(part.nodes)) {
@@ -43,7 +49,10 @@ export function pasteNodes(flow: Flow, part: Part): { flow: Flow; ids: string[] 
     ]);
     nodes[free] = { ...part.nodes[id]!, links: Object.fromEntries(links) };
   }
-  const layout = flow.layout && { ...flow.layout, ...placesFor(flow, part, newId) };
+  const layout = flow.layout && {
+    ...flow.layout,
+    ...placesFor(flow, part, newId),
+  };
   return { flow: { ...flow, nodes, layout }, ids: [...newId.values()] };
 }
 
@@ -51,11 +60,16 @@ export function pasteNodes(flow: Flow, part: Part): { flow: Flow; ids: string[] 
 function placesFor(flow: Flow, part: Part, newId: Map<string, string>): Places {
   const taken = new Set(Object.values(placesOf(flow) ?? {}).map(String));
   // Copied on a phone, where nodes have no places. Then below each other.
-  const places = Object.keys(part.nodes).map(
-    (id, index): [string, Place] => [id, part.places?.[id] ?? [0, index * 116]],
-  );
+  const places = Object.keys(part.nodes).map((id, index): [string, Place] => [
+    id,
+    part.places?.[id] ?? [0, index * 116],
+  ]);
   let away = 0;
   const moved = ([x, y]: Place): Place => [x + away, y + away];
-  while (places.some(([, place]) => taken.has(String(moved(place))))) away += AWAY;
-  return Object.fromEntries(places.map(([id, place]) => [newId.get(id)!, moved(place)]));
+  while (places.some(([, place]) => taken.has(String(moved(place))))) {
+    away += AWAY;
+  }
+  return Object.fromEntries(
+    places.map(([id, place]) => [newId.get(id)!, moved(place)])
+  );
 }

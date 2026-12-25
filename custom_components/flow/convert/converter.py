@@ -1,13 +1,12 @@
 """Walks through an automation, and hands every step to the file for its keyword."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.helpers.template import is_template_string
 
-from ..const import CONF_ELSE, CONF_THEN
+from custom_components.flow.const import CONF_ELSE, CONF_THEN
+
 from .common import ConvertError, as_list, check_enabled, name_of, renamed
 from .graph import End, Graph
 from .steps import STEPS, convert_other
@@ -31,7 +30,7 @@ class Converter:
             nested = isinstance(trigger, Mapping) and trigger.get("triggers")
             flat.extend(as_list(nested) if nested else [trigger])
         if not flat:
-            raise ConvertError("There is no trigger")
+            raise ConvertError("convert_no_trigger")
 
         # In a flow the id of the node is the default, here it is the position. That
         # only matters when something looks at it.

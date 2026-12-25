@@ -8,7 +8,11 @@ import { changeNode } from "./changes/settings.ts";
 import type { EditContext } from "./context.ts";
 
 /** Add nodes, one after the other. */
-export function addNodes(context: EditContext, configs: Settings[], behind?: string): void {
+export function addNodes(
+  context: EditContext,
+  configs: Settings[],
+  behind?: string
+): void {
   const { session, select, text } = context;
   for (const config of configs) {
     const name = kindFor(config).refuses?.(config);
@@ -22,7 +26,11 @@ export function addNodes(context: EditContext, configs: Settings[], behind?: str
 }
 
 /** Change a node. The editor of Home Assistant can also copy it, or remove it. */
-export function setNode(context: EditContext, id: string, configs: Settings[]): void {
+export function setNode(
+  context: EditContext,
+  id: string,
+  configs: Settings[]
+): void {
   const { session } = context;
   const [config, ...copies] = configs;
   if (!config) {

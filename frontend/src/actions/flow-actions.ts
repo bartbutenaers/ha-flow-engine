@@ -14,7 +14,12 @@ import { text } from "../strings/index.ts";
 import { icon } from "../ui/icons.ts";
 import { styles } from "../ui/styles.ts";
 import { type Action, type Group, now } from "./action.ts";
-import { findAction, isForPage, shortcutOf, shortcutText } from "./shortcuts.ts";
+import {
+  findAction,
+  isForPage,
+  shortcutOf,
+  shortcutText,
+} from "./shortcuts.ts";
 
 const MAC = /Mac|iP/.test(navigator.platform);
 
@@ -44,7 +49,11 @@ export class FlowActions<Context> extends LitElement {
   private _key = (event: KeyboardEvent): void => {
     const page = (this.getRootNode() as ShadowRoot).host;
     if (this.disabled || !page || !isForPage(event, page)) return;
-    const action = findAction(this.groups, this.context, shortcutOf(event, MAC));
+    const action = findAction(
+      this.groups,
+      this.context,
+      shortcutOf(event, MAC)
+    );
     if (!action) return;
     event.preventDefault();
     action.run(this.context);
@@ -54,21 +63,32 @@ export class FlowActions<Context> extends LitElement {
     return this.groups
       .map((group) => group.filter((action) => !action.hidden?.(this.context)))
       .filter((group) => group.length)
-      .map((group) => html`<div class="group">${group.map((action) => this._button(action))}</div>`);
+      .map(
+        (group) =>
+          html`<div class="group">
+            ${group.map((action) => this._button(action))}
+          </div>`
+      );
   }
 
   private _button(action: Action<Context>) {
     const { language, context } = this;
     const label = text(language, now(action.label, context));
     const [shortcut] = action.shortcuts ?? [];
-    const title = shortcut ? `${label} (${shortcutText(shortcut, language, MAC)})` : label;
+    const title = shortcut
+      ? `${label} (${shortcutText(shortcut, language, MAC)})`
+      : label;
     const count = action.count?.(context);
+    const run = () => action.run(context);
     return html`
-      <button class=${classMap({ round: true, danger: Boolean(action.danger) })}
-        title=${title} aria-label=${label}
+      <button
+        class=${classMap({ round: true, danger: Boolean(action.danger) })}
+        title=${title}
+        aria-label=${label}
         aria-pressed=${ifDefined(action.pressed && (action.pressed(context) ? "true" : "false"))}
         ?disabled=${this.disabled || !(action.enabled?.(context) ?? true)}
-        @click=${() => action.run(context)}>
+        @click=${run}
+      >
         ${icon(now(action.icon, context))}
         ${count ? html`<span class="count">${count}</span>` : nothing}
       </button>

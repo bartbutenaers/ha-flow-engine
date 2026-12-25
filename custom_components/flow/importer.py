@@ -4,8 +4,6 @@ The automation itself is never touched. Because both would do the same thing twi
 flow that is added here starts switched off.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -13,6 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from .config import FlowConfig, async_parse_flow
 from .const import CONF_INITIAL_STATE, LOGGER
 from .convert import ConvertError, convert_automation
+from .errors import describe
 
 if TYPE_CHECKING:
     from homeassistant.components.automation.entity import BaseAutomationEntity
@@ -24,7 +23,7 @@ def _automations(hass: HomeAssistant) -> list[BaseAutomationEntity]:
     if "automation" not in hass.config.components:
         return []
     # Not everybody uses automations, so do not load them for nothing.
-    from homeassistant.components.automation.const import DATA_COMPONENT
+    from homeassistant.components.automation.const import DATA_COMPONENT  # noqa: PLC0415
 
     return list(hass.data[DATA_COMPONENT].entities)
 
@@ -38,10 +37,10 @@ def async_list_automations(hass: HomeAssistant) -> list[dict[str, Any]]:
         try:
             _convert(entity)
         except ConvertError as err:
-            reason = str(err)
-        except Exception as err:
+            reason = describe(err)
+        except Exception as err:  # noqa: BLE001
             LOGGER.exception("Unexpected error while converting %s", entity.entity_id)
-            reason = str(err) or type(err).__name__
+            reason = describe(err)
         name = entity.name if isinstance(entity.name, str) else entity.entity_id
         result.append({"entity_id": entity.entity_id, "name": name, "problem": reason})
     return sorted(result, key=lambda item: item["name"].casefold())
@@ -51,7 +50,7 @@ def _convert(entity: BaseAutomationEntity) -> dict[str, Any]:
     """Return an automation as a flow."""
     raw = getattr(entity, "raw_config", None)
     if not entity.available or not raw:
-        raise ConvertError("Home Assistant could not load this automation")
+        raise ConvertError("convert_not_loaded")
     flow = convert_automation(raw)
     if flow.get(CONF_INITIAL_STATE):
         # It would be switched on by itself after a restart, next to the original.
@@ -67,4 +66,4 @@ async def async_convert(
         if entity.entity_id == entity_id:
             raw = _convert(entity)
             return raw, await async_parse_flow(hass, raw)
-    raise ConvertError(f"There is no automation {entity_id}")
+    raise ConvertError("convert_missing", entity=entity_id)

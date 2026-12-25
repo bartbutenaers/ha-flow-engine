@@ -3,12 +3,13 @@
 import asyncio
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
-from homeassistant.core import Context, CoreState
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import yaml as yaml_util
 import pytest
@@ -19,24 +20,23 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.flow import config as flow_config
-from custom_components.flow import flows_file
+from custom_components.flow import config as flow_config, flows_file
 from custom_components.flow.const import DOMAIN, EVENT_FLOW_TRIGGERED
 
 START = {"trigger": "event", "event_type": "go"}
 
 
-def act(name, **extra):
+def act(name: str, **extra: Any):
     """Return an action that leaves a mark."""
     return {"action": "test.mark", "data": {"name": name}, **extra}
 
 
-def flow(nodes, **extra):
+def flow(nodes: dict[str, Any], **extra: Any):
     """Return a flow."""
     return {"id": "one", "alias": "Flow one", "flow": nodes, **extra}
 
 
-async def load(hass, *flows):
+async def load(hass: HomeAssistant, *flows: Any):
     """Set up the integration with these flows."""
     with patch(
         "custom_components.flow.manager.load_flows_file", return_value=list(flows)
@@ -48,7 +48,7 @@ async def load(hass, *flows):
     return entry
 
 
-async def reload(hass, *flows):
+async def reload(hass: HomeAssistant, *flows: Any):
     """Reload with these flows."""
     with patch(
         "custom_components.flow.manager.load_flows_file", return_value=list(flows)
@@ -57,38 +57,38 @@ async def reload(hass, *flows):
         await hass.async_block_till_done()
 
 
-async def settle(hass):
+async def settle(hass: HomeAssistant):
     """Let the runs go on until they wait for time or end."""
     for _ in range(80):
         await asyncio.sleep(0)
     await hass.async_block_till_done()
 
 
-async def go(hass, event="go", **data):
+async def go(hass: HomeAssistant, event: str = "go", **data: Any):
     """Fire a trigger."""
     hass.bus.async_fire(event, data)
     await settle(hass)
 
 
-async def later(hass, freezer, seconds):
+async def later(hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float):
     """Move the clock."""
     freezer.tick(timedelta(seconds=seconds))
     async_fire_time_changed(hass)
     await settle(hass)
 
 
-def names(calls):
+def names(calls: list[ServiceCall]):
     """Return the marks."""
     return [call.data["name"] for call in calls]
 
 
 @pytest.fixture
-def calls(hass):
+def calls(hass: HomeAssistant):
     """Collect marks."""
     return async_mock_service(hass, "test", "mark")
 
 
-async def test_then_and_else(hass, calls):
+async def test_then_and_else(hass: HomeAssistant, calls: list[ServiceCall]):
     await load(
         hass,
         flow(
@@ -113,7 +113,9 @@ async def test_then_and_else(hass, calls):
     assert names(calls) == ["yes", "no"]
 
 
-async def test_condition_that_cannot_be_checked_is_no(hass, calls, caplog):
+async def test_condition_that_cannot_be_checked_is_no(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
     await load(
         hass,
         flow(
@@ -136,7 +138,9 @@ async def test_condition_that_cannot_be_checked_is_no(hass, calls, caplog):
     assert "counts as not met" in caplog.text
 
 
-async def test_wait_for_all_waits_for_slow_path(hass, calls, freezer):
+async def test_wait_for_all_waits_for_slow_path(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
     await load(
         hass,
         flow(
@@ -158,7 +162,9 @@ async def test_wait_for_all_waits_for_slow_path(hass, calls, freezer):
     assert hass.states.get("flow.flow_one").attributes["current"] == 0
 
 
-async def test_wait_for_all_ignores_blocked_path(hass, calls):
+async def test_wait_for_all_ignores_blocked_path(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     """A condition without else ends its path, the others must go on."""
     hass.states.async_set("switch.x", "off")
     await load(
@@ -182,7 +188,9 @@ async def test_wait_for_all_ignores_blocked_path(hass, calls):
     assert names(calls) == ["a", "end"]
 
 
-async def test_wait_for_all_does_not_wait_for_unrelated_path(hass, calls, freezer):
+async def test_wait_for_all_does_not_wait_for_unrelated_path(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
     await load(
         hass,
         flow(
@@ -202,7 +210,7 @@ async def test_wait_for_all_does_not_wait_for_unrelated_path(hass, calls, freeze
     assert names(calls)[-1] == "other"
 
 
-async def test_nested_wait_for_all(hass, calls):
+async def test_nested_wait_for_all(hass: HomeAssistant, calls: list[ServiceCall]):
     await load(
         hass,
         flow(
@@ -223,7 +231,9 @@ async def test_nested_wait_for_all(hass, calls):
     assert names(calls)[3:] == ["d", "end"]
 
 
-async def test_wait_nodes_in_one_loop_do_not_deadlock(hass, calls):
+async def test_wait_nodes_in_one_loop_do_not_deadlock(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     hass.states.async_set("switch.again", "off")
     await load(
         hass,
@@ -248,7 +258,9 @@ async def test_wait_nodes_in_one_loop_do_not_deadlock(hass, calls):
     assert hass.states.get("flow.flow_one").attributes["current"] == 0
 
 
-async def test_loop_until_condition(hass, calls, freezer):
+async def test_loop_until_condition(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
     hass.states.async_set("binary_sensor.door", "on")
     await load(
         hass,
@@ -276,7 +288,9 @@ async def test_loop_until_condition(hass, calls, freezer):
     assert names(calls) == ["warn", "warn", "closed"]
 
 
-async def test_endless_loop_is_stopped(hass, calls, caplog):
+async def test_endless_loop_is_stopped(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
     await load(
         hass,
         flow({"start": {**START, "next": "a"}, "a": act("a", next="a")}, max_steps=20),
@@ -285,12 +299,17 @@ async def test_endless_loop_is_stopped(hass, calls, caplog):
     for _ in range(600):
         await asyncio.sleep(0)
     assert len(calls) == 19
-    assert "stopped after 20 steps" in caplog.text
+    assert "Stopped after 20 steps" in caplog.text
     assert hass.states.get("flow.flow_one").attributes["current"] == 0
 
 
-async def test_failing_action_stops_all_paths(hass, calls, freezer, caplog):
-    async def boom(call):
+async def test_failing_action_stops_all_paths(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+):
+    async def boom(call: ServiceCall):
         raise HomeAssistantError("lamp is broken")
 
     hass.services.async_register("test", "boom", boom)
@@ -309,11 +328,13 @@ async def test_failing_action_stops_all_paths(hass, calls, freezer, caplog):
     await go(hass)
     await later(hass, freezer, 10)
     assert names(calls) == []
-    assert "node 'bad' failed: lamp is broken" in caplog.text
+    assert 'Node "bad" failed: lamp is broken' in caplog.text
 
 
-async def test_unknown_action_and_continue_on_error(hass, calls, caplog):
-    async def boom(call):
+async def test_unknown_action_and_continue_on_error(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
+    async def boom(call: ServiceCall):
         raise HomeAssistantError("lamp is broken")
 
     hass.services.async_register("test", "boom", boom)
@@ -335,10 +356,15 @@ async def test_unknown_action_and_continue_on_error(hass, calls, caplog):
     )
     await go(hass)
     assert names(calls) == ["a"]
-    assert "node 'worse' failed" in caplog.text
+    assert 'Node "worse" failed' in caplog.text
 
 
-async def test_stop_ends_the_whole_run(hass, calls, freezer, caplog):
+async def test_stop_ends_the_whole_run(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+):
     await load(
         hass,
         flow(
@@ -356,7 +382,7 @@ async def test_stop_ends_the_whole_run(hass, calls, freezer, caplog):
     assert "ERROR" not in caplog.text
 
 
-async def test_disabled_nodes(hass, calls):
+async def test_disabled_nodes(hass: HomeAssistant, calls: list[ServiceCall]):
     await load(
         hass,
         flow(
@@ -385,7 +411,9 @@ async def test_disabled_nodes(hass, calls):
     assert names(calls) == ["a"]
 
 
-async def test_several_triggers_and_trigger_condition(hass, calls):
+async def test_several_triggers_and_trigger_condition(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     await load(
         hass,
         flow(
@@ -408,8 +436,10 @@ async def test_several_triggers_and_trigger_condition(hass, calls):
     assert names(calls) == ["a", "b"]
 
 
-async def test_wait_timeout_ends_path(hass, calls, freezer):
-    def nodes(go_on):
+async def test_wait_timeout_ends_path(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
+    def nodes(go_on: Any):
         return {
             "start": {**START, "next": "wait"},
             "wait": {
@@ -431,8 +461,8 @@ async def test_wait_timeout_ends_path(hass, calls, freezer):
     assert names(calls) == ["a"]
 
 
-async def test_response_is_passed_on(hass, calls):
-    async def answer(call):
+async def test_response_is_passed_on(hass: HomeAssistant, calls: list[ServiceCall]):
+    async def answer(call: ServiceCall):
         return {"value": "hello"}
 
     hass.services.async_register("test", "answer", answer, supports_response="only")
@@ -463,7 +493,13 @@ async def test_response_is_passed_on(hass, calls):
         ("queued", ["1", "2"]),
     ],
 )
-async def test_modes(hass, calls, freezer, mode, expected):
+async def test_modes(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    freezer: FrozenDateTimeFactory,
+    mode: str,
+    expected: Any,
+):
     await load(
         hass,
         flow(
@@ -485,7 +521,9 @@ async def test_modes(hass, calls, freezer, mode, expected):
     assert hass.states.get("flow.flow_one").attributes["current"] == 0
 
 
-async def test_max_runs(hass, calls, freezer):
+async def test_max_runs(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
     await load(
         hass,
         flow(
@@ -504,7 +542,9 @@ async def test_max_runs(hass, calls, freezer):
     assert names(calls) == ["a", "a"]
 
 
-async def test_off_stops_and_on_listens_again(hass, calls, freezer):
+async def test_off_stops_and_on_listens_again(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
     await load(
         hass,
         flow(
@@ -528,7 +568,7 @@ async def test_off_stops_and_on_listens_again(hass, calls, freezer):
     assert names(calls) == ["a"]
 
 
-async def test_trigger_by_hand(hass, calls):
+async def test_trigger_by_hand(hass: HomeAssistant, calls: list[ServiceCall]):
     await load(
         hass,
         flow(
@@ -543,7 +583,7 @@ async def test_trigger_by_hand(hass, calls):
     target = {"entity_id": "flow.flow_one"}
     with pytest.raises(ServiceValidationError, match="more than one trigger"):
         await hass.services.async_call(DOMAIN, "trigger", target, blocking=True)
-    with pytest.raises(ServiceValidationError, match="no trigger 'a'"):
+    with pytest.raises(ServiceValidationError, match='no trigger "a"'):
         await hass.services.async_call(
             DOMAIN, "trigger", {**target, "node": "a"}, blocking=True
         )
@@ -554,11 +594,11 @@ async def test_trigger_by_hand(hass, calls):
     assert names(calls) == ["b"]
 
 
-async def test_flow_that_restarts_itself(hass, calls):
+async def test_flow_that_restarts_itself(hass: HomeAssistant, calls: list[ServiceCall]):
     """Must not wait for itself."""
     hass.states.async_set("switch.once", "on")
 
-    async def clear(call):
+    async def clear(call: ServiceCall):
         hass.states.async_set("switch.once", "off")
 
     hass.services.async_register("test", "clear", clear)
@@ -590,7 +630,9 @@ async def test_flow_that_restarts_itself(hass, calls):
     assert names(calls) == ["a"]
 
 
-async def test_context_leads_back_to_the_flow(hass, calls):
+async def test_context_leads_back_to_the_flow(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     events = async_capture_events(hass, EVENT_FLOW_TRIGGERED)
     await load(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
     parent = Context()
@@ -604,8 +646,10 @@ async def test_context_leads_back_to_the_flow(hass, calls):
     assert state.attributes["last_triggered"] is not None
 
 
-async def test_reload_only_touches_changed_flows(hass, calls, freezer):
-    def slow(flow_id, mark):
+async def test_reload_only_touches_changed_flows(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
+    def slow(flow_id: str, mark: Any):
         return {
             "id": flow_id,
             "alias": flow_id,
@@ -625,7 +669,7 @@ async def test_reload_only_touches_changed_flows(hass, calls, freezer):
     assert names(calls) == ["same"]
 
 
-async def test_reload_keeps_a_flow_off(hass, calls):
+async def test_reload_keeps_a_flow_off(hass: HomeAssistant, calls: list[ServiceCall]):
     nodes = {"start": {**START, "next": "a"}, "a": act("a")}
     await load(hass, flow(nodes))
     await hass.services.async_call(
@@ -637,7 +681,9 @@ async def test_reload_keeps_a_flow_off(hass, calls):
     assert names(calls) == []
 
 
-async def test_unreadable_file_changes_nothing(hass, calls):
+async def test_unreadable_file_changes_nothing(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     await load(hass, flow({"start": {**START, "next": "a"}, "a": act("a")}))
     with (
         patch(
@@ -655,9 +701,9 @@ async def test_unreadable_file_changes_nothing(hass, calls):
     ("nodes", "reason"),
     [
         ({"a": act("a")}, "no trigger"),
-        ({"s": {**START, "next": "x"}}, "'x', which does not exist"),
+        ({"s": {**START, "next": "x"}}, '"x", which does not exist'),
         ({"s": {**START, "next": "s"}}, "a trigger can only start"),
-        ({"s": {**START, "then": "a"}, "a": act("a")}, "use 'next', not 'then'"),
+        ({"s": {**START, "then": "a"}, "a": act("a")}, '"next", not "then"'),
         (
             {
                 "s": {**START, "next": "c"},
@@ -668,23 +714,28 @@ async def test_unreadable_file_changes_nothing(hass, calls):
                     "next": "c",
                 },
             },
-            "use 'then' and 'else', not 'next'",
+            '"then", "else", not "next"',
         ),
         ({"s": {**START, "next": True}}, "must hold node ids"),
         ({True: START}, "choose another id"),
         ({"Bad id": START}, "lowercase"),
         ({"s": START, "a": {"choose": []}}, "connect separate nodes"),
-        ({"s": START, "a": {"action": "nonsense"}}, "Node 'a'"),
-        ({"s": {"trigger": "nonsense"}}, "Node 's'"),
+        ({"s": START, "a": {"action": "nonsense"}}, 'Node "a"'),
+        ({"s": {"trigger": "nonsense"}}, 'Node "s"'),
         ({"s": START, "a": {"wait_for_all": None, "x": 1}}, "unknown setting x"),
-        ({"s": START, "a": {"repeat": {"while": 1}}}, "Node 'a'"),
-        ({"s": START, "a": {"repeat": {"count": 1}, "next": "a"}}, "use 'then'"),
-        ({"s": START, "a": {"stop": "x", "next": "a"}}, "no connections"),
-        ({"s": START, "a": {"delay": 1, "else": "a"}}, "'next' and 'on_error'"),
-        ({"s": START, "a": {"wait_template": "{{ 1 }}", "else": "a"}}, "'timeout'"),
+        ({"s": START, "a": {"repeat": {"while": 1}}}, 'Node "a"'),
+        (
+            {"s": START, "a": {"repeat": {"count": 1}, "next": "a"}},
+            '"then", "else", not',
+        ),
+        ({"s": START, "a": {"stop": "x", "next": "a"}}, "nothing can come after"),
+        ({"s": START, "a": {"delay": 1, "else": "a"}}, '"next", "on_error", not'),
+        ({"s": START, "a": {"wait_template": "{{ 1 }}", "else": "a"}}, '"timeout"'),
     ],
 )
-async def test_invalid_flow_is_reported(hass, calls, nodes, reason):
+async def test_invalid_flow_is_reported(
+    hass: HomeAssistant, calls: list[ServiceCall], nodes: dict[str, Any], reason: str
+):
     good = {
         "id": "good",
         "alias": "Good",
@@ -701,14 +752,16 @@ async def test_invalid_flow_is_reported(hass, calls, nodes, reason):
     assert hass.states.get("flow.flow_one").state == "on"
 
 
-async def test_double_id(hass):
+async def test_double_id(hass: HomeAssistant):
     nodes = {"start": START}
     await load(hass, flow(nodes), flow(nodes, alias="Other"))
     issue = ir.async_get(hass).async_get_issue(DOMAIN, "invalid_flow_one")
     assert "more than once" in issue.translation_placeholders["error"]
 
 
-async def test_nothing_fires_before_start(hass, calls):
+async def test_nothing_fires_before_start(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     hass.set_state(CoreState.not_running)
     nodes = {"start": {**START, "next": "a"}, "a": act("a")}
     await load(hass, flow(nodes))
@@ -720,7 +773,9 @@ async def test_nothing_fires_before_start(hass, calls):
     assert names(calls) == ["a"]
 
 
-async def test_unload_and_remove(hass, calls, freezer):
+async def test_unload_and_remove(
+    hass: HomeAssistant, calls: list[ServiceCall], freezer: FrozenDateTimeFactory
+):
     entry = await load(
         hass,
         flow(
@@ -740,7 +795,7 @@ async def test_unload_and_remove(hass, calls, freezer):
     assert not [e for e in er.async_get(hass).entities.values() if e.platform == DOMAIN]
 
 
-async def test_config_flow(hass):
+async def test_config_flow(hass: HomeAssistant):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
@@ -751,17 +806,19 @@ async def test_config_flow(hass):
     assert result["type"] == "create_entry"
 
 
-async def test_file(hass, tmp_path):
+async def test_file(hass: HomeAssistant, tmp_path: Path):
     assert flows_file.load_flows_file(str(tmp_path)) == []
     (tmp_path / "flows.yaml").write_text("- id: [")
-    with pytest.raises(flow_config.FlowConfigError, match="cannot be read"):
+    with pytest.raises(flow_config.FlowConfigError, match="file_unreadable"):
         flows_file.load_flows_file(str(tmp_path))
     (tmp_path / "flows.yaml").write_text("id: x")
-    with pytest.raises(flow_config.FlowConfigError, match="list"):
+    with pytest.raises(flow_config.FlowConfigError, match="file_not_a_list"):
         flows_file.load_flows_file(str(tmp_path))
 
 
-async def test_examples_are_valid(hass, caplog):
+async def test_examples_are_valid(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+):
     assert await async_setup_component(hass, "homeassistant", {})
     examples = Path(__file__).parent.parent / "examples"
     for path in examples.glob("*.yaml"):
@@ -770,12 +827,14 @@ async def test_examples_are_valid(hass, caplog):
     assert "no trigger leads to" not in caplog.text
 
 
-def issue(hass, issue_id):
+def issue(hass: HomeAssistant, issue_id: str):
     """Return a repair issue."""
     return ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
 
 
-async def test_unreadable_file_at_start_can_be_reloaded(hass, calls):
+async def test_unreadable_file_at_start_can_be_reloaded(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     entry = MockConfigEntry(domain=DOMAIN)
     entry.add_to_hass(hass)
     with patch(
@@ -789,7 +848,9 @@ async def test_unreadable_file_at_start_can_be_reloaded(hass, calls):
     assert names(calls) == ["a"]
 
 
-async def test_bug_in_one_flow_leaves_the_others(hass, calls):
+async def test_bug_in_one_flow_leaves_the_others(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     good = {
         "id": "good",
         "alias": "Good",
@@ -797,7 +858,7 @@ async def test_bug_in_one_flow_leaves_the_others(hass, calls):
     }
     real = flow_config.async_parse_flow
 
-    async def parse(hass, raw):
+    async def parse(hass: HomeAssistant, raw: Any):
         if raw["id"] == "one":
             raise RuntimeError("bug")
         return await real(hass, raw)
@@ -809,7 +870,9 @@ async def test_bug_in_one_flow_leaves_the_others(hass, calls):
     assert names(calls) == ["good"]
 
 
-async def test_flow_that_cannot_be_prepared_is_unavailable(hass, calls):
+async def test_flow_that_cannot_be_prepared_is_unavailable(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     broken = flow(
         {
             "start": {**START, "next": "c"},
@@ -832,7 +895,9 @@ async def test_flow_that_cannot_be_prepared_is_unavailable(hass, calls):
 
 
 @pytest.mark.parametrize("mode", ["single", "parallel", "restart", "queued"])
-async def test_flow_that_triggers_itself_is_switched_off(hass, calls, mode):
+async def test_flow_that_triggers_itself_is_switched_off(
+    hass: HomeAssistant, calls: list[ServiceCall], mode: str
+):
     """Fires its own trigger, without end."""
     good = {
         "id": "good",
@@ -869,8 +934,10 @@ async def test_flow_that_triggers_itself_is_switched_off(hass, calls, mode):
     assert issue(hass, "runaway_flow_one") is None
 
 
-async def test_unexpected_error_in_a_node(hass, calls, caplog):
-    async def bug(call):
+async def test_unexpected_error_in_a_node(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
+    async def bug(call: ServiceCall):
         raise ValueError("oops")
 
     hass.services.async_register("test", "bug", bug)
@@ -883,10 +950,12 @@ async def test_unexpected_error_in_a_node(hass, calls, caplog):
     assert (state.state, state.attributes["current"]) == ("on", 0)
 
 
-async def test_action_that_never_stops_does_not_block_reload(hass, calls):
+async def test_action_that_never_stops_does_not_block_reload(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     release = asyncio.Event()
 
-    async def stubborn(call):
+    async def stubborn(call: ServiceCall):
         while not release.is_set():
             try:
                 await release.wait()
@@ -920,7 +989,9 @@ async def test_action_that_never_stops_does_not_block_reload(hass, calls):
         await hass.async_block_till_done()
 
 
-async def test_restart_loop_leaves_flows_out(hass, hass_storage, calls):
+async def test_restart_loop_leaves_flows_out(
+    hass: HomeAssistant, hass_storage: dict[str, Any], calls: list[ServiceCall]
+):
     hass_storage["flow.starts"] = {
         "version": 1,
         "key": "flow.starts",
@@ -939,7 +1010,9 @@ async def test_restart_loop_leaves_flows_out(hass, hass_storage, calls):
     assert names(calls) == ["a"]
 
 
-async def test_stable_start_is_forgotten(hass, hass_storage, freezer):
+async def test_stable_start_is_forgotten(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory
+):
     hass.set_state(CoreState.not_running)
     await load(hass, flow({"start": START}))
     assert hass_storage["flow.starts"]["data"]["count"] == 1
@@ -948,7 +1021,9 @@ async def test_stable_start_is_forgotten(hass, hass_storage, freezer):
     assert hass_storage["flow.starts"]["data"]["count"] == 0
 
 
-async def test_loop_that_keeps_splitting_is_stopped(hass, calls, caplog):
+async def test_loop_that_keeps_splitting_is_stopped(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
     await load(
         hass,
         flow(
@@ -980,7 +1055,13 @@ GATE = {
 
 
 @pytest.mark.parametrize("mode", ["restart", "single"])
-async def test_refused_trigger_leaves_the_run_alone(hass, calls, freezer, mode, caplog):
+async def test_refused_trigger_leaves_the_run_alone(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    freezer: FrozenDateTimeFactory,
+    mode: str,
+    caplog: pytest.LogCaptureFixture,
+):
     events = async_capture_events(hass, EVENT_FLOW_TRIGGERED)
     hass.states.async_set("switch.x", "on")
     await load(hass, flow(GATE, mode=mode))
@@ -993,7 +1074,9 @@ async def test_refused_trigger_leaves_the_run_alone(hass, calls, freezer, mode, 
     assert names(calls) == ["a"]
 
 
-async def test_many_refusals_are_not_a_runaway(hass, calls):
+async def test_many_refusals_are_not_a_runaway(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     hass.states.async_set("switch.x", "off")
     await load(hass, flow(GATE))
     for _ in range(150):
@@ -1002,7 +1085,9 @@ async def test_many_refusals_are_not_a_runaway(hass, calls):
     assert hass.states.get("flow.flow_one").state == "on"
 
 
-async def test_loop_of_only_conditions(hass, calls, caplog):
+async def test_loop_of_only_conditions(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
     hass.states.async_set("switch.x", "on")
     gate = {**GATE["gate"], "then": "gate"}
     await load(hass, flow({"start": GATE["start"], "gate": gate}))
@@ -1010,7 +1095,7 @@ async def test_loop_of_only_conditions(hass, calls, caplog):
     assert "loop of only conditions" in caplog.text
 
 
-async def test_repeat(hass, calls):
+async def test_repeat(hass: HomeAssistant, calls: list[ServiceCall]):
     await load(
         hass,
         flow(
@@ -1031,7 +1116,9 @@ async def test_repeat(hass, calls):
     assert names(calls) == ["xFalse", "yTrue", "xFalse", "yTrue", False]
 
 
-async def test_leaving_a_loop_halfway_starts_it_again(hass, calls):
+async def test_leaving_a_loop_halfway_starts_it_again(
+    hass: HomeAssistant, calls: list[ServiceCall]
+):
     """The outer loop comes back to the inner one, which starts from one."""
     await load(
         hass,
@@ -1062,14 +1149,20 @@ async def test_leaving_a_loop_halfway_starts_it_again(hass, calls):
         ({"for_each": "{{ 5 }}"}, "must be a list"),
     ],
 )
-async def test_repeat_that_cannot_count(hass, calls, caplog, repeat, error):
+async def test_repeat_that_cannot_count(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    caplog: pytest.LogCaptureFixture,
+    repeat: Any,
+    error: Any,
+):
     nodes = {"start": {**START, "next": "r"}, "r": {"repeat": repeat}}
     await load(hass, flow(nodes))
     await go(hass)
     assert error in caplog.text
 
 
-async def test_repeat_that_is_disabled(hass, calls):
+async def test_repeat_that_is_disabled(hass: HomeAssistant, calls: list[ServiceCall]):
     await load(
         hass,
         flow(
@@ -1086,8 +1179,13 @@ async def test_repeat_that_is_disabled(hass, calls):
 
 
 @pytest.mark.parametrize("error", [HomeAssistantError("bad"), ValueError("bad")])
-async def test_on_error(hass, calls, error, caplog):
-    async def boom(call):
+async def test_on_error(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    error: Any,
+    caplog: pytest.LogCaptureFixture,
+):
+    async def boom(call: ServiceCall):
         raise error
 
     hass.services.async_register("test", "boom", boom)
@@ -1111,7 +1209,9 @@ async def test_on_error(hass, calls, error, caplog):
     assert "node 'bad' failed: bad" in caplog.text
 
 
-async def test_variables_that_fail_stop_the_flow(hass, calls, caplog):
+async def test_variables_that_fail_stop_the_flow(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
     nodes = {
         "start": {**START, "next": "vars"},
         "vars": {"variables": {"n": "{{ 1 / 0 }}"}, "next": "a"},
@@ -1120,11 +1220,17 @@ async def test_variables_that_fail_stop_the_flow(hass, calls, caplog):
     await load(hass, flow(nodes))
     await go(hass)
     assert names(calls) == []
-    assert "node 'vars' failed" in caplog.text
+    assert 'Node "vars" failed' in caplog.text
 
 
 @pytest.mark.parametrize(("in_time", "expected"), [(True, "in time"), (False, "late")])
-async def test_else_of_a_wait(hass, calls, freezer, in_time, expected):
+async def test_else_of_a_wait(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    freezer: FrozenDateTimeFactory,
+    in_time: bool,
+    expected: Any,
+):
     await load(
         hass,
         flow(
@@ -1148,7 +1254,7 @@ async def test_else_of_a_wait(hass, calls, freezer, in_time, expected):
     assert names(calls) == [expected]
 
 
-async def test_initial_state(hass, calls):
+async def test_initial_state(hass: HomeAssistant, calls: list[ServiceCall]):
     nodes = {"start": {**START, "next": "a"}, "a": act("a")}
     await load(hass, flow(nodes, initial_state=False))
     assert hass.states.get("flow.flow_one").state == "off"
@@ -1157,7 +1263,13 @@ async def test_initial_state(hass, calls):
 @pytest.mark.parametrize(
     ("level", "found"), [("silent", False), ("error", True), (None, True)]
 )
-async def test_max_exceeded(hass, calls, caplog, level, found):
+async def test_max_exceeded(
+    hass: HomeAssistant,
+    calls: list[ServiceCall],
+    caplog: pytest.LogCaptureFixture,
+    level: str | None,
+    found: bool,
+):
     extra = {"max_exceeded": level} if level else {}
     nodes = {"start": {**START, "next": "a"}, "a": {"delay": 5}}
     await load(hass, flow(nodes, **extra))
@@ -1168,7 +1280,9 @@ async def test_max_exceeded(hass, calls, caplog, level, found):
         assert any(record.levelname == "ERROR" for record in caplog.records)
 
 
-async def test_trigger_variables_that_fail(hass, calls, caplog):
+async def test_trigger_variables_that_fail(
+    hass: HomeAssistant, calls: list[ServiceCall], caplog: pytest.LogCaptureFixture
+):
     nodes = {"start": {**START, "next": "a"}, "a": act("a")}
     await load(hass, flow(nodes, trigger_variables={"n": "{{ 1 / 0 }}"}))
     await go(hass)

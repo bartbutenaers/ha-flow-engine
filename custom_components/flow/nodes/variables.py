@@ -1,18 +1,17 @@
 """Variables for the rest of the path."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, override
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.script import async_validate_actions_config
 
-from ..const import CONF_NEXT, CONF_ON_ERROR, CONF_VARIABLES
-from ..path import Path
-from ..run_log import Outcome, Step, plain
+from custom_components.flow.const import CONF_NEXT, CONF_ON_ERROR, CONF_VARIABLES
+from custom_components.flow.path import Path
+from custom_components.flow.run_log import Outcome, Step, plain
+
 from .base import NodeKind
 
 
@@ -26,11 +25,13 @@ class VariablesNode(NodeKind):
     lead_in = True
 
     @classmethod
+    @override
     def matches(cls, config: Mapping[str, Any]) -> bool:
         """Return if this sets variables. An action can also have them."""
         return super().matches(config) and "action" not in config
 
     @classmethod
+    @override
     async def async_validate(
         cls,
         hass: HomeAssistant,
@@ -42,6 +43,7 @@ class VariablesNode(NodeKind):
         steps = await async_validate_actions_config(hass, cv.SCRIPT_SCHEMA([config]))
         return steps[0]
 
+    @override
     def run(self, path: Path, step: Step) -> str:
         """Set the variables."""
         try:

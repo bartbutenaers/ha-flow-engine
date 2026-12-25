@@ -31,14 +31,19 @@ export class FlowImport extends LitElement {
 
   /** `hass` changes many times a second, and nothing here needs that. */
   protected override shouldUpdate(changed: Map<PropertyKey, unknown>): boolean {
-    return changed.size > 1 || !changed.has("hass") || !this.hasUpdated;
+    const quiet = changed.size === 1 && changed.has("hass") && this.hasUpdated;
+    if (!quiet) return true;
+    // Except for the texts of errors, which can come later.
+    return (changed.get("hass") as Hass).localize !== this.hass.localize;
   }
 
   protected override async firstUpdated(): Promise<void> {
     try {
-      this._automations = await this.hass.callWS<Automation[]>({ type: "flow/automations" });
+      this._automations = await this.hass.callWS<Automation[]>({
+        type: "flow/automations",
+      });
     } catch (err) {
-      this._error = errorText(err);
+      this._error = errorText(err, this.hass);
     }
   }
 
@@ -47,10 +52,12 @@ export class FlowImport extends LitElement {
     this._preview = undefined;
     this._error = undefined;
     try {
-      const result = await this.hass.callWS<{ nodes: FlowNodes; yaml: string }>({
-        type: "flow/convert",
-        entity_id: automation.entity_id,
-      });
+      const result = await this.hass.callWS<{ nodes: FlowNodes; yaml: string }>(
+        {
+          type: "flow/convert",
+          entity_id: automation.entity_id,
+        }
+      );
       // The person chose another one in the meantime.
       if (this._chosen !== automation) return;
       // It is not a flow yet, but the drawing needs one.
@@ -66,7 +73,7 @@ export class FlowImport extends LitElement {
       };
       this._preview = { flow, yaml: result.yaml };
     } catch (err) {
-      if (this._chosen === automation) this._error = errorText(err);
+      if (this._chosen === automation) this._error = errorText(err, this.hass);
     }
   }
 
@@ -80,7 +87,7 @@ export class FlowImport extends LitElement {
       });
       navigate(`${this.base}/${encodeURIComponent(flow_id)}`);
     } catch (err) {
-      this._error = errorText(err);
+      this._error = errorText(err, this.hass);
     } finally {
       this._busy = false;
     }
@@ -99,8 +106,12 @@ export class FlowImport extends LitElement {
   protected override render() {
     return html`
       <header>
-        <button class="round" title=${this._text("back")} aria-label=${this._text("back")}
-          @click=${this._back}>
+        <button
+          class="round"
+          title=${this._text("back")}
+          aria-label=${this._text("back")}
+          @click=${this._back}
+        >
           ${icon(mdiArrowLeft)}
         </button>
         <h1>${this._chosen?.name ?? this._text("convert")}</h1>
@@ -112,39 +123,61 @@ export class FlowImport extends LitElement {
   private _renderList() {
     const all = this._automations;
     const wanted = this._search.trim().toLowerCase();
-    const found = all?.filter((item) => item.name.toLowerCase().includes(wanted));
+    const found = all?.filter((item) =>
+      item.name.toLowerCase().includes(wanted)
+    );
     return html`
       <main class="list">
-        ${this._error
-          ? html`<p class="error" role="alert">${this._text("convert_failed", { error: this._error })}</p>`
-          : nothing}
-        ${!all
-          ? html`<p>${this._error ? nothing : this._text("loading")}</p>`
-          : !all.length
-            ? html`<p>${this._text("convert_none")}</p>`
-            : html`
-                <p>${this._text("convert_help")}</p>
-                <input type="search" .value=${this._search}
-                  placeholder=${this._text("convert_search")}
-                  aria-label=${this._text("convert_search")}
-                  @input=${(event: Event) => {
-                    this._search = (event.target as HTMLInputElement).value;
-                  }} />
-                ${found!.length
-                  ? html`<div class="card">${found!.map((item) => this._row(item))}</div>`
-                  : html`<p>${this._text("convert_nothing")}</p>`}
-              `}
+        ${
+          this._error
+            ? html`<p class="error" role="alert">
+                ${this._text("convert_failed", { error: this._error })}
+              </p>`
+            : nothing
+        }
+        ${
+          !all
+            ? html`<p>${this._error ? nothing : this._text("loading")}</p>`
+            : !all.length
+              ? html`<p>${this._text("convert_none")}</p>`
+              : html`
+                  <p>${this._text("convert_help")}</p>
+                  <input
+                    type="search"
+                    .value=${this._search}
+                    placeholder=${this._text("convert_search")}
+                    aria-label=${this._text("convert_search")}
+                    @input=${this._searched}
+                  />
+                  ${
+                    found!.length
+                      ? html`<div class="card">
+                          ${found!.map((item) => this._row(item))}
+                        </div>`
+                      : html`<p>${this._text("convert_nothing")}</p>`
+                  }
+                `
+        }
       </main>
     `;
   }
 
+  private _searched(event: Event): void {
+    this._search = (event.target as HTMLInputElement).value;
+  }
+
   private _row(item: Automation) {
+    const choose = () => this._choose(item);
     return html`
-      <button class="row" ?disabled=${Boolean(item.problem)} @click=${() => this._choose(item)}>
+      <button class="row" ?disabled=${Boolean(item.problem)} @click=${choose}>
         <span>${item.name}</span>
-        ${item.problem
-          ? html`<small>${this._text("convert_cannot", { error: item.problem })}</small>`
-          : nothing}
+        ${
+          item.problem
+            ? html`<small
+                >${this._text("convert_cannot", { error: errorText(item.problem, this.hass) })}</small
+              >`
+            : nothing
+        }
       </button>
     `;
   }
@@ -152,27 +185,45 @@ export class FlowImport extends LitElement {
   private _renderChosen() {
     const preview = this._preview;
     return html`
-      ${preview
-        ? html`
-            <flow-canvas .hass=${this.hass} .flow=${preview.flow} .narrow=${this.narrow}></flow-canvas>
-          `
-        : html`<div class="space">${this._error ? nothing : this._text("loading")}</div>`}
+      ${
+        preview
+          ? html`
+              <flow-canvas
+                .hass=${this.hass}
+                .flow=${preview.flow}
+                .narrow=${this.narrow}
+              ></flow-canvas>
+            `
+          : html`<div class="space">
+              ${this._error ? nothing : this._text("loading")}
+            </div>`
+      }
       <footer>
-        ${this._error
-          ? html`<p class="error" role="alert">${this._text("convert_failed", { error: this._error })}</p>`
-          : nothing}
+        ${
+          this._error
+            ? html`<p class="error" role="alert">
+                ${this._text("convert_failed", { error: this._error })}
+              </p>`
+            : nothing
+        }
         <p>${this._text("convert_warning")}</p>
-        <button class="main" ?disabled=${!preview || this._busy} @click=${this._add}>
+        <button
+          class="main"
+          ?disabled=${!preview || this._busy}
+          @click=${this._add}
+        >
           ${this._text("convert_add")}
         </button>
-        ${preview
-          ? html`
-              <details>
-                <summary>YAML</summary>
-                <pre>${preview.yaml}</pre>
-              </details>
-            `
-          : nothing}
+        ${
+          preview
+            ? html`
+                <details>
+                  <summary>YAML</summary>
+                  <pre>${preview.yaml}</pre>
+                </details>
+              `
+            : nothing
+        }
       </footer>
     `;
   }
@@ -184,7 +235,10 @@ export class FlowImport extends LitElement {
         display: flex;
         flex-direction: column;
         height: calc(
-          100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px)
+          100dvh - var(--safe-area-inset-top, 0px) - var(
+              --safe-area-inset-bottom,
+              0px
+            )
         );
         background: var(--primary-background-color, #fafafa);
       }

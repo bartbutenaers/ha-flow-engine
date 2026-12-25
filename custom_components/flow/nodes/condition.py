@@ -1,9 +1,7 @@
 """A condition, with a side for yes and a side for no."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, override
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConditionError
@@ -14,9 +12,10 @@ from homeassistant.helpers.condition import (
     async_validate_condition_config,
 )
 
-from ..const import CONF_ELSE, CONF_THEN, LOGGER
-from ..path import Path
-from ..run_log import Outcome, Step
+from custom_components.flow.const import CONF_ELSE, CONF_THEN, LOGGER
+from custom_components.flow.path import Path
+from custom_components.flow.run_log import Outcome, Step
+
 from .base import NodeKind
 
 
@@ -32,6 +31,7 @@ class ConditionNode(NodeKind):
     _checker: ConditionChecker | None = None
 
     @classmethod
+    @override
     async def async_validate(
         cls,
         hass: HomeAssistant,
@@ -42,15 +42,18 @@ class ConditionNode(NodeKind):
         """Have Home Assistant validate the condition."""
         return await async_validate_condition_config(hass, cv.CONDITION_SCHEMA(config))
 
+    @override
     async def async_setup(self, hass: HomeAssistant) -> None:
         """Prepare the condition."""
         self._checker = await async_from_config(hass, self.node.config)
 
+    @override
     async def async_unload(self) -> None:
         """Release the condition, or Home Assistant logs an error."""
         if self._checker:
             self._checker.async_unload()
 
+    @override
     def run(self, path: Path, step: Step) -> str:
         """Pick a side."""
         assert self._checker
@@ -66,7 +69,7 @@ class ConditionNode(NodeKind):
                 err,
             )
             result = False
-            error = str(err)
+            error = err
         step.add_trace()
         step.finish(Outcome.NO if result is False else Outcome.YES, error)
         # None means that it is disabled deeper down, which counts as met.

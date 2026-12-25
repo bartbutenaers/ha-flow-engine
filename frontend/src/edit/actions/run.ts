@@ -12,7 +12,8 @@ export const run: Action<EditContext> = {
   icon: mdiPlay,
   shortcuts: ["ctrl+enter"],
   enabled: ({ draft, selected }) =>
-    selected.length > 0 && selected.every((id) => kindOf(draft.nodes[id]!).runs),
+    selected.length > 0 &&
+    selected.every((id) => kindOf(draft.nodes[id]!).runs),
 
   async run({ hass, session, draft, selected, notify, text }) {
     const sequence = selected.map((id) => {
@@ -20,13 +21,17 @@ export const run: Action<EditContext> = {
       const { enabled: _, ...config } = draft.nodes[id]!.config;
       return config;
     });
-    const name = selected.map((id) => nodeTitle(id, draft.nodes[id]!)).join(", ");
+    const name = selected
+      .map((id) => nodeTitle(id, draft.nodes[id]!))
+      .join(", ");
     session.set({ error: undefined });
     try {
       await hass.callWS({ type: "execute_script", sequence });
       notify(text("run_nodes_done", { name }));
     } catch (err) {
-      session.set({ error: text("run_nodes_failed", { name, error: errorText(err) }) });
+      session.set({
+        error: text("run_nodes_failed", { name, error: errorText(err, hass) }),
+      });
     }
   },
 };

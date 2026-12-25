@@ -48,14 +48,19 @@ export class FlowView extends LitElement {
   /** `hass` changes many times a second, most of that is not about this flow. */
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
     // The settings of a node can show any entity.
-    if (this._session.draft || changed.size > 1 || !changed.has("hass")) return true;
+    if (this._session.draft || changed.size > 1 || !changed.has("hass")) {
+      return true;
+    }
     const old = changed.get("hass");
     const ids = [
       this.flow.entity_id,
-      ...Object.values(this.flow.nodes).flatMap((node) => node.config["entity_id"] ?? []),
+      ...Object.values(this.flow.nodes).flatMap(
+        (node) => node.config["entity_id"] ?? []
+      ),
     ] as string[];
     return (
       !old ||
+      old.localize !== this.hass.localize ||
       old.language !== this.hass.language ||
       old.locale !== this.hass.locale ||
       ids.some((id) => old.states[id] !== this.hass.states[id])
@@ -70,7 +75,11 @@ export class FlowView extends LitElement {
         this._selected = [];
         session.close();
         if (!this.flow.flow_id) {
-          session.create(this.flow, this._text("new_flow"), this.narrow ? null : {});
+          session.create(
+            this.flow,
+            this._text("new_flow"),
+            this.narrow ? null : {}
+          );
         }
       }
       // This is what was saved.
@@ -112,8 +121,9 @@ export class FlowView extends LitElement {
 
   private _cancel(): void {
     // One wrong click must not lose the work.
-    if (this._session.dirty && !this._session.leaving) this._session.set({ leaving: true });
-    else this._leave();
+    if (this._session.dirty && !this._session.leaving) {
+      this._session.set({ leaving: true });
+    } else this._leave();
   }
 
   private _leave(): void {
@@ -123,7 +133,9 @@ export class FlowView extends LitElement {
 
   private async _save(): Promise<void> {
     // On a phone the nodes are shown in other places, that are not kept.
-    const places = this.narrow ? this._session.draft!.layout : this._canvas.places;
+    const places = this.narrow
+      ? this._session.draft!.layout
+      : this._canvas.places;
     const added = await this._session.save(this.hass, places);
     // Going back must not lead to an empty flow again.
     if (added) navigate(`${this.base}/${encodeURIComponent(added)}`, true);
@@ -184,11 +196,40 @@ export class FlowView extends LitElement {
     };
   }
 
+  private _nodeSelected(event: CustomEvent<string[]>): void {
+    this._selected = event.detail;
+  }
+
+  private _nodesMoved({ detail }: CustomEvent<Places>): void {
+    const { draft } = this._session;
+    this._session.change(
+      moveNodes(draft!, detail),
+      `move ${Object.keys(detail)}`
+    );
+  }
+
+  private _connected(event: CustomEvent<Connection>): void {
+    this._link(event.detail, true);
+  }
+
+  private _disconnected(event: CustomEvent<Connection>): void {
+    this._link(event.detail, false);
+  }
+
+  private _back(): void {
+    navigate(this.base);
+  }
+
   private _toggle(event: Event): void {
     const on = (event.target as HTMLInputElement).checked;
-    void this.hass.callService("flow", on ? "turn_on" : "turn_off", {}, {
-      entity_id: this.flow.entity_id,
-    });
+    void this.hass.callService(
+      "flow",
+      on ? "turn_on" : "turn_off",
+      {},
+      {
+        entity_id: this.flow.entity_id,
+      }
+    );
   }
 
   protected override render() {
@@ -205,30 +246,42 @@ export class FlowView extends LitElement {
             .run=${draft ? undefined : this._runs.chosen}
             .selected=${this._selected}
             .narrow=${this.narrow}
-            @node-selected=${(event: CustomEvent<string[]>) => {
-              this._selected = event.detail;
-            }}
-            @nodes-moved=${({ detail }: CustomEvent<Places>) =>
-              this._session.change(moveNodes(draft!, detail), `move ${Object.keys(detail)}`)}
-            @connected=${(event: CustomEvent<Connection>) => this._link(event.detail, true)}
-            @disconnected=${(event: CustomEvent<Connection>) => this._link(event.detail, false)}
+            @node-selected=${this._nodeSelected}
+            @nodes-moved=${this._nodesMoved}
+            @connected=${this._connected}
+            @disconnected=${this._disconnected}
           ></flow-canvas>
-          ${context
-            ? html`
-                <div class="toolbar card">
-                  <flow-actions .language=${this.hass.language} .groups=${EDIT_ACTIONS}
-                    .context=${context} .disabled=${this._session.saving}></flow-actions>
-                </div>
-              `
-            : nothing}
+          ${
+            context
+              ? html`
+                  <div class="toolbar card">
+                    <flow-actions
+                      .language=${this.hass.language}
+                      .groups=${EDIT_ACTIONS}
+                      .context=${context}
+                      .disabled=${this._session.saving}
+                    ></flow-actions>
+                  </div>
+                `
+              : nothing
+          }
         </div>
         <aside class=${draft ? "wide" : ""}>
-          ${context
-            ? html`
-                <flow-cards .cards=${EDIT_CARDS} .context=${context} .narrow=${this.narrow}>
-                </flow-cards>
-              `
-            : html`<flow-cards .cards=${VIEW_CARDS} .context=${this._viewContext}></flow-cards>`}
+          ${
+            context
+              ? html`
+                  <flow-cards
+                    .cards=${EDIT_CARDS}
+                    .context=${context}
+                    .narrow=${this.narrow}
+                  >
+                  </flow-cards>
+                `
+              : html`<flow-cards
+                  .cards=${VIEW_CARDS}
+                  .context=${this._viewContext}
+                ></flow-cards>`
+          }
         </aside>
       </main>
     `;
@@ -237,12 +290,21 @@ export class FlowView extends LitElement {
   private _editHeader(draft: Flow) {
     const { saving } = this._session;
     return html`
-      <button class="round" title=${this._text("cancel")} aria-label=${this._text("cancel")}
-        ?disabled=${saving} @click=${this._cancel}>
+      <button
+        class="round"
+        title=${this._text("cancel")}
+        aria-label=${this._text("cancel")}
+        ?disabled=${saving}
+        @click=${this._cancel}
+      >
         ${icon(mdiClose)}
       </button>
       <h1>${this._text("edit_title", { name: draft.alias })}</h1>
-      <button class="main" ?disabled=${saving || this._session.outdated(this.flow)} @click=${this._save}>
+      <button
+        class="main"
+        ?disabled=${saving || this._session.outdated(this.flow)}
+        @click=${this._save}
+      >
         ${this._text("save")}
       </button>
     `;
@@ -250,20 +312,32 @@ export class FlowView extends LitElement {
 
   private _viewHeader() {
     const flow = this.flow;
-    const state = this.hass.states[flow.entity_id]?.state;
+    const current = this.hass.states[flow.entity_id]?.state;
     return html`
-      <button class="round" title=${this._text("back")} aria-label=${this._text("back")}
-        @click=${() => navigate(this.base)}>
+      <button
+        class="round"
+        title=${this._text("back")}
+        aria-label=${this._text("back")}
+        @click=${this._back}
+      >
         ${icon(mdiArrowLeft)}
       </button>
       <h1>${flow.alias}</h1>
-      <flow-actions .language=${this.hass.language} .groups=${VIEW_ACTIONS}
-        .context=${this._viewContext}></flow-actions>
+      <flow-actions
+        .language=${this.hass.language}
+        .groups=${VIEW_ACTIONS}
+        .context=${this._viewContext}
+      ></flow-actions>
       <label class="switch">
-        <input type="checkbox" role="switch" .checked=${state === "on"}
-          ?disabled=${state !== "on" && state !== "off"}
+        <input
+          type="checkbox"
+          role="switch"
+          .checked=${current === "on"}
+          aria-checked=${current === "on" ? "true" : "false"}
+          ?disabled=${current !== "on" && current !== "off"}
           aria-label=${this._text("switch", { name: flow.alias })}
-          @change=${this._toggle} />
+          @change=${this._toggle}
+        />
         <span class="track"></span>
       </label>
     `;
@@ -276,7 +350,12 @@ export class FlowView extends LitElement {
       :host {
         display: flex;
         flex-direction: column;
-        height: calc(100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px));
+        height: calc(
+          100dvh - var(--safe-area-inset-top, 0px) - var(
+              --safe-area-inset-bottom,
+              0px
+            )
+        );
       }
       header {
         display: flex;

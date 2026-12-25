@@ -1,13 +1,16 @@
 """The nodes and connections that the converter makes."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.util import slugify
 
-from ..const import CONF_ELSE, CONF_NEXT, CONF_THEN, CONF_WAIT_FOR_ALL
+from custom_components.flow.const import (
+    CONF_ELSE,
+    CONF_NEXT,
+    CONF_THEN,
+    CONF_WAIT_FOR_ALL,
+)
 
 # A loose end: a node, and the connection key that still leads nowhere.
 type End = tuple[str, str]

@@ -5,7 +5,9 @@ import { withoutTargets } from "./disconnect.ts";
 
 export function removeNodes(flow: Flow, ids: string[]): Flow {
   const left = <Value>(items: Record<string, Value>) =>
-    Object.fromEntries(Object.entries(items).filter(([id]) => !ids.includes(id)));
+    Object.fromEntries(
+      Object.entries(items).filter(([id]) => !ids.includes(id))
+    );
   return {
     ...flow,
     nodes: withoutTargets(left(flow.nodes), ids),

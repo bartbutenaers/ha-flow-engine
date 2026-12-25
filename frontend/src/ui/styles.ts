@@ -55,7 +55,8 @@ export const styles = css`
   }
   .card {
     background: var(--card);
-    border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--line));
+    border: var(--ha-card-border-width, 1px) solid
+      var(--ha-card-border-color, var(--line));
     border-radius: var(--ha-card-border-radius, 12px);
   }
   .switch {

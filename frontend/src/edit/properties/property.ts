@@ -25,8 +25,13 @@ export interface Property {
 export const choices = (say: Say, name: string, values: string[]) => ({
   select: {
     mode: "dropdown",
-    options: values.map((value) => ({ value, label: say(`${name}_${value}` as TextKey) })),
+    options: values.map((value) => ({
+      value,
+      label: say(`${name}_${value}` as TextKey),
+    })),
   },
 });
 
-export const numberTo = (max: number) => ({ number: { min: 1, max, mode: "box" } });
+export const numberTo = (max: number) => ({
+  number: { min: 1, max, mode: "box" },
+});

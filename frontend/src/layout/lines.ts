@@ -18,7 +18,11 @@ export interface NodeSize {
 }
 
 /** Errors leave in the middle of the bottom, everything else at the end. */
-function exitOf(edge: Edge, [main, cross]: Spot, size: NodeSize): { corners: Spot[]; start: Spot } {
+function exitOf(
+  edge: Edge,
+  [main, cross]: Spot,
+  size: NodeSize
+): { corners: Spot[]; start: Spot } {
   if (edge.port !== "on_error") {
     return {
       corners: [],
@@ -42,13 +46,24 @@ export function route(edge: Edge, middle: Map<string, Spot>, size: NodeSize) {
   const { corners, start } = exitOf(edge, from, size);
   const end: Spot = [to[0] - size.main / 2, to[1]];
   // Saved places can also put the next node on the wrong side.
-  return { from, to, corners, start, end, back: edge.back || end[0] < start[0] + 10 };
+  return {
+    from,
+    to,
+    corners,
+    start,
+    end,
+    back: edge.back || end[0] < start[0] + 10,
+  };
 }
 
 export type Route = ReturnType<typeof route>;
 
 /** A line to an earlier node, that goes around over a lane. */
-export function lineBack({ corners, start, end }: Route, lane: number, text: ToText): string {
+export function lineBack(
+  { corners, start, end }: Route,
+  lane: number,
+  text: ToText
+): string {
   return rounded(
     [
       ...corners,
@@ -59,16 +74,25 @@ export function lineBack({ corners, start, end }: Route, lane: number, text: ToT
       [end[0] - 24, end[1]],
       end,
     ],
-    text,
+    text
   );
 }
 
 /** A line to a later node, through the lanes on the layers in between. */
-export function lineForward({ corners, start, end }: Route, lanes: Spot[], main: number, text: ToText): string {
+export function lineForward(
+  { corners, start, end }: Route,
+  lanes: Spot[],
+  main: number,
+  text: ToText
+): string {
   const stops: Spot[] = [start];
-  for (const [at, cross] of lanes) stops.push([at - main / 2, cross], [at + main / 2, cross]);
+  for (const [at, cross] of lanes) {
+    stops.push([at - main / 2, cross], [at + main / 2, cross]);
+  }
   stops.push(end);
-  let path = corners.length ? rounded([...corners, start], text) : `M ${text(start)}`;
+  let path = corners.length
+    ? rounded([...corners, start], text)
+    : `M ${text(start)}`;
   for (let index = 1; index < stops.length; index++) {
     const from = stops[index - 1]!;
     const to = stops[index]!;
@@ -86,9 +110,14 @@ export function lineForward({ corners, start, end }: Route, lanes: Spot[], main:
 function rounded(corners: Spot[], text: ToText): string {
   let path = `M ${text(corners[0]!)}`;
   for (let index = 1; index < corners.length - 1; index++) {
-    const [previous, corner, next] = [corners[index - 1]!, corners[index]!, corners[index + 1]!];
+    const [previous, corner, next] = [
+      corners[index - 1]!,
+      corners[index]!,
+      corners[index + 1]!,
+    ];
     const toward = (other: Spot): Spot => {
-      const length = Math.hypot(other[0] - corner[0], other[1] - corner[1]) || 1;
+      const length =
+        Math.hypot(other[0] - corner[0], other[1] - corner[1]) || 1;
       const part = Math.min(10, length / 2) / length;
       return [
         corner[0] + (other[0] - corner[0]) * part,

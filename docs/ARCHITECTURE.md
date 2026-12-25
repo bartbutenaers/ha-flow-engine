@@ -123,6 +123,14 @@ when the flow changes, because the nodes may be different then.
 Noting things may never make a run fail, so everything in there is cut short and turned
 into plain values, and errors are swallowed.
 
+## Errors
+
+An error is a key, such as `no_trigger`, with its text under `exceptions` in the
+translations. The log is in English, Repairs in the language of the system, and the panel in
+that of the person. `describe` in `errors.py` sends all that is needed for it. What Home
+Assistant itself says about a wrong setting has no translation, so that part stays English.
+In those texts, put a value between double quotes: `hassfest` refuses single ones.
+
 ## The panel
 
 - It uses Lit and the colors of the theme. It does not use the components of the Home

@@ -10,8 +10,13 @@ const STEP = { x: 320, y: 116 };
 function newId(config: Settings, taken: object): string {
   const { type, nameOf } = kindFor(config);
   const name = config["alias"] ?? config[type];
-  const words = typeof name === "string" && name ? name : (nameOf?.(config) ?? type);
-  const base = words.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  const words =
+    typeof name === "string" && name ? name : (nameOf?.(config) ?? type);
+  const base = words
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
   return freeId(base || type, taken);
 }
 
@@ -19,20 +24,29 @@ function newId(config: Settings, taken: object): string {
 function freePlace(flow: Flow, behind?: string): Place {
   const places = Object.values(placesOf(flow) ?? {});
   const start = behind && placesOf(flow)?.[behind];
-  let [x, y] = start
+  const [x, top] = start
     ? [start[0] + STEP.x, start[1]]
     : [
         Math.min(0, ...places.map((place) => place[0])),
         Math.max(-STEP.y, ...places.map((place) => place[1])) + STEP.y,
       ];
-  while (places.some((place) => Math.abs(place[0] - x) < 240 && Math.abs(place[1] - y) < 100)) {
+  let y = top;
+  while (
+    places.some(
+      (place) => Math.abs(place[0] - x) < 240 && Math.abs(place[1] - y) < 100
+    )
+  ) {
     y += STEP.y;
   }
   return [x, y];
 }
 
 /** Add a node, connected to the one before it if that has a free place for it. */
-export function addNode(flow: Flow, config: Settings, before?: string): { flow: Flow; id: string } {
+export function addNode(
+  flow: Flow,
+  config: Settings,
+  before?: string
+): { flow: Flow; id: string } {
   const id = newId(config, flow.nodes);
   const node = asNode(kindFor(config).clean?.(config) ?? config, {});
   const nodes = { ...flow.nodes, [id]: node };
@@ -43,9 +57,14 @@ export function addNode(flow: Flow, config: Settings, before?: string): { flow: 
     // Never by itself to what happens after an error or a timeout.
     const usual = portsOf(last).slice(0, kindOf(last).twoSided ? 2 : 1);
     const free = usual.find((port: Port) => !last.links[port]?.length);
-    if (free) nodes[before] = { ...last, links: { ...last.links, [free]: [id] } };
+    if (free) {
+      nodes[before] = { ...last, links: { ...last.links, [free]: [id] } };
+    }
   }
   // Without saved places the drawing arranges all nodes by itself.
-  const layout = flow.layout && { ...flow.layout, [id]: freePlace(flow, behind) };
+  const layout = flow.layout && {
+    ...flow.layout,
+    [id]: freePlace(flow, behind),
+  };
   return { flow: { ...flow, nodes, layout }, id };
 }

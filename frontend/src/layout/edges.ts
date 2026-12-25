@@ -68,7 +68,7 @@ export function markLoops(nodes: FlowNodes, edges: Edge[]): string[] {
 export function layersOf(order: string[], edges: Edge[]): Map<string, number> {
   const layers = new Map(order.map((id) => [id, 0]));
   const forward = edges.filter((edge) => !edge.back);
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     changed = false;
     for (const { from, to } of forward) {
       const wanted = layers.get(from)! + 1;

@@ -1,7 +1,5 @@
 """Where a path of a run is, and what it knows."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from itertools import count

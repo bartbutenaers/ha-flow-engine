@@ -1,7 +1,5 @@
 """The Flows item in the sidebar."""
 
-from __future__ import annotations
-
 import hashlib
 from pathlib import Path
 
@@ -21,8 +19,8 @@ async def async_show_panel(hass: HomeAssistant) -> None:
     if "frontend" not in hass.config.components:
         return
     # Only here, because flows also work without a frontend.
-    from homeassistant.components import panel_custom
-    from homeassistant.components.http import StaticPathConfig
+    from homeassistant.components import panel_custom  # noqa: PLC0415
+    from homeassistant.components.http import StaticPathConfig  # noqa: PLC0415
 
     try:
         script = await hass.async_add_executor_job(_SCRIPT.read_bytes)
@@ -42,7 +40,7 @@ async def async_show_panel(hass: HomeAssistant) -> None:
             module_url=f"{_SCRIPT_URL}?{version}",
             require_admin=True,
         )
-    except Exception:
+    except Exception:  # noqa: BLE001
         LOGGER.exception("The Flows panel cannot be shown, flows do run")
 
 
@@ -50,6 +48,6 @@ def async_hide_panel(hass: HomeAssistant) -> None:
     """Remove the panel."""
     if "frontend" not in hass.config.components:
         return
-    from homeassistant.components import frontend
+    from homeassistant.components import frontend  # noqa: PLC0415
 
     frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)

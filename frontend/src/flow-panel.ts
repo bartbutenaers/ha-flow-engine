@@ -35,7 +35,9 @@ export class FlowPanel extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     clearTimeout(this._timer);
-    for (const done of this._unsubscribe) done.then((stop) => stop()).catch(() => undefined);
+    for (const done of this._unsubscribe) {
+      done.then((stop) => stop()).catch(() => undefined);
+    }
     this._unsubscribe = [];
   }
 
@@ -55,6 +57,8 @@ export class FlowPanel extends LitElement {
       // The result of the last run is in the list.
       connection.subscribeMessage(soon, { type: "flow/subscribe" }),
     ];
+    // For what goes wrong, see `errorText`. Not loaded on other pages.
+    void this.hass.loadBackendTranslation?.("exceptions");
     void this._load();
   }
 
@@ -68,6 +72,7 @@ export class FlowPanel extends LitElement {
     const old = changed.get("hass");
     return (
       !old ||
+      old.localize !== this.hass.localize ||
       old.language !== this.hass.language ||
       !this._data ||
       this._data.flows.some((flow) => this._changed(old, flow))
@@ -78,7 +83,9 @@ export class FlowPanel extends LitElement {
     try {
       const data = await this.hass.callWS<FlowList>({ type: "flow/list" });
       // Keep what did not change, so a drawing stays as the person left it.
-      const known = new Map(this._data?.flows.map((flow) => [flow.flow_id, flow]));
+      const known = new Map(
+        this._data?.flows.map((flow) => [flow.flow_id, flow])
+      );
       for (const flow of data.flows) {
         const old = known.get(flow.flow_id);
         if (old && JSON.stringify(old.nodes) === JSON.stringify(flow.nodes)) {
@@ -88,7 +95,7 @@ export class FlowPanel extends LitElement {
       this._data = data;
       this._error = undefined;
     } catch (err) {
-      this._error = errorText(err);
+      this._error = errorText(err, this.hass);
     }
   }
 
@@ -104,7 +111,15 @@ export class FlowPanel extends LitElement {
 
   protected override updated(): void {
     const open = this._open;
-    if (!this._data || !open || open === "-" || open === this._gone || this._find(open)) return;
+    if (
+      !this._data ||
+      !open ||
+      open === "-" ||
+      open === this._gone ||
+      this._find(open)
+    ) {
+      return;
+    }
     // It can be one that was just added.
     void this._load().then(() => {
       if (!this._find(open)) this._gone = open;
@@ -130,7 +145,12 @@ export class FlowPanel extends LitElement {
   static override styles = css`
     :host {
       display: block;
-      height: calc(100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px));
+      height: calc(
+        100dvh - var(--safe-area-inset-top, 0px) - var(
+            --safe-area-inset-bottom,
+            0px
+          )
+      );
       overflow: auto;
       background: var(--primary-background-color, #fafafa);
     }

@@ -11,19 +11,32 @@ const MARGIN = 24;
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2;
 
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+const clamp = (value: number, low: number, high: number) =>
+  Math.min(high, Math.max(low, value));
 
 /** Show the drawing, and all of it if asked, however small that gets. */
-export function fit(space: Size, drawing: Drawing, start: Point, narrow: boolean, all: boolean): View {
+export function fit(
+  space: Size,
+  drawing: Drawing,
+  start: Point,
+  narrow: boolean,
+  all: boolean
+): View {
   const { width, height } = space;
   const whole = Math.min(
     (width - 2 * MARGIN) / drawing.width,
-    (height - 2 * MARGIN) / drawing.height,
+    (height - 2 * MARGIN) / drawing.height
   );
   // Rather start at the triggers than make everything too small to read.
   const zoom = clamp(whole, all ? MIN_ZOOM : 0.85, 1);
   // What does not fit starts at the beginning, or has the trigger in the middle.
-  const place = (room: number, size: number, first: boolean, at: number, half: number) => {
+  const place = (
+    room: number,
+    size: number,
+    first: boolean,
+    at: number,
+    half: number
+  ) => {
     if (size * zoom <= room - 2 * MARGIN) return (room - size * zoom) / 2;
     return first ? MARGIN : room / 2 - (at + half) * zoom;
   };
@@ -35,20 +48,31 @@ export function fit(space: Size, drawing: Drawing, start: Point, narrow: boolean
 }
 
 /** Zoom, while the given point stays where it is. */
-export function zoomAt({ x: left, y: top, zoom }: View, factor: number, { x, y }: Point): View {
+export function zoomAt(
+  { x: left, y: top, zoom }: View,
+  factor: number,
+  { x, y }: Point
+): View {
   const next = clamp(zoom * factor, MIN_ZOOM, MAX_ZOOM);
   const scale = next / zoom;
   return { x: x - (x - left) * scale, y: y - (y - top) * scale, zoom: next };
 }
 
 /** The place in the drawing that is in the middle of the screen. */
-export const middleOf = ({ x, y, zoom }: View, { width, height }: Size): Point => ({
+export const middleOf = (
+  { x, y, zoom }: View,
+  { width, height }: Size
+): Point => ({
   x: (width / 2 - x) / zoom,
   y: (height / 2 - y) / zoom,
 });
 
 /** Bring a place in the drawing to the middle of the screen. */
-export const centerOn = ({ zoom }: View, { x, y }: Point, { width, height }: Size): View => ({
+export const centerOn = (
+  { zoom }: View,
+  { x, y }: Point,
+  { width, height }: Size
+): View => ({
   x: width / 2 - x * zoom,
   y: height / 2 - y * zoom,
   zoom,

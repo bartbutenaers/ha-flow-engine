@@ -17,7 +17,7 @@ export class FlowCards<Context> extends LitElement {
     const { context } = this;
     // Every card keeps its own place, or Lit would mix up what is filled in.
     return this.cards.map((card) =>
-      (card.shows?.(context) ?? true) ? card.render(context) : nothing,
+      (card.shows?.(context) ?? true) ? card.render(context) : nothing
     );
   }
 

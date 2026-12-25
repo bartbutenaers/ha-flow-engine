@@ -1,9 +1,6 @@
 """Read and write flows.yaml. All of it runs in the executor."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
-import os
 from pathlib import Path
 from typing import Any
 
@@ -12,24 +9,24 @@ from homeassistant.util import yaml as yaml_util
 from homeassistant.util.file import write_utf8_file_atomic
 
 from .const import FLOWS_FILE
-from .errors import FlowConfigError
+from .errors import FlowConfigError, FlowEditError
 from .secret_guard import refuse_secrets
 
 
 def load_flows_file(config_dir: str) -> list[Any]:
     """Read flows.yaml."""
-    path = os.path.join(config_dir, FLOWS_FILE)
+    path = Path(config_dir) / FLOWS_FILE
     # Normal for somebody who has no flows yet.
-    if not os.path.exists(path):
+    if not path.exists():
         return []
     try:
         data = yaml_util.load_yaml(path, yaml_util.Secrets(Path(config_dir)))
     except (HomeAssistantError, OSError) as err:
-        raise FlowConfigError(f"{FLOWS_FILE} cannot be read: {err}") from err
+        raise FlowConfigError("file_unreadable", file=FLOWS_FILE, error=err) from err
     if not data:
         return []
     if not isinstance(data, list):
-        raise FlowConfigError(f"{FLOWS_FILE} must contain a list of flows")
+        raise FlowConfigError("file_not_a_list", file=FLOWS_FILE)
     return data
 
 
@@ -38,7 +35,7 @@ def to_yaml(flow: Mapping[str, Any]) -> str:
     text = yaml_util.dump([flow])
     # Better refuse than add a flow that does something else.
     if yaml_util.parse_yaml(text) != [flow]:
-        raise HomeAssistantError("This cannot be written as YAML")
+        raise FlowEditError("not_yaml")
     return text
 
 
@@ -50,7 +47,7 @@ def append_flow(config_dir: str, flow: Mapping[str, Any]) -> None:
     path = Path(config_dir) / FLOWS_FILE
     present = load_flows_file(config_dir)
     if any(isinstance(item, dict) and item.get("id") == flow["id"] for item in present):
-        raise HomeAssistantError(f"There is already a flow with id {flow['id']}")
+        raise FlowEditError("id_taken", flow=flow["id"])
 
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     if not present:
@@ -78,9 +75,7 @@ def write_flows(config_dir: str, text: str, wanted: list[Any]) -> None:
         draft.unlink(missing_ok=True)
     # Without flows only comments are left, which is nothing at all.
     if (result or []) != wanted:
-        raise HomeAssistantError(
-            f"{FLOWS_FILE} is written in a way that the panel cannot change"
-        )
+        raise FlowEditError("file_too_special", file=FLOWS_FILE)
     before = path.read_text(encoding="utf-8") if path.exists() else ""
     refuse_secrets(config_dir, before, text)
     # Atomic, so a crash can never leave half a file.

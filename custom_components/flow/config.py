@@ -8,19 +8,12 @@ or an action). The only additions are the keys that connect nodes:
 - ``on_error`` is taken when an action fails, ``else`` when a wait takes too long
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 import logging
 import re
 from typing import Any
 
-from homeassistant.const import (
-    CONF_ALIAS,
-    CONF_ENABLED,
-    CONF_ID,
-    CONF_MODE,
-)
+from homeassistant.const import CONF_ALIAS, CONF_ENABLED, CONF_ID, CONF_MODE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -113,7 +106,7 @@ def _targets(node_id: str, key: str, value: Any) -> list[str]:
         return []
     values = value if isinstance(value, list) else [value]
     if not all(isinstance(item, str) for item in values):
-        raise FlowConfigError(f"Node '{node_id}': '{key}' must hold node ids")
+        raise FlowConfigError("targets_not_ids", node=node_id, key=key)
     # A target that is there twice would also run twice.
     return list(dict.fromkeys(values))
 
@@ -121,18 +114,13 @@ def _targets(node_id: str, key: str, value: Any) -> list[str]:
 async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node:
     """Validate one node."""
     if isinstance(node_id, bool):
-        raise FlowConfigError(
-            "YAML reads a node id like on, off, yes or no as true or false,"
-            " choose another id"
-        )
+        raise FlowConfigError("node_id_is_boolean")
     raw_id = node_id
     node_id = str(node_id)
     if not _NODE_ID.match(node_id):
-        raise FlowConfigError(
-            f"Node id '{node_id}' may only hold lowercase letters, digits and _"
-        )
+        raise FlowConfigError("node_id_invalid", node=node_id)
     if not isinstance(raw, dict):
-        raise FlowConfigError(f"Node '{node_id}' must hold settings")
+        raise FlowConfigError("node_empty", node=node_id)
 
     # A copy, because `raw` is compared with the file later on.
     config = dict(raw)
@@ -145,21 +133,27 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
     allowed = kind.links_of(config)
     for key in links:
         if key not in allowed:
-            use = " and ".join(f"'{item}'" for item in allowed) or "no connections"
+            if not allowed:
+                raise FlowConfigError("no_links_allowed", node=node_id, type=kind.name)
+            names = ", ".join(f'"{item}"' for item in allowed)
             raise FlowConfigError(
-                f"Node '{node_id}' is a {kind.name}: use {use}, not '{key}'"
+                "link_not_allowed",
+                node=node_id,
+                type=kind.name,
+                allowed=names,
+                key=key,
             )
 
     enabled = config.get(CONF_ENABLED, True)
     if not isinstance(enabled, bool):
-        raise FlowConfigError(f"Node '{node_id}': 'enabled' must be true or false")
+        raise FlowConfigError("enabled_not_boolean", node=node_id)
 
     try:
         validated = await kind.async_validate(hass, node_id, config, links)
     except FlowConfigError:
         raise
     except (probatio.Invalid, HomeAssistantError, ValueError) as err:
-        raise FlowConfigError(f"Node '{node_id}': {err}") from err
+        raise FlowConfigError("node_invalid", node=node_id, error=err) from err
     return Node(
         id=node_id,
         key=raw_id,
@@ -191,7 +185,7 @@ async def async_parse_flow(hass: HomeAssistant, raw: Any) -> FlowConfig:
     try:
         data = _FLOW_SCHEMA(raw)
     except probatio.Invalid as err:
-        raise FlowConfigError(str(err)) from err
+        raise FlowConfigError("flow_invalid", error=err) from err
 
     nodes: dict[str, Node] = {}
     for node_id, node_raw in data[CONF_FLOW].items():
@@ -201,14 +195,9 @@ async def async_parse_flow(hass: HomeAssistant, raw: Any) -> FlowConfig:
     for node in nodes.values():
         for target in node.targets:
             if target not in nodes:
-                raise FlowConfigError(
-                    f"Node '{node.id}' leads to '{target}', which does not exist"
-                )
+                raise FlowConfigError("target_missing", node=node.id, target=target)
             if nodes[target].kind.starts:
-                raise FlowConfigError(
-                    f"Node '{node.id}' leads to '{target}',"
-                    " but a trigger can only start a flow"
-                )
+                raise FlowConfigError("target_is_trigger", node=node.id, target=target)
 
     reachable = _reachable(nodes)
     flow = FlowConfig(
@@ -225,7 +214,7 @@ async def async_parse_flow(hass: HomeAssistant, raw: Any) -> FlowConfig:
         reachable=reachable,
     )
     if not flow.triggers:
-        raise FlowConfigError("The flow has no trigger")
+        raise FlowConfigError("no_trigger")
 
     used = {node.id for node in flow.triggers}
     for node in flow.triggers:

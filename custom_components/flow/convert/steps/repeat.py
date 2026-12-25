@@ -1,16 +1,14 @@
 """`repeat`: a loop, which is a connection back."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from ...const import CONF_ELSE, CONF_THEN
-from ..common import ConvertError, as_list
-from ..graph import End
+from custom_components.flow.const import CONF_ELSE, CONF_THEN
+from custom_components.flow.convert.common import ConvertError, as_list
+from custom_components.flow.convert.graph import End
 
 if TYPE_CHECKING:
-    from ..converter import Converter
+    from custom_components.flow.convert.converter import Converter
 
 type _Loop = Callable[[Converter, dict[str, Any], dict[str, Any], list[End]], list[End]]
 
@@ -24,7 +22,7 @@ def convert_repeat(
     name = {"alias": step["alias"]} if step.get("alias") else {}
     convert = next((loop for key, loop in _LOOPS.items() if key in repeat), None)
     if convert is None:
-        raise ConvertError("An unknown kind of 'repeat'")
+        raise ConvertError("convert_repeat")
     return convert(converter, repeat, name, ends)
 
 
@@ -54,7 +52,7 @@ def _convert_while(
     """Check first, then do the steps."""
     conditions = as_list(repeat["while"])
     if not conditions:
-        raise ConvertError("A 'while' without conditions")
+        raise ConvertError("convert_while")
     # Only count when something looks at it, or has a count of its own.
     if "repeat" in str(repeat):
         head = _add_counter(converter, None, name, ends)

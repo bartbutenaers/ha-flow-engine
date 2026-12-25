@@ -10,5 +10,6 @@ export const remove: Action<EditContext> = {
   shortcuts: ["delete", "backspace"],
   danger: true,
   enabled: ({ selected }) => selected.length > 0,
-  run: ({ session, draft, selected }) => session.change(removeNodes(draft, selected)),
+  run: ({ session, draft, selected }) =>
+    session.change(removeNodes(draft, selected)),
 };

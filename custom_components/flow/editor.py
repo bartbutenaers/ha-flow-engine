@@ -4,8 +4,6 @@ Only the settings that changed are written again. All other text stays as somebo
 wrote it, with comments and ``!secret``.
 """
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from hashlib import sha256
 import json
@@ -13,13 +11,12 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.const import CONF_ALIAS, CONF_ID
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.util import slugify
-from homeassistant.util import yaml as yaml_util
+from homeassistant.util import slugify, yaml as yaml_util
 import yaml
 
 from .config import LINKS, FlowConfig
 from .const import CONF_FLOW, CONF_LAYOUT, DOMAIN, FLOWS_FILE
+from .errors import FlowEditError
 from .flows_file import append_flow, load_flows_file, write_flows
 from .yaml_text import (
     Edit,
@@ -77,7 +74,7 @@ def new_flow(
 def _without_fixed(properties: Mapping[str, Any]) -> Mapping[str, Any]:
     """Check that nobody changes the id, or the nodes in another way."""
     if found := _FIXED & set(properties):
-        raise HomeAssistantError(f"Not a property: {', '.join(sorted(found))}")
+        raise FlowEditError("not_a_property", names=", ".join(sorted(found)))
     return properties
 
 
@@ -120,9 +117,7 @@ def _change_node(
     """Return the settings and connections of one node."""
     result = dict(change.get("settings", settings_of(before)))
     if found := [key for key in LINKS if key in result]:
-        raise HomeAssistantError(
-            f"Node '{node_id}': draw a connection instead of writing '{found[0]}'"
-        )
+        raise FlowEditError("link_in_settings", node=node_id, key=found[0])
     for key in LINKS:
         targets = change["links"].get(key, [])
         if targets == links.get(key, []):
@@ -150,7 +145,7 @@ def save_flow(config_dir: str, old: dict[str, Any], new: dict[str, Any] | None) 
     """
     present = load_flows_file(config_dir)
     if old not in present:
-        raise HomeAssistantError(f"{FLOWS_FILE} was changed, reload it first")
+        raise FlowEditError("file_changed", file=FLOWS_FILE)
     index = present.index(old)
     text = (Path(config_dir) / FLOWS_FILE).read_text(encoding="utf-8")
     try:
@@ -163,9 +158,7 @@ def save_flow(config_dir: str, old: dict[str, Any], new: dict[str, Any] | None) 
                 text = apply(text, edits)
     except (AttributeError, IndexError, TypeError, ValueError, yaml.YAMLError) as err:
         # Such as a part that is in another file.
-        raise HomeAssistantError(
-            f"{FLOWS_FILE} is written in a way that the panel cannot change"
-        ) from err
+        raise FlowEditError("file_too_special", file=FLOWS_FILE) from err
     changed = [new] if new else []
     write_flows(config_dir, text, [*present[:index], *changed, *present[index + 1 :]])
 
@@ -183,7 +176,7 @@ def _setting_edits(
     pairs = zip(_nodes_of(item).value, old[CONF_FLOW].items(), strict=True)
     for (_, node), (node_key, before) in pairs:
         after = new[CONF_FLOW].get(node_key, before)
-        if changes := _changes(node, before, after, f"Node '{node_key}'"):
+        if changes := _changes(node, before, after, node_key):
             edits += mapping_edits(text, node, changes)
     return edits
 
@@ -192,12 +185,15 @@ def _property_edits(
     text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
 ) -> list[Edit]:
     """Return where to write other properties. Above the nodes, to find them easily."""
-    changes = _changes(item, properties_of(old), properties_of(new), "The flow")
+    changes = _changes(item, properties_of(old), properties_of(new))
     return mapping_edits(text, item, changes, CONF_FLOW) if changes else []
 
 
 def _changes(
-    mapping: yaml.Node, before: Mapping[str, Any], after: Mapping[str, Any], name: str
+    mapping: yaml.Node,
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    node_id: str | None = None,
 ) -> dict[str, str | None]:
     """Return the text for every key that is different, or nothing to remove it."""
     changes = {
@@ -208,10 +204,10 @@ def _changes(
     for key, value in mapping.value:
         if changes.get(key.value) and is_elsewhere(value):
             # Written here, a secret would become readable.
-            raise HomeAssistantError(
-                f"{name}: '{key.value}' uses !secret or another file,"
-                f" change it in {FLOWS_FILE}"
-            )
+            values = {"key": key.value, "file": FLOWS_FILE}
+            if node_id is None:
+                raise FlowEditError("property_elsewhere", **values)
+            raise FlowEditError("node_setting_elsewhere", node=node_id, **values)
     return changes
 
 

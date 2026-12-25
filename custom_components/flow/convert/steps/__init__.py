@@ -4,8 +4,6 @@ A step with another keyword is copied as it is, so a step that is new in Home As
 works without a change here.
 """
 
-from __future__ import annotations
-
 from .base import StepConverter, block
 from .choose import convert_choose
 from .conversation_response import convert_conversation_response

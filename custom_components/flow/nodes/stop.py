@@ -1,11 +1,14 @@
 """The end of the whole run, other paths included."""
 
-from __future__ import annotations
+from typing import override
 
-from ..const import CONF_STOP, LOGGER
-from ..errors import FlowError, StopRun
-from ..path import Path
-from ..run_log import Outcome, Step
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.flow.const import CONF_STOP, LOGGER
+from custom_components.flow.errors import FlowError, StopRun
+from custom_components.flow.path import Path
+from custom_components.flow.run_log import Outcome, Step
+
 from .base import NodeKind
 
 
@@ -17,12 +20,13 @@ class StopNode(NodeKind):
     settings = ("error",)
     links = ()
 
+    @override
     def run(self, path: Path, step: Step) -> str:
         """Stop the run."""
         reason = self.node.config.get(CONF_STOP) or "no reason given"
         if self.node.config.get("error"):
-            step.finish(Outcome.ERROR, str(reason))
-            raise FlowError(f"{reason} (node '{self.node.id}')")
+            step.finish(Outcome.ERROR, HomeAssistantError(str(reason)))
+            raise FlowError("stopped_with_error", reason=reason, node=self.node.id)
         LOGGER.debug("Flow '%s' stopped: %s", self.flow.alias, reason)
         step.finish(Outcome.STOPPED)
         raise StopRun

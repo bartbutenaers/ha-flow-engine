@@ -12,6 +12,7 @@ export const variables: NodeKind = {
   matches: (config) => "variables" in config && !("action" in config),
   ports: () => ["next", "on_error"],
   editor: "action",
-  describe: (_hass, config) => Object.keys(config["variables"] ?? {}).join(", "),
+  describe: (_hass, config) =>
+    Object.keys(config["variables"] ?? {}).join(", "),
   explain: (hass, _node, step) => explainStep(hass, step),
 };

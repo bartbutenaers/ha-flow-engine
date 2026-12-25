@@ -37,7 +37,9 @@ export class FlowMinimap extends LitElement {
   /** The place of the pointer in the drawing. */
   private _at(event: PointerEvent): Point {
     const matrix = this._svg.getScreenCTM()!.inverse();
-    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
+    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+      matrix
+    );
     return { x, y };
   }
 
@@ -47,8 +49,11 @@ export class FlowMinimap extends LitElement {
     this._svg.setPointerCapture(event.pointerId);
     const at = this._at(event);
     const middle = middleOf(this.view, this.size);
-    const inside = event.target instanceof Element && event.target.matches(".frame");
-    this._grip = inside ? { x: middle.x - at.x, y: middle.y - at.y } : { x: 0, y: 0 };
+    const inside =
+      event.target instanceof Element && event.target.matches(".frame");
+    this._grip = inside
+      ? { x: middle.x - at.x, y: middle.y - at.y }
+      : { x: 0, y: 0 };
     this._drag(event);
   }
 
@@ -66,19 +71,35 @@ export class FlowMinimap extends LitElement {
   protected override render() {
     const { drawing, view, size } = this;
     if (!drawing.width) return nothing;
-    const box = [-MARGIN, -MARGIN, drawing.width + 2 * MARGIN, drawing.height + 2 * MARGIN];
+    const box = [
+      -MARGIN,
+      -MARGIN,
+      drawing.width + 2 * MARGIN,
+      drawing.height + 2 * MARGIN,
+    ];
     // Hidden for a screen reader: with Tab, the nodes themselves come into view.
     return html`
-      <div class="card" title=${text(this.language, "minimap_help")} aria-hidden="true">
-        <svg viewBox=${box.join(" ")}
+      <div
+        class="card"
+        title=${text(this.language, "minimap_help")}
+        aria-hidden="true"
+      >
+        <svg
+          viewBox=${box.join(" ")}
           @pointerdown=${this._down}
           @pointermove=${this._drag}
           @pointerup=${this._up}
-          @pointercancel=${this._up}>
+          @pointercancel=${this._up}
+        >
           ${drawing.links.map(({ path }) => svg`<path d=${path}></path>`)}
           ${[...drawing.nodes].map(([id, place]) => this._node(id, place))}
-          <rect class="frame" x=${-view.x / view.zoom} y=${-view.y / view.zoom}
-            width=${size.width / view.zoom} height=${size.height / view.zoom}></rect>
+          <rect
+            class="frame"
+            x=${-view.x / view.zoom}
+            y=${-view.y / view.zoom}
+            width=${size.width / view.zoom}
+            height=${size.height / view.zoom}
+          ></rect>
         </svg>
       </div>
     `;

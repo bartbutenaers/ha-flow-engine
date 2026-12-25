@@ -3,7 +3,10 @@ import { test } from "node:test";
 
 import { addNode } from "../src/edit/changes/add.ts";
 import { copyNodes, pasteNodes } from "../src/edit/changes/copy.ts";
-import { disconnectNodes, isConnected } from "../src/edit/changes/disconnect.ts";
+import {
+  disconnectNodes,
+  isConnected,
+} from "../src/edit/changes/disconnect.ts";
 import { alignNodes } from "../src/edit/changes/move.ts";
 import { removeNodes } from "../src/edit/changes/remove.ts";
 import { changeNode } from "../src/edit/changes/settings.ts";
@@ -33,7 +36,10 @@ test("a new node goes behind the chosen one, on the side that is free", () => {
   assert.deepEqual(next.nodes["dark"]!.links, { then: ["on"], else: [id] });
   // Not on top of the node that is there already.
   assert.deepEqual(next.layout![id], [640, 116]);
-  assert.equal(addNode(next, { action: "light.turn_on" }).id, "light_turn_on_2");
+  assert.equal(
+    addNode(next, { action: "light.turn_on" }).id,
+    "light_turn_on_2"
+  );
   assert.equal(addNode(flow, { delay: 5 }).id, "delay");
   assert.equal(addNode(flow, { alias: "É, on!", delay: 5 }).id, "on_2");
   assert.deepEqual(flow.nodes["dark"]!.links, { then: ["on"] });
@@ -48,7 +54,9 @@ test("a new node is only tied when that is sure to be meant", () => {
 });
 
 test("the steps inside a loop are not kept, they are nodes here", () => {
-  const { flow: next, id } = addNode(flow, { repeat: { count: 2, sequence: [] } });
+  const { flow: next, id } = addNode(flow, {
+    repeat: { count: 2, sequence: [] },
+  });
   assert.deepEqual(next.nodes[id]!.config, { repeat: { count: 2 } });
 });
 
@@ -58,7 +66,10 @@ test("other settings keep the connections that are still possible", () => {
   next.nodes["on"]!.links.else = ["dark"];
   next = changeNode(next, "on", { wait_template: "x" });
   assert.deepEqual(next.nodes["on"]!.links, { on_error: ["on", "dark"] });
-  assert.equal(changeNode(flow, "on", { delay: 1, enabled: false }).nodes["on"]!.enabled, false);
+  assert.equal(
+    changeNode(flow, "on", { delay: 1, enabled: false }).nodes["on"]!.enabled,
+    false
+  );
 });
 
 test("a node that is removed leaves nothing behind", () => {
@@ -86,7 +97,10 @@ test("copies are tied to each other, and not to the rest", () => {
 
 test("nodes that were cut come back as they were", () => {
   const part = copyNodes(flow, ["dark", "on"]);
-  const { flow: next, ids } = pasteNodes(removeNodes(flow, ["dark", "on"]), part);
+  const { flow: next, ids } = pasteNodes(
+    removeNodes(flow, ["dark", "on"]),
+    part
+  );
   assert.deepEqual(ids, ["dark", "on"]);
   assert.deepEqual(next.nodes["dark"], flow.nodes["dark"]);
   assert.deepEqual(next.layout, flow.layout);
@@ -109,9 +123,20 @@ test("connections are removed on both sides", () => {
 });
 
 test("align moves nodes in one direction", () => {
-  const uneven = { ...flow, layout: { start: [0, 40], dark: [320, 0], on: [640, 90] } } as Flow;
+  const uneven = {
+    ...flow,
+    layout: { start: [0, 40], dark: [320, 0], on: [640, 90] },
+  } as Flow;
   const top = alignNodes(uneven, ["start", "on"], "y", Math.min);
-  assert.deepEqual(top.layout, { start: [0, 40], dark: [320, 0], on: [640, 40] });
+  assert.deepEqual(top.layout, {
+    start: [0, 40],
+    dark: [320, 0],
+    on: [640, 40],
+  });
   const right = alignNodes(uneven, ["start", "dark"], "x", Math.max);
-  assert.deepEqual(right.layout, { start: [320, 40], dark: [320, 0], on: [640, 90] });
+  assert.deepEqual(right.layout, {
+    start: [320, 40],
+    dark: [320, 0],
+    on: [640, 90],
+  });
 });

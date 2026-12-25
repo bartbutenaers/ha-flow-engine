@@ -53,5 +53,154 @@
       "name": "Reload",
       "description": "Reads the flows again. Flows that did not change keep running."
     }
+  },
+  "exceptions": {
+    "targets_not_ids": {
+      "message": "Node \"{node}\": \"{key}\" must hold node ids"
+    },
+    "node_id_is_boolean": {
+      "message": "YAML reads a node id like on, off, yes or no as true or false, choose another id"
+    },
+    "node_id_invalid": {
+      "message": "Node id \"{node}\" may only hold lowercase letters, digits and _"
+    },
+    "node_empty": {
+      "message": "Node \"{node}\" must hold settings"
+    },
+    "link_not_allowed": {
+      "message": "Node \"{node}\" is a {type}: it can have {allowed}, not \"{key}\""
+    },
+    "enabled_not_boolean": {
+      "message": "Node \"{node}\": \"enabled\" must be true or false"
+    },
+    "node_invalid": {
+      "message": "Node \"{node}\": {error}"
+    },
+    "flow_invalid": {
+      "message": "The settings of the flow are not right: {error}"
+    },
+    "target_missing": {
+      "message": "Node \"{node}\" leads to \"{target}\", which does not exist"
+    },
+    "target_is_trigger": {
+      "message": "Node \"{node}\" leads to \"{target}\", but a trigger can only start a flow"
+    },
+    "no_trigger": {
+      "message": "The flow has no trigger"
+    },
+    "double_id": {
+      "message": "This id is used more than once"
+    },
+    "unknown_flow": {
+      "message": "There is no flow \"{flow}\""
+    },
+    "changed_meanwhile": {
+      "message": "The flow was changed in the meantime"
+    },
+    "file_unreadable": {
+      "message": "{file} cannot be read: {error}"
+    },
+    "file_not_a_list": {
+      "message": "{file} must contain a list of flows"
+    },
+    "not_yaml": {
+      "message": "This cannot be written as YAML"
+    },
+    "id_taken": {
+      "message": "There is already a flow with id \"{flow}\""
+    },
+    "file_too_special": {
+      "message": "{file} is written in a way that the panel cannot change"
+    },
+    "file_changed": {
+      "message": "{file} was changed, reload it first"
+    },
+    "secret_readable": {
+      "message": "This uses the secret \"{secret}\", which would become readable in {file}"
+    },
+    "not_a_property": {
+      "message": "Not a property: {names}"
+    },
+    "link_in_settings": {
+      "message": "Node \"{node}\": draw a connection instead of writing \"{key}\""
+    },
+    "node_setting_elsewhere": {
+      "message": "Node \"{node}\": \"{key}\" uses !secret or another file, change it in {file}"
+    },
+    "property_elsewhere": {
+      "message": "\"{key}\" of the flow uses !secret or another file, change it in {file}"
+    },
+    "trigger_needed": {
+      "message": "{entity} has more than one trigger, pass one as \"node\": {triggers}"
+    },
+    "trigger_unknown": {
+      "message": "{entity} has no trigger \"{node}\", it has: {triggers}"
+    },
+    "condition_loop": {
+      "message": "There is a loop of only conditions"
+    },
+    "too_many_steps": {
+      "message": "Stopped after {count} steps, is there an endless loop? Raise max_steps if this is intended"
+    },
+    "unknown_settings": {
+      "message": "Node \"{node}\": unknown setting {names}"
+    },
+    "node_failed": {
+      "message": "Node \"{node}\" failed: {error}"
+    },
+    "stopped_with_error": {
+      "message": "{reason} (node \"{node}\")"
+    },
+    "one_trigger": {
+      "message": "Node \"{node}\" must hold exactly one trigger"
+    },
+    "else_needs_timeout": {
+      "message": "Node \"{node}\": \"else\" needs a \"timeout\""
+    },
+    "for_each_not_a_list": {
+      "message": "Node \"{node}\": \"for_each\" must be a list"
+    },
+    "tree_not_supported": {
+      "message": "Node \"{node}\": \"{key}\" is not supported, connect separate nodes instead"
+    },
+    "convert_blueprint": {
+      "message": "The blueprint is not filled in"
+    },
+    "convert_unknown": {
+      "message": "Unknown setting: {names}"
+    },
+    "convert_not_loaded": {
+      "message": "Home Assistant could not load this automation"
+    },
+    "convert_missing": {
+      "message": "There is no automation {entity}"
+    },
+    "convert_repeat": {
+      "message": "An unknown kind of \"repeat\""
+    },
+    "convert_while": {
+      "message": "A \"while\" without conditions"
+    },
+    "convert_continue_on_error": {
+      "message": "\"continue_on_error\" on \"{key}\""
+    },
+    "convert_conversation": {
+      "message": "\"set_conversation_response\""
+    },
+    "convert_enabled": {
+      "message": "A template for \"enabled\""
+    },
+    "convert_stop": {
+      "message": "\"stop\" with a \"response_variable\""
+    },
+    "convert_no_trigger": {
+      "message": "There is no trigger"
+    },
+    "too_many_paths": {
+      "message": "Stopped, more than {count} paths run at the same time. Is there a loop that keeps splitting? It was at node \"{node}\""
+    },
+    "no_links_allowed": {
+      "message": "Node \"{node}\" is a {type}: nothing can come after it"
+    }
   }
 }

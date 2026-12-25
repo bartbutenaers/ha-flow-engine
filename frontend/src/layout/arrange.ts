@@ -27,10 +27,16 @@ function settle(layer: Item[], wanted: number[]): void {
     return cross;
   });
   const shift = mean(placed.map((cross, index) => wanted[index]! - cross));
-  layer.forEach((item, index) => (item.cross = placed[index]! + shift));
+  layer.forEach((item, index) => {
+    item.cross = placed[index]! + shift;
+  });
 }
 
-export function arrange(nodes: FlowNodes, edges: Edge[], nodeSize: number): Map<string, Item> {
+export function arrange(
+  nodes: FlowNodes,
+  edges: Edge[],
+  nodeSize: number
+): Map<string, Item> {
   const order = markLoops(nodes, edges);
   const layerOf = layersOf(order, edges);
   const items = new Map<string, Item>();
@@ -48,8 +54,13 @@ export function arrange(nodes: FlowNodes, edges: Edge[], nodeSize: number): Map<
     if (edge.back) return;
     let previous = edge.from;
     // What goes wrong is drawn lower, so the lines cross less.
-    const pull = Math.sign(SIDE[edge.port]) * (edge.port === "on_error" ? 2 : 1);
-    for (let layer = layerOf.get(edge.from)! + 1; layer < layerOf.get(edge.to)!; layer++) {
+    const pull =
+      Math.sign(SIDE[edge.port]) * (edge.port === "on_error" ? 2 : 1);
+    for (
+      let layer = layerOf.get(edge.from)! + 1;
+      layer < layerOf.get(edge.to)!;
+      layer++
+    ) {
       const id = `#${index}.${layer}`;
       add(id, layer, LANE_SIZE);
       edge.via.push(id);
@@ -66,7 +77,12 @@ export function arrange(nodes: FlowNodes, edges: Edge[], nodeSize: number): Map<
     sources.set(to, [...(sources.get(to) ?? []), [from, pull]]);
   }
 
-  for (const layer of layers) settle(layer, layer.map((_, index) => index));
+  for (const layer of layers) {
+    settle(
+      layer,
+      layer.map((_, index) => index)
+    );
+  }
   for (let sweep = 0; sweep < SWEEPS; sweep++) {
     const down = sweep % 2 === 0;
     const links = down ? sources : targets;
@@ -76,13 +92,17 @@ export function arrange(nodes: FlowNodes, edges: Edge[], nodeSize: number): Map<
         if (!near) return item.cross;
         return mean(
           near.map(
-            ([id, pull]) => items.get(id)!.cross + (down ? 1 : -1) * pull * (nodeSize / 2),
-          ),
+            ([id, pull]) =>
+              items.get(id)!.cross + (down ? 1 : -1) * pull * (nodeSize / 2)
+          )
         );
       };
       const wishes = new Map(layer.map((item) => [item, wish(item)]));
       layer.sort((a, b) => wishes.get(a)! - wishes.get(b)!);
-      settle(layer, layer.map((item) => wishes.get(item)!));
+      settle(
+        layer,
+        layer.map((item) => wishes.get(item)!)
+      );
     }
   }
   return items;

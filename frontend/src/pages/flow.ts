@@ -23,7 +23,11 @@ const isNew = (path: string) => path === `/${PATHS.new}`;
 export const flowPage: Page = {
   shows: ({ path, flow }) => isNew(path) || Boolean(flow),
   render: ({ hass, base, narrow, path, flow }) => html`
-    <flow-view .hass=${hass} .flow=${isNew(path) ? NEW_FLOW : flow} .base=${base}
-      .narrow=${narrow}></flow-view>
+    <flow-view
+      .hass=${hass}
+      .flow=${isNew(path) ? NEW_FLOW : flow}
+      .base=${base}
+      .narrow=${narrow}
+    ></flow-view>
   `,
 };

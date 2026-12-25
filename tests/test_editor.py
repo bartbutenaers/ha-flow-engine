@@ -1,9 +1,11 @@
 """Tests for changing the connections and places of a flow in flows.yaml."""
 
+from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from homeassistant.components.websocket_api import ERR_NOT_FOUND
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HomeAssistant
 from homeassistant.util import yaml as yaml_util
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -17,6 +19,7 @@ from test_panel import ask, runs
 from custom_components.flow import websocket_api as api
 from custom_components.flow.const import DATA_MANAGER, DOMAIN
 from custom_components.flow.editor import save_flow
+from custom_components.flow.errors import FlowEditError
 from custom_components.flow.flows_file import load_flows_file
 
 FILE = """# My flows
@@ -59,7 +62,7 @@ FILE = """# My flows
 
 
 @pytest.fixture
-async def setup(hass, tmp_path):
+async def setup(hass: HomeAssistant, tmp_path: Path):
     """Load flows from a real file."""
     hass.config.config_dir = str(tmp_path)
     (tmp_path / "secrets.yaml").write_text("door: very-secret\n")
@@ -72,19 +75,19 @@ async def setup(hass, tmp_path):
     return path
 
 
-def links_of(hass):
+def links_of(hass: HomeAssistant):
     """Return the connections of the flow, as the panel has them."""
     flows = ask(hass, api.websocket_list)["flows"]
     nodes = next(flow["nodes"] for flow in flows if flow["flow_id"] == "one")
     return {node_id: dict(node["links"]) for node_id, node in nodes.items()}
 
 
-def config_of(hass):
+def config_of(hass: HomeAssistant):
     """Return the settings, as the panel gets them to edit."""
     return ask(hass, api.websocket_config, flow_id="one")
 
 
-async def save(hass, links, **extra):
+async def save(hass: HomeAssistant, links: dict[str, Any], **extra: Any):
     """Save as the panel does. Returns what went wrong."""
     nodes = {node_id: {"links": item} for node_id, item in links.items()}
     for node_id, settings in extra.pop("settings", {}).items():
@@ -95,7 +98,7 @@ async def save(hass, links, **extra):
     )
 
 
-async def test_only_the_changed_lines_are_written(hass, setup):
+async def test_only_the_changed_lines_are_written(hass: HomeAssistant, setup: Path):
     calls = async_mock_service(hass, "test", "mark")
     links = links_of(hass)
     links["start"]["next"] = ["is_on", "a"]
@@ -116,7 +119,7 @@ async def test_only_the_changed_lines_are_written(hass, setup):
         .replace("lines\n", 'lines\n      next: "1"\n')
         .replace("{wait_for_all: }", "{wait_for_all:, next: b }")
     )
-    assert {key: value for key, value in links_of(hass).items()} == {
+    assert dict(links_of(hass).items()) == {
         **links,
         "is_on": {"then": ["c"]},
     }
@@ -139,7 +142,7 @@ async def test_only_the_changed_lines_are_written(hass, setup):
     assert names(calls) == ["two\nlines\n"]
 
 
-async def test_moving_nodes_does_not_disturb_the_flow(hass, setup):
+async def test_moving_nodes_does_not_disturb_the_flow(hass: HomeAssistant, setup: Path):
     async_mock_service(hass, "test", "mark")
     hass.bus.async_fire("go")
     await settle(hass)
@@ -165,7 +168,9 @@ async def test_moving_nodes_does_not_disturb_the_flow(hass, setup):
 
 @pytest.mark.parametrize("on", [True, False])
 @pytest.mark.parametrize("initial", [True, False])
-async def test_the_flow_stays_on_or_off(hass, setup, on, initial):
+async def test_the_flow_stays_on_or_off(
+    hass: HomeAssistant, setup: Path, on: bool, initial: Any
+):
     setup.write_text(
         FILE.replace(
             "alias: One", f"alias: One\n  initial_state: {str(initial).lower()}"
@@ -181,18 +186,18 @@ async def test_the_flow_stays_on_or_off(hass, setup, on, initial):
     assert hass.states.get("flow.one").state == ("on" if on else "off")
 
 
-async def test_what_is_not_right_is_not_saved(hass, setup):
+async def test_what_is_not_right_is_not_saved(hass: HomeAssistant, setup: Path):
     links = links_of(hass)
     wrong = {**links, "a": {"next": ["start"]}}
     assert "only start a flow" in await save(hass, wrong)
-    assert "use 'next'" in await save(hass, {**links, "start": {"then": ["a"]}})
+    assert 'it can have "next"' in await save(hass, {**links, "start": {"then": ["a"]}})
     assert "in the meantime" in await save(hass, links, version="old")
     written = {"a": {"event": "x", "next": "b"}}
     assert "draw a connection" in await save(hass, links, settings=written)
-    assert "Node 'a'" in await save(hass, links, settings={"a": {"delay": "soon"}})
+    assert 'Node "a"' in await save(hass, links, settings={"a": {"delay": "soon"}})
     assert "has no trigger" in await save(hass, {"a": {}})
     gone = await command(hass, api.websocket_save, flow_id="x", version="", nodes={})
-    assert "no flow x" in gone
+    assert 'no flow "x"' in gone
     assert setup.read_text() == FILE
 
     changed = FILE.replace("event_type: go", "event_type: went")
@@ -216,7 +221,7 @@ NEW = {
 }
 
 
-def test_everything_on_one_line(tmp_path):
+def test_everything_on_one_line(tmp_path: Path):
     path = tmp_path / "flows.yaml"
     path.write_text(SHORT)
     save_flow(str(tmp_path), OLD, NEW)
@@ -239,7 +244,7 @@ def test_everything_on_one_line(tmp_path):
         "      ? next\n      : b\n    b: {event: y}\n",
     ],
 )
-def test_a_file_that_cannot_be_changed_stays_as_it_is(tmp_path, text):
+def test_a_file_that_cannot_be_changed_stays_as_it_is(tmp_path: Path, text: str):
     path = tmp_path / "flows.yaml"
     path.write_text(text)
     (tmp_path / "flows").mkdir()
@@ -251,19 +256,23 @@ def test_a_file_that_cannot_be_changed_stays_as_it_is(tmp_path, text):
     nodes = {**old["flow"], "s": {**old["flow"]["s"]}}
     del nodes["s"]["next"]
     new = {**old, "flow": nodes, "layout": NEW["layout"]}
-    with pytest.raises(HomeAssistantError, match="cannot change"):
+    with pytest.raises(FlowEditError) as raised:
         save_flow(str(tmp_path), old, new)
+    assert raised.value.translation_key == "file_too_special"
     assert path.read_text() == text
     assert not (tmp_path / "flows.yaml.new").exists()
 
 
-async def test_a_wrong_layout_is_told_at_once(hass, setup):
+async def test_a_wrong_layout_is_told_at_once(hass: HomeAssistant, setup: Path):
     setup.write_text(FILE.replace("alias: One", "alias: One\n  layout: wide"))
     await hass.services.async_call(DOMAIN, "reload", blocking=True)
-    assert "layout" in hass.data[DATA_MANAGER].problems["one"][1]
+    assert (
+        "layout"
+        in hass.data[DATA_MANAGER].problems["one"][1].translation_placeholders["error"]
+    )
 
 
-async def test_a_check_that_takes_too_long(hass, setup):
+async def test_a_check_that_takes_too_long(hass: HomeAssistant, setup: Path):
     with patch(
         "custom_components.flow.manager.async_parse_flow", side_effect=TimeoutError
     ):
@@ -271,14 +280,14 @@ async def test_a_check_that_takes_too_long(hass, setup):
     assert setup.read_text() == FILE
 
 
-async def test_settings_to_edit(hass, setup):
+async def test_settings_to_edit(hass: HomeAssistant, setup: Path):
     nodes = config_of(hass)["nodes"]
     assert nodes["start"] == {"trigger": "event", "event_type": "go"}
     assert nodes["is_on"]["state"] == "on"
     assert ask(hass, api.websocket_config, flow_id="x") == ERR_NOT_FOUND
 
 
-async def test_change_settings(hass, setup):
+async def test_change_settings(hass: HomeAssistant, setup: Path):
     links = links_of(hass)
     settings = {
         "start": {"trigger": "event", "event_type": "went"},
@@ -302,13 +311,13 @@ async def test_change_settings(hass, setup):
     assert config_of(hass)["nodes"]["b"] == settings["b"]
 
 
-async def test_a_secret_is_never_written_out(hass, setup):
+async def test_a_secret_is_never_written_out(hass: HomeAssistant, setup: Path):
     settings = {"b": {"action": "test.mark", "data": {"name": "x"}}}
     assert "!secret" in await save(hass, links_of(hass), settings=settings)
     assert setup.read_text() == FILE
 
 
-async def test_add_and_remove_nodes(hass, setup):
+async def test_add_and_remove_nodes(hass: HomeAssistant, setup: Path):
     calls = async_mock_service(hass, "test", "mark")
     links = {
         "start": {"next": ["new"]},
@@ -349,7 +358,7 @@ async def test_add_and_remove_nodes(hass, setup):
     assert names(calls) == ["new", "two\nlines\n"]
 
 
-def test_add_and_remove_on_one_line(tmp_path):
+def test_add_and_remove_on_one_line(tmp_path: Path):
     path = tmp_path / "flows.yaml"
     path.write_text(SHORT)
     flow = {"s": OLD["flow"]["s"] | {"next": "on"}, "on": {"stop": "Klaar", "error": 1}}
@@ -360,7 +369,7 @@ def test_add_and_remove_on_one_line(tmp_path):
     )
 
 
-async def test_change_properties(hass, setup):
+async def test_change_properties(hass: HomeAssistant, setup: Path):
     links = links_of(hass)
     assert config_of(hass)["properties"] == {"alias": "One"}
     properties = {"alias": "Two", "mode": "queued", "max": 3}
@@ -381,7 +390,12 @@ NEW_NODES = {
 }
 
 
-async def create(hass, alias="Other", nodes=None, **properties):
+async def create(
+    hass: HomeAssistant,
+    alias: str = "Other",
+    nodes: dict[str, Any] | None = None,
+    **properties: dict[str, Any],
+):
     """Make a flow as the panel does."""
     return await command(
         hass,
@@ -392,7 +406,7 @@ async def create(hass, alias="Other", nodes=None, **properties):
     )
 
 
-async def test_create_a_flow(hass, setup):
+async def test_create_a_flow(hass: HomeAssistant, setup: Path):
     calls = async_mock_service(hass, "test", "mark")
     # The id is taken already, by a flow without a name.
     assert await create(hass) == {"flow_id": "other_2"}
@@ -412,7 +426,7 @@ async def test_create_a_flow(hass, setup):
     assert setup.read_text() == text
 
 
-async def test_delete_a_flow(hass, setup):
+async def test_delete_a_flow(hass: HomeAssistant, setup: Path):
     version = config_of(hass)["version"]
     gone = {"flow_id": "one", "version": version}
     old = {**gone, "version": "old"}
@@ -432,7 +446,9 @@ async def test_delete_a_flow(hass, setup):
     assert setup.read_text().startswith("# My flows\n# At the end\n- id: one\n")
 
 
-async def test_a_new_flow_is_on_whatever_was_there_before(hass, setup):
+async def test_a_new_flow_is_on_whatever_was_there_before(
+    hass: HomeAssistant, setup: Path
+):
     target = {"entity_id": "flow.one"}
     await hass.services.async_call(DOMAIN, "turn_off", target, blocking=True)
     gone = {"flow_id": "one", "version": config_of(hass)["version"]}
@@ -449,22 +465,22 @@ async def test_a_new_flow_is_on_whatever_was_there_before(hass, setup):
         ("- id: z\n" + SHORT[1:-1].join(["- ", ""]), "- id: z\n"),
     ],
 )
-def test_delete_from_other_ways_to_write(tmp_path, text, result):
+def test_delete_from_other_ways_to_write(tmp_path: Path, text: str, result: Any):
     path = tmp_path / "flows.yaml"
     path.write_text(text)
     save_flow(str(tmp_path), OLD, None)
     assert path.read_text() == result
 
 
-async def test_a_copied_node_does_not_show_a_secret(hass, setup):
+async def test_a_copied_node_does_not_show_a_secret(hass: HomeAssistant, setup: Path):
     copy = {"action": "test.mark", "data": {"name": "very-secret"}}
     links = {**links_of(hass), "copy": {}}
     error = await save(hass, links, settings={"copy": copy})
-    assert "secret 'door'" in error
+    assert 'secret "door"' in error
     assert setup.read_text() == FILE
 
 
-async def test_a_place_can_look_like_a_secret(hass, setup):
+async def test_a_place_can_look_like_a_secret(hass: HomeAssistant, setup: Path):
     (setup.parent / "secrets.yaml").write_text("door: very-secret\ncode: 1200\n")
     layout = {node_id: [1200, 0] for node_id in links_of(hass)}
     assert await save(hass, links_of(hass), layout=layout) is None

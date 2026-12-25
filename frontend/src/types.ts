@@ -22,6 +22,14 @@ export type Outcome =
   | "cancelled"
   | "error";
 
+/** An error of Home Assistant, that the frontend can translate. */
+export interface ErrorInfo {
+  message: string;
+  translation_domain?: string | null;
+  translation_key?: string | null;
+  translation_placeholders?: Record<string, string> | null;
+}
+
 export type Settings = Record<string, unknown>;
 
 export interface FlowNode {
@@ -39,7 +47,7 @@ export interface RunSummary {
   started: string;
   finished: string | null;
   outcome: Outcome;
-  error: string | null;
+  error: ErrorInfo | null;
 }
 
 export interface Flow {
@@ -65,13 +73,13 @@ export interface FlowConfig {
 export interface Problem {
   flow_id: string;
   name: string;
-  error: string;
+  error: ErrorInfo;
 }
 
 export interface Automation {
   entity_id: string;
   name: string;
-  problem: string | null;
+  problem: ErrorInfo | null;
 }
 
 export interface FlowList {
@@ -90,7 +98,7 @@ export interface Step {
   started: string;
   finished: string | null;
   outcome: Outcome;
-  error: string | null;
+  error: ErrorInfo | null;
   details: Record<string, StepDetail>;
 }
 
@@ -124,7 +132,7 @@ export interface Hass {
     subscribeEvents(callback: () => void, event: string): Promise<() => void>;
     subscribeMessage<T>(
       callback: (message: T) => void,
-      message: Record<string, unknown>,
+      message: Record<string, unknown>
     ): Promise<() => void>;
   };
   callWS<T>(message: Record<string, unknown>): Promise<T>;
@@ -132,8 +140,10 @@ export interface Hass {
     domain: string,
     service: string,
     data?: Record<string, unknown>,
-    target?: Record<string, unknown>,
+    target?: Record<string, unknown>
   ): Promise<unknown>;
+  localize?(key: string, values?: Record<string, string>): string;
+  loadBackendTranslation?(category: string): Promise<unknown>;
   loadFragmentTranslation?(fragment: string): Promise<unknown>;
   formatEntityState?(state: EntityState, value?: string): string;
 }

@@ -21,7 +21,8 @@ export const nl: typeof en = {
   start_from: "Starten vanaf",
   never_run: "Nog niet gestart",
   runs: "Laatste keren",
-  runs_help: "Dit blijft bewaard tot Home Assistant herstart of de flow verandert.",
+  runs_help:
+    "Dit blijft bewaard tot Home Assistant herstart of de flow verandert.",
   no_runs: "Deze flow is nog niet gestart. Kies Starten om hem te proberen.",
   pick_node: "Kies een node om te zien wat daar gebeurde.",
   more: "Meer info",
@@ -108,15 +109,18 @@ export const nl: typeof en = {
   edit_help_phone:
     "Tik op een bolletje en dan op de node die erna komt. Tik op een lijn om ze te verwijderen. Nodes verplaatsen kan op een breed scherm.",
   edit_busy: "Deze flow is bezig. Opslaan stopt dat.",
-  edit_no_settings: "Deze versie van Home Assistant kan de instellingen hier niet tonen. Wijzig ze in flows.yaml.",
-  edit_tree: "“{name}” bevat andere stappen. In een flow teken je dat met condities en verbindingen.",
+  edit_no_settings:
+    "Deze versie van Home Assistant kan de instellingen hier niet tonen. Wijzig ze in flows.yaml.",
+  edit_tree:
+    "“{name}” bevat andere stappen. In een flow teken je dat met condities en verbindingen.",
   undo: "Ongedaan maken",
   add_node: "Node toevoegen",
   add_repeat: "Herhalen",
   remove_node: "Node verwijderen",
   repeat_times: "Hoeveel keer",
   new_flow: "Nieuwe flow",
-  new_flow_help: "Begin met een trigger. Kies “Trigger toevoegen” bij “Node toevoegen”.",
+  new_flow_help:
+    "Begin met een trigger. Kies “Trigger toevoegen” bij “Node toevoegen”.",
   name: "Naam",
   properties: "Flow",
   property_alias: "Naam",
@@ -145,7 +149,8 @@ export const nl: typeof en = {
   delete_sure: "“{name}” verwijderen? Dit kan je niet ongedaan maken.",
   delete_yes: "Verwijderen",
   delete_failed: "Niet verwijderd: {error}",
-  edit_changed: "Deze flow is ergens anders gewijzigd. Kies Annuleren en begin opnieuw.",
+  edit_changed:
+    "Deze flow is ergens anders gewijzigd. Kies Annuleren en begin opnieuw.",
   edit_failed: "Niet opgeslagen: {error}",
   edit_leave: "Je wijzigingen zijn niet opgeslagen.",
   edit_discard: "Weggooien",
@@ -163,7 +168,8 @@ export const nl: typeof en = {
   run_nodes_failed: "{name} is mislukt: {error}",
   select_all: "Alles selecteren",
   selected: "{count} nodes geselecteerd",
-  selected_help: "Versleep er een om ze allemaal te verplaatsen. De knoppen boven de tekening werken op allemaal.",
+  selected_help:
+    "Versleep er een om ze allemaal te verplaatsen. De knoppen boven de tekening werken op allemaal.",
   duplicate: "Dupliceren",
   copy: "Kopiëren",
   cut: "Knippen",

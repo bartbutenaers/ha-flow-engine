@@ -8,7 +8,12 @@ import "../flow-details.ts";
 export const details: Card<ViewContext> = {
   shows: ({ node }) => node !== undefined,
   render: ({ hass, flow, runs, node }) => html`
-    <flow-details .hass=${hass} .id=${node} .node=${flow.nodes[node!]} .run=${runs.chosen}>
+    <flow-details
+      .hass=${hass}
+      .nodeId=${node}
+      .node=${flow.nodes[node!]}
+      .run=${runs.chosen}
+    >
     </flow-details>
   `,
 };

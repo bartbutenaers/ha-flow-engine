@@ -15,7 +15,9 @@ const build = await context({
   target: "es2022",
   minify: true,
   legalComments: "none",
-  banner: { js: "// Made from frontend/src, do not edit. Uses Lit (BSD-3-Clause, Google LLC)." },
+  banner: {
+    js: "// Made from frontend/src, do not edit. Uses Lit (BSD-3-Clause, Google LLC).",
+  },
   logLevel: "info",
 });
 
@@ -24,8 +26,13 @@ if (process.argv.includes("--watch")) {
 } else {
   const result = await build.rebuild();
   await build.dispose();
-  if (check && result.outputFiles[0].text !== (await readFile(outfile, "utf8"))) {
-    console.error("flow-panel.js is not up to date, run: npm --prefix frontend run build");
+  if (
+    check &&
+    result.outputFiles[0].text !== (await readFile(outfile, "utf8"))
+  ) {
+    console.error(
+      "flow-panel.js is not up to date, run: npm --prefix frontend run build"
+    );
     process.exit(1);
   }
 }

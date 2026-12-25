@@ -21,9 +21,13 @@ export const moveNodes: Start = (stage, event) => {
     move(to) {
       const { zoom } = stage.view;
       const { x, y } = start.get(id)!;
-      const snap = (at: number, by: number) => Math.round((at + by / zoom) / GRID) * GRID;
+      const snap = (at: number, by: number) =>
+        Math.round((at + by / zoom) / GRID) * GRID;
       // Only this one snaps. The others stay as far from it as they were.
-      const by = { x: snap(x, to.x - pressed.x) - x, y: snap(y, to.y - pressed.y) - y };
+      const by = {
+        x: snap(x, to.x - pressed.x) - x,
+        y: snap(y, to.y - pressed.y) - y,
+      };
       const now = placeOf(id);
       if (now.x === x + by.x && now.y === y + by.y) return;
       const places = ids.map((key) => {

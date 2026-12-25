@@ -6,7 +6,7 @@
  */
 
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
+import { customElement, property, query, state } from "lit/decorators.js";
 
 import { text } from "../strings/index.ts";
 import type { Hass, Settings } from "../types.ts";
@@ -16,7 +16,10 @@ export const DIALOGS = ["trigger", "condition", "action"] as const;
 export type Dialog = (typeof DIALOGS)[number];
 
 const TRIES = 60;
-const pause = (time: number) => new Promise((done) => setTimeout(done, time));
+const pause = (time: number) =>
+  new Promise((done) => {
+    setTimeout(done, time);
+  });
 
 /** The list with rows inside the editor of Home Assistant. */
 interface RowList extends Element {
@@ -32,6 +35,7 @@ export class FlowSettings extends LitElement {
   @property({ type: Boolean }) narrow = false;
 
   @state() private _missing = false;
+  @query("ha-selector") private _selector?: Element | null;
   private _value: Settings[] = [];
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -52,9 +56,8 @@ export class FlowSettings extends LitElement {
    */
   private async _prepare(): Promise<void> {
     for (let count = 0; count < TRIES && this.isConnected; count++) {
-      const list = this.renderRoot
-        .querySelector("ha-selector")
-        ?.shadowRoot?.querySelector(`ha-selector-${this.kind}`)
+      const list = this._selector?.shadowRoot
+        ?.querySelector(`ha-selector-${this.kind}`)
         ?.shadowRoot?.querySelector<RowList>(`ha-automation-${this.kind}`);
       if (!this.config && list) return;
       if (list?.shadowRoot?.querySelector(`ha-automation-${this.kind}-row`)) {
@@ -64,9 +67,16 @@ export class FlowSettings extends LitElement {
         list.expandAll?.();
         return;
       }
+      // eslint-disable-next-line no-await-in-loop -- it waits for something to appear
       await pause(50);
     }
     this._missing = !customElements.get("ha-selector");
+  }
+
+  private _changed(event: CustomEvent<{ value?: Settings[] }>): void {
+    event.stopPropagation();
+    const detail = event.detail.value ?? [];
+    this.dispatchEvent(new CustomEvent("configs", { detail }));
   }
 
   protected override render() {
@@ -81,10 +91,7 @@ export class FlowSettings extends LitElement {
         .narrow=${this.narrow}
         .selector=${{ [this.kind]: {} }}
         .value=${this._value}
-        @value-changed=${(event: CustomEvent<{ value?: Settings[] }>) => {
-          event.stopPropagation();
-          this.dispatchEvent(new CustomEvent("configs", { detail: event.detail.value ?? [] }));
-        }}
+        @value-changed=${this._changed}
       ></ha-selector>
     `;
   }

@@ -3,7 +3,11 @@ import { test } from "node:test";
 
 import type { Action } from "../src/actions/action.ts";
 import { now } from "../src/actions/action.ts";
-import { findAction, shortcutOf, shortcutText } from "../src/actions/shortcuts.ts";
+import {
+  findAction,
+  shortcutOf,
+  shortcutText,
+} from "../src/actions/shortcuts.ts";
 import { EDIT_ACTIONS } from "../src/edit/actions/index.ts";
 import { clipboard } from "../src/edit/clipboard.ts";
 import type { EditContext } from "../src/edit/context.ts";
@@ -42,7 +46,9 @@ function page(...selected: string[]) {
       flow,
       selected: state.selected,
       narrow: state.narrow,
-      select: (ids: string[]) => (state.selected = ids),
+      select: (ids: string[]) => {
+        state.selected = ids;
+      },
       notify: (message: string) => calls.push(message),
       text: (key: TextKey, values = {}) => text("en", key, values),
       hass: {
@@ -62,7 +68,9 @@ function page(...selected: string[]) {
 }
 
 const labelled = (label: TextKey) =>
-  EDIT_ACTIONS.flat().find((action) => action.label === label) as Action<EditContext>;
+  EDIT_ACTIONS.flat().find(
+    (action) => action.label === label
+  ) as Action<EditContext>;
 
 test("no two actions have the same shortcut", () => {
   const all = EDIT_ACTIONS.flat().flatMap(({ shortcuts }) => shortcuts ?? []);
@@ -70,7 +78,13 @@ test("no two actions have the same shortcut", () => {
 });
 
 test("keys are the same on every computer, with Command on a Mac", () => {
-  const keys = { key: "Z", ctrlKey: true, metaKey: false, shiftKey: true, altKey: false };
+  const keys = {
+    key: "Z",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: true,
+    altKey: false,
+  };
   assert.equal(shortcutOf(keys, false), "ctrl+shift+z");
   assert.equal(shortcutOf(keys, true), "shift+z");
   assert.equal(shortcutOf({ ...keys, metaKey: true }, true), "ctrl+shift+z");
@@ -81,7 +95,15 @@ test("keys are the same on every computer, with Command on a Mac", () => {
 test("without a chosen node there is little to do", () => {
   const { press } = page();
   clipboard.part = undefined;
-  for (const key of ["ctrl+z", "ctrl+y", "ctrl+enter", "ctrl+d", "ctrl+c", "ctrl+v", "delete"]) {
+  for (const key of [
+    "ctrl+z",
+    "ctrl+y",
+    "ctrl+enter",
+    "ctrl+d",
+    "ctrl+c",
+    "ctrl+v",
+    "delete",
+  ]) {
     assert.equal(press(key), false, key);
   }
   assert.equal(press("ctrl+a"), true);
@@ -119,11 +141,16 @@ test("cut and duplicate", () => {
 
 test("switching off and on tells what it is going to do", () => {
   const { press, session, state, context } = page("a", "b");
-  const toggle = EDIT_ACTIONS.flat().find(({ shortcuts }) => shortcuts?.includes("ctrl+e"))!;
+  const toggle = EDIT_ACTIONS.flat().find(({ shortcuts }) =>
+    shortcuts?.includes("ctrl+e")
+  )!;
   assert.equal(now(toggle.label, context()), "toggle");
   press("ctrl+e");
   const { a, b } = session.draft!.nodes;
-  assert.deepEqual([a!.config, b!.config], [{ action: "test.a", enabled: false }, { action: "test.b" }]);
+  assert.deepEqual(
+    [a!.config, b!.config],
+    [{ action: "test.a", enabled: false }, { action: "test.b" }]
+  );
   assert.deepEqual(a!.links, { next: ["b"] });
   state.selected = ["a"];
   assert.equal(now(toggle.label, context()), "enable");
@@ -147,7 +174,10 @@ test("only actions can be tried, also a disabled one", async () => {
   assert.equal(run.enabled!(context()), true);
   await run.run(context());
   const sequence = [{ action: "test.a" }, { action: "test.b" }];
-  assert.deepEqual(state.calls, [{ type: "execute_script", sequence }, "Done: A, B"]);
+  assert.deepEqual(state.calls, [
+    { type: "execute_script", sequence },
+    "Done: A, B",
+  ]);
   state.fail = true;
   await run.run(context());
   assert.equal(session.error, "A, B failed: boom");

@@ -9,7 +9,10 @@ import type { FlowNode, FlowNodes, NodeType } from "../src/types.ts";
 const SIZE = { width: 230, height: 84 };
 
 const node = (type: NodeType, links: FlowNode["links"] = {}): FlowNode => ({
-  type, enabled: true, config: {}, links,
+  type,
+  enabled: true,
+  config: {},
+  links,
 });
 
 const big: FlowNodes = {
@@ -47,7 +50,8 @@ for (const [name, nodes] of Object.entries({ big, loop })) {
         assert.ok(a.y + SIZE.height <= drawing.height + 0.1);
         for (const b of places.slice(index + 1)) {
           const apart =
-            Math.abs(a.x - b.x) >= SIZE.width || Math.abs(a.y - b.y) >= SIZE.height;
+            Math.abs(a.x - b.x) >= SIZE.width ||
+            Math.abs(a.y - b.y) >= SIZE.height;
           assert.ok(apart, "nodes overlap");
         }
       });
@@ -93,17 +97,28 @@ test("an error leaves in the middle of the bottom, or of the side on a phone", (
 });
 
 test("saved places are used, but only when complete", () => {
-  const layout = { start: [0, 0], wait: [400, 50], open: [800, 0], warn: [1200, 300] };
+  const layout = {
+    start: [0, 0],
+    wait: [400, 50],
+    open: [800, 0],
+    warn: [1200, 300],
+  };
   const { nodes } = draw(loop, SIZE, false, layout);
   const [a, b] = [nodes.get("start")!, nodes.get("warn")!];
   assert.deepEqual([b.x - a.x, b.y - a.y], [1200, 300]);
   const automatic = draw(loop, SIZE).nodes;
   assert.deepEqual(draw(loop, SIZE, false, { start: [9, 9] }).nodes, automatic);
-  assert.deepEqual(draw(loop, SIZE, false, { ...layout, warn: ["x"] }).nodes, automatic);
+  assert.deepEqual(
+    draw(loop, SIZE, false, { ...layout, warn: ["x"] }).nodes,
+    automatic
+  );
 });
 
 test("a flow with only loops and an empty flow can be drawn", () => {
-  const circle = { a: node("action", { next: ["b"] }), b: node("action", { next: ["a"] }) };
+  const circle = {
+    a: node("action", { next: ["b"] }),
+    b: node("action", { next: ["a"] }),
+  };
   assert.equal(draw(circle, SIZE).nodes.size, 2);
   assert.equal(draw({}, SIZE).nodes.size, 0);
 });
@@ -111,7 +126,9 @@ test("a flow with only loops and an empty flow can be drawn", () => {
 test("a large flow is drawn quickly", () => {
   const many: FlowNodes = { n0: node("trigger", { next: ["n1", "n2"] }) };
   for (let index = 1; index < 300; index++) {
-    const next = [index * 2, index + 7].filter((to) => to < 300).map((to) => `n${to}`);
+    const next = [index * 2, index + 7]
+      .filter((to) => to < 300)
+      .map((to) => `n${to}`);
     many[`n${index}`] = node("action", { next });
   }
   const before = performance.now();
@@ -123,9 +140,14 @@ test("every connection starts at the dot of its node", () => {
   for (const vertical of [false, true]) {
     const { links, exits } = draw(big, SIZE, vertical);
     for (const link of links) {
-      const { at } = exits.find((exit) => exit.from === link.from && exit.port === link.port)!;
+      const { at } = exits.find(
+        (exit) => exit.from === link.from && exit.port === link.port
+      )!;
       const [x, y] = numbers(link.path);
-      assert.ok(Math.hypot(at.x - x!, at.y - y!) < 0.2, `${link.from} ${link.port}`);
+      assert.ok(
+        Math.hypot(at.x - x!, at.y - y!) < 0.2,
+        `${link.from} ${link.port}`
+      );
     }
   }
 });
@@ -141,13 +163,20 @@ test("the dots of a node are the connections it can have", () => {
 });
 
 test("the origin tells how far saved places were moved", () => {
-  const layout = { start: [100, 70], wait: [400, 50], open: [800, 60], warn: [1200, 300] };
+  const layout = {
+    start: [100, 70],
+    wait: [400, 50],
+    open: [800, 60],
+    warn: [1200, 300],
+  };
   const { nodes, origin } = draw(loop, SIZE, false, layout);
   for (const [id, [x, y]] of Object.entries(layout)) {
     assert.deepEqual(nodes.get(id), { x: x! + origin.x, y: y! + origin.y });
   }
   // So what is saved again stays the same.
-  const again = Object.fromEntries([...nodes].map(([id, { x, y }]) => [id, [x, y]]));
+  const again = Object.fromEntries(
+    [...nodes].map(([id, { x, y }]) => [id, [x, y]])
+  );
   assert.deepEqual(draw(loop, SIZE, false, again).nodes, nodes);
 });
 

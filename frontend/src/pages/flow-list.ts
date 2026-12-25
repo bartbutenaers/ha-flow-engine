@@ -1,16 +1,11 @@
 /** All flows, and what is wrong with the ones that do not work. */
 
-import {
-  mdiAlertCircle,
-  mdiChevronRight,
-  mdiMenu,
-  mdiSitemap,
-} from "@mdi/js";
+import { mdiAlertCircle, mdiChevronRight, mdiMenu, mdiSitemap } from "@mdi/js";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
 import "../actions/flow-actions.ts";
-import { clock } from "../format.ts";
+import { clock, errorText } from "../format.ts";
 import { LIST_ACTIONS } from "./list-actions/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Flow, FlowList, Hass } from "../types.ts";
@@ -34,18 +29,24 @@ export class FlowListPage extends LitElement {
     return text(this.hass.language, key, values);
   }
 
+  private _menu(): void {
+    this.dispatchEvent(
+      new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })
+    );
+  }
+
   protected override render() {
     return html`
       <header>
-        <button class="round menu" aria-label="Menu"
-          @click=${() =>
-            this.dispatchEvent(
-              new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }),
-            )}>
+        <button class="round menu" aria-label="Menu" @click=${this._menu}>
           ${icon(mdiMenu)}
         </button>
         <h1>${this._text("flows")}</h1>
-        <flow-actions .language=${this.hass.language} .groups=${LIST_ACTIONS} .context=${this}>
+        <flow-actions
+          .language=${this.hass.language}
+          .groups=${LIST_ACTIONS}
+          .context=${this}
+        >
         </flow-actions>
       </header>
       <main>${this._list()}</main>
@@ -54,9 +55,13 @@ export class FlowListPage extends LitElement {
 
   private _list() {
     if (this.error) {
-      return html`<p class="message">${this._text("load_failed", { error: this.error })}</p>`;
+      return html`<p class="message">
+        ${this._text("load_failed", { error: this.error })}
+      </p>`;
     }
-    if (!this.data || this.searching) return html`<p class="message">${this._text("loading")}</p>`;
+    if (!this.data || this.searching) {
+      return html`<p class="message">${this._text("loading")}</p>`;
+    }
     const { flows, problems } = this.data;
     return html`
       ${this.gone ? html`<p class="message">${this._text("gone")}</p>` : nothing}
@@ -66,20 +71,24 @@ export class FlowListPage extends LitElement {
             <span class="outcome-error">${icon(mdiAlertCircle)}</span>
             <div>
               <strong>${this._text("problem", { name: problem.name })}</strong>
-              <div>${problem.error}</div>
+              <div>${errorText(problem.error, this.hass)}</div>
             </div>
           </div>
-        `,
+        `
       )}
-      ${flows.length
-        ? html`<div class="card list">${flows.map((flow) => this._row(flow))}</div>`
-        : html`
-            <div class="empty">
-              ${icon(mdiSitemap)}
-              <h2>${this._text("no_flows")}</h2>
-              <p>${this._text("no_flows_help")}</p>
-            </div>
-          `}
+      ${
+        flows.length
+          ? html`<div class="card list">
+              ${flows.map((flow) => this._row(flow))}
+            </div>`
+          : html`
+              <div class="empty">
+                ${icon(mdiSitemap)}
+                <h2>${this._text("no_flows")}</h2>
+                <p>${this._text("no_flows_help")}</p>
+              </div>
+            `
+      }
     `;
   }
 
@@ -87,15 +96,24 @@ export class FlowListPage extends LitElement {
     const path = `${this.base}/${encodeURIComponent(flow.flow_id)}`;
     const current = this.hass.states[flow.entity_id]?.state;
     const run = flow.last_run;
+    const open = (event: MouseEvent) => {
+      // These open a new tab, leave that to the browser.
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      navigate(path);
+    };
+    const toggle = (event: Event) => {
+      const { checked } = event.target as HTMLInputElement;
+      void this.hass.callService(
+        "flow",
+        checked ? "turn_on" : "turn_off",
+        {},
+        { entity_id: flow.entity_id }
+      );
+    };
     return html`
       <div class="row">
-        <a href=${path}
-          @click=${(event: MouseEvent) => {
-            // These open a new tab, leave that to the browser.
-            if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-            event.preventDefault();
-            navigate(path);
-          }}>
+        <a href=${path} @click=${open}>
           <span class="outcome-${run?.outcome ?? "no"}">
             ${icon(run ? outcomeIcon[run.outcome] : mdiSitemap)}
           </span>
@@ -103,24 +121,25 @@ export class FlowListPage extends LitElement {
             <span class="name">${flow.alias}</span>
             <span class="sub">
               ${current === "unavailable" ? `${this._text("unavailable")} · ` : nothing}
-              ${run
-                ? `${this._text(`run_${run.outcome}` as TextKey)} · ${clock(this.hass, run.started, true)}`
-                : this._text("never_run")}
+              ${
+                run
+                  ? `${this._text(`run_${run.outcome}` as TextKey)} · ${clock(this.hass, run.started, true)}`
+                  : this._text("never_run")
+              }
             </span>
           </span>
           ${icon(mdiChevronRight)}
         </a>
         <label class="switch">
-          <input type="checkbox" role="switch" .checked=${current === "on"}
+          <input
+            type="checkbox"
+            role="switch"
+            .checked=${current === "on"}
+            aria-checked=${current === "on" ? "true" : "false"}
             ?disabled=${current !== "on" && current !== "off"}
             aria-label=${this._text("switch", { name: flow.alias })}
-            @change=${(event: Event) =>
-              void this.hass.callService(
-                "flow",
-                (event.target as HTMLInputElement).checked ? "turn_on" : "turn_off",
-                {},
-                { entity_id: flow.entity_id },
-              )} />
+            @change=${toggle}
+          />
           <span class="track"></span>
         </label>
       </div>

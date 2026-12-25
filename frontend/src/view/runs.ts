@@ -53,9 +53,9 @@ export class Runs {
     this.hass = hass;
     this.unsubscribe = hass.connection.subscribeMessage<{ flow_id: string }>(
       ({ flow_id }) => {
-        if (flow_id === this.flowId) this.soon();
+        if (flow_id === this.flowId) this._soon();
       },
-      { type: "flow/subscribe" },
+      { type: "flow/subscribe" }
     );
   }
 
@@ -70,7 +70,10 @@ export class Runs {
     const flowId = this.flowId;
     if (!flowId) return;
     try {
-      const runs = await hass.callWS<Run[]>({ type: "flow/runs", flow_id: flowId });
+      const runs = await hass.callWS<Run[]>({
+        type: "flow/runs",
+        flow_id: flowId,
+      });
       // The person went to another flow in the meantime.
       if (flowId !== this.flowId) return;
       this.all = runs;
@@ -80,11 +83,11 @@ export class Runs {
       return;
     }
     // Nodes do not announce that they are done, only whole runs do.
-    if (this.unsubscribe && this.running) this.soon(POLL);
+    if (this.unsubscribe && this.running) this._soon(POLL);
   }
 
   /** Several runs can start or end at once, get them together. */
-  private soon(delay = 100): void {
+  private _soon(delay = 100): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.load(), delay);
   }

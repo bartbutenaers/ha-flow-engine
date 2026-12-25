@@ -7,7 +7,8 @@ export type Place = [number, number];
 export type Places = Record<string, Place>;
 
 /** The places of a flow that is being edited, which are always complete or not there. */
-export const placesOf = (flow: Flow): Places | null => flow.layout as Places | null;
+export const placesOf = (flow: Flow): Places | null =>
+  flow.layout as Places | null;
 
 /** An id that is not there yet. */
 export function freeId(id: string, taken: object): string {
@@ -16,7 +17,10 @@ export function freeId(id: string, taken: object): string {
   return result;
 }
 
-export const asNode = (config: Settings, links: FlowNode["links"]): FlowNode => ({
+export const asNode = (
+  config: Settings,
+  links: FlowNode["links"]
+): FlowNode => ({
   type: kindFor(config).type,
   enabled: config["enabled"] !== false,
   links,
