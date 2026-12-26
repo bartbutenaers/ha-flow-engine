@@ -56,6 +56,7 @@ directly, see "Testing" in the architecture document.
 - There is no README on purpose: nobody should start using this yet.
 - Comment the code, so that somebody can review it quickly. Short, in simple words, and
   only where it helps. Say why something is needed, not how it works: the code shows that.
+  When Home Assistant calls a function, say when: the code does not show that.
 - Write code, comments, documents and commit messages in English. Answer people in
   their own language.
 
