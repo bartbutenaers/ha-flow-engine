@@ -4,4 +4,6 @@ import type { Hass } from "../../types.ts";
 export interface ListContext {
   hass: Hass;
   base: string;
+  /** The ids of the flows that somebody ticked. */
+  ticked: string[];
 }

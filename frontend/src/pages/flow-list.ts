@@ -2,13 +2,14 @@
 
 import { mdiAlertCircle, mdiChevronRight, mdiMenu, mdiSitemap } from "@mdi/js";
 import { css, html, LitElement, nothing } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 
 import "../actions/flow-actions.ts";
 import { clock, errorText } from "../format.ts";
 import { LIST_ACTIONS } from "./list-actions/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Flow, FlowList, Hass } from "../types.ts";
+import { flowSwitch } from "../ui/flow-switch.ts";
 import { icon, outcomeIcon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { styles } from "../ui/styles.ts";
@@ -24,6 +25,9 @@ export class FlowListPage extends LitElement {
   @property({ type: Boolean }) searching = false;
   /** The flow in the address is not there. */
   @property({ type: Boolean }) gone = false;
+
+  /** The ids of the flows to open together. */
+  @state() ticked: string[] = [];
 
   private _text(key: TextKey, values = {}): string {
     return text(this.hass.language, key, values);
@@ -102,17 +106,22 @@ export class FlowListPage extends LitElement {
       event.preventDefault();
       navigate(path);
     };
-    const toggle = (event: Event) => {
+    const tick = (event: Event) => {
+      const others = this.ticked.filter((id) => id !== flow.flow_id);
       const { checked } = event.target as HTMLInputElement;
-      void this.hass.callService(
-        "flow",
-        checked ? "turn_on" : "turn_off",
-        {},
-        { entity_id: flow.entity_id }
-      );
+      this.ticked = checked ? [...others, flow.flow_id] : others;
     };
+    const label = this._text("tick", { name: flow.alias });
     return html`
       <div class="row">
+        <label class="tick" title=${label}>
+          <input
+            type="checkbox"
+            .checked=${this.ticked.includes(flow.flow_id)}
+            aria-label=${label}
+            @change=${tick}
+          />
+        </label>
         <a href=${path} @click=${open}>
           <span class="outcome-${run?.outcome ?? "no"}">
             ${icon(run ? outcomeIcon[run.outcome] : mdiSitemap)}
@@ -130,18 +139,7 @@ export class FlowListPage extends LitElement {
           </span>
           ${icon(mdiChevronRight)}
         </a>
-        <label class="switch">
-          <input
-            type="checkbox"
-            role="switch"
-            .checked=${current === "on"}
-            aria-checked=${current === "on" ? "true" : "false"}
-            ?disabled=${current !== "on" && current !== "off"}
-            aria-label=${this._text("switch", { name: flow.alias })}
-            @change=${toggle}
-          />
-          <span class="track"></span>
-        </label>
+        ${flowSwitch(this.hass, flow)}
       </div>
     `;
   }
@@ -212,9 +210,22 @@ export class FlowListPage extends LitElement {
         align-items: center;
         gap: 16px;
         min-width: 0;
-        padding: 12px 8px 12px 16px;
+        padding: 12px 8px 12px 4px;
         color: inherit;
         text-decoration: none;
+      }
+      .tick {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 48px;
+        min-height: 48px;
+        cursor: pointer;
+      }
+      .tick input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--busy);
       }
       a:hover {
         background: color-mix(in srgb, var(--quiet) 8%, transparent);

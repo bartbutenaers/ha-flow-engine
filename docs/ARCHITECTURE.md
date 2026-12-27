@@ -147,6 +147,10 @@ In those texts, put a value between double quotes: `hassfest` refuses single one
   forbidden, because then there would be no way when nodes are against each other. This runs
   on every step while somebody moves a node, so there is a test for the time. Hundreds of nodes with
   two or more wires each still take seconds.
+- `pages/flow-together.ts` shows several flows on one drawing. `layout/together.ts` draws
+  each flow as if it is alone and puts the results below each other, so a flow looks the same
+  as on its own page. Which flows are shown is only in the address: it is a way to look, and
+  what a flow does never depends on it. Nodes can only be changed on the page of one flow.
 - `GRID` in `layout/snap.ts` is the grid that people see, that moved nodes snap to, and that
   arranged nodes are on. The room between rows and columns has to fit it, or two nodes next
   to each other end up closer than there is room for wires.

@@ -11,4 +11,6 @@ export interface ViewContext {
   node?: string | undefined;
   error?: string | undefined;
   edit(): void;
+  /** Go to the page where other flows can be added to the drawing. */
+  together(): void;
 }

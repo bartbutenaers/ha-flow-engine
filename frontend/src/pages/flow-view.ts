@@ -17,6 +17,7 @@ import type { EditContext } from "../edit/context.ts";
 import { EditSession } from "../edit/session.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass } from "../types.ts";
+import { flowSwitch } from "../ui/flow-switch.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { notify } from "../ui/notify.ts";
@@ -25,6 +26,7 @@ import { VIEW_ACTIONS } from "../view/actions/index.ts";
 import { VIEW_CARDS } from "../view/cards/index.ts";
 import type { ViewContext } from "../view/context.ts";
 import { Runs } from "../view/runs.ts";
+import { togetherPath } from "./paths.ts";
 
 @customElement("flow-view")
 export class FlowView extends LitElement {
@@ -207,6 +209,7 @@ export class FlowView extends LitElement {
       node: this._selected[0],
       error: this._session.error,
       edit: () => this._edit(),
+      together: () => navigate(togetherPath(this.base, [this.flow.flow_id])),
     };
   }
 
@@ -232,18 +235,6 @@ export class FlowView extends LitElement {
 
   private _back(): void {
     navigate(this.base);
-  }
-
-  private _toggle(event: Event): void {
-    const on = (event.target as HTMLInputElement).checked;
-    void this.hass.callService(
-      "flow",
-      on ? "turn_on" : "turn_off",
-      {},
-      {
-        entity_id: this.flow.entity_id,
-      }
-    );
   }
 
   protected override render() {
@@ -326,7 +317,6 @@ export class FlowView extends LitElement {
 
   private _viewHeader() {
     const flow = this.flow;
-    const current = this.hass.states[flow.entity_id]?.state;
     return html`
       <button
         class="round"
@@ -342,18 +332,7 @@ export class FlowView extends LitElement {
         .groups=${VIEW_ACTIONS}
         .context=${this._viewContext}
       ></flow-actions>
-      <label class="switch">
-        <input
-          type="checkbox"
-          role="switch"
-          .checked=${current === "on"}
-          aria-checked=${current === "on" ? "true" : "false"}
-          ?disabled=${current !== "on" && current !== "off"}
-          aria-label=${this._text("switch", { name: flow.alias })}
-          @change=${this._toggle}
-        />
-        <span class="track"></span>
-      </label>
+      ${flowSwitch(this.hass, flow)}
     `;
   }
 

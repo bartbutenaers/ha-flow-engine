@@ -35,6 +35,27 @@ export const canvasStyles = css`
     position: absolute;
     transform-origin: 0 0;
   }
+  .frame {
+    position: absolute;
+    border: 2px solid var(--line);
+    border-radius: 16px;
+  }
+  .frame header {
+    display: flex;
+    align-items: center;
+    height: 56px;
+    padding: 0 8px 0 20px;
+  }
+  .frame h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 18px;
+    font-weight: 500;
+  }
   .links {
     position: absolute;
     overflow: visible;

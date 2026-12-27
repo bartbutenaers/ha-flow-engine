@@ -3,5 +3,6 @@
 import type { Group } from "../../actions/action.ts";
 import type { ViewContext } from "../context.ts";
 import { edit } from "./edit.ts";
+import { together } from "./together.ts";
 
-export const VIEW_ACTIONS: Group<ViewContext>[] = [[edit]];
+export const VIEW_ACTIONS: Group<ViewContext>[] = [[together, edit]];

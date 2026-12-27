@@ -7,5 +7,16 @@ import { debug } from "./debug.ts";
 import { move } from "./move.ts";
 import { phone } from "./phone.ts";
 import { run } from "./run.ts";
+import { together } from "./together.ts";
+import { togetherPhone } from "./together-phone.ts";
 
-export const CHECKS: Check[] = [run, move, connect, dark, phone, debug];
+export const CHECKS: Check[] = [
+  run,
+  move,
+  connect,
+  dark,
+  phone,
+  debug,
+  together,
+  togetherPhone,
+];

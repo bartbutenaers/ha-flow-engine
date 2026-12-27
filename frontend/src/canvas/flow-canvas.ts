@@ -14,7 +14,13 @@ import { repeat } from "lit/directives/repeat.js";
 
 import "../actions/flow-actions.ts";
 import { nodeTitle } from "../explain.ts";
-import { draw, type Drawing, type Exit, type Point } from "../layout/index.ts";
+import {
+  draw,
+  type Drawing,
+  type Exit,
+  type Frame,
+  type Point,
+} from "../layout/index.ts";
 import { kindOf, portText } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass, Run } from "../types.ts";
@@ -58,6 +64,10 @@ const SLOW = 50;
  */
 const BUTTONS = 60;
 
+/** How a flow is drawn, unless the page wants something else. */
+const drawOne: Draw = ({ nodes, layout }, narrow) =>
+  draw(nodes, NODE, narrow, layout);
+
 const boxOf = ({ from, to }: Box) => html`
   <div
     class="box"
@@ -66,11 +76,18 @@ const boxOf = ({ from, to }: Box) => html`
   ></div>
 `;
 
+/** Makes the drawing of a flow. Called again every time that the flow changes. */
+export type Draw = (flow: Flow, narrow: boolean) => Drawing;
+
 @customElement("flow-canvas")
 export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) flow!: Flow;
   @property({ attribute: false }) run?: Run;
+  /** For a page that shows several flows, see `flow-together.ts`. */
+  @property({ attribute: false }) draw: Draw = drawOne;
+  /** What to show at the top of the frame around a flow, such as its name. */
+  @property({ attribute: false }) head?: (frame: Frame) => unknown;
   /** The ids of the chosen nodes. */
   @property({ attribute: false }) selected: string[] = [];
   @property({ type: Boolean, reflect: true }) narrow = false;
@@ -126,7 +143,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     }
     const { origin } = this.drawing;
     const start = performance.now();
-    this.drawing = draw(this.flow.nodes, NODE, this.narrow, this.flow.layout);
+    this.drawing = this.draw(this.flow, this.narrow);
     const time = Math.round(performance.now() - start);
     // Moving a node draws everything again at every step, so slower than this feels
     // slow.
@@ -195,9 +212,10 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
 
   /**
    * Choose the zoom and position. With `all` every node is visible, however small.
-   * Without it, the nodes stay large enough to read.
+   * Without it, the nodes stay large enough to read. Several flows begin with all of
+   * them visible, to see what there is.
    */
-  private _fit(all = false): void {
+  private _fit(all = Boolean(this.drawing.frames) && !this.narrow): void {
     const space = this._space;
     const drawing = this.drawing;
     // There is no size before the page is on the screen. This is called again after
@@ -464,6 +482,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
           class="world"
           style="transform: translate(${x}px, ${y}px) scale(${zoom})"
         >
+          ${drawing.frames?.map((frame) => this._frame(frame))}
           <svg
             class="links"
             width=${drawing.width}
@@ -577,6 +596,19 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       // target. So it also works with only a keyboard.
       this.from = exit;
     });
+  }
+
+  private _frame(frame: Frame) {
+    const { x, y, width, height } = frame;
+    return html`
+      <section
+        class="frame"
+        data-id=${frame.id}
+        style="left:${x}px;top:${y}px;width:${width}px;height:${height}px"
+      >
+        ${this.head?.(frame)}
+      </section>
+    `;
   }
 
   private _node(id: string, place: Point) {

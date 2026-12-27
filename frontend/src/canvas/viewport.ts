@@ -12,7 +12,8 @@ export interface View extends Point {
 
 export const NODE = { width: 230, height: 84 };
 const MARGIN = 24;
-const MIN_ZOOM = 0.2;
+/** Small enough to see several flows at once on a phone. */
+const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
 
 const clamp = (value: number, low: number, high: number) =>

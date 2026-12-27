@@ -43,7 +43,15 @@ export interface Exit {
   label: Point;
 }
 
+/** The box around one flow, when there are several in the drawing. */
+export interface Frame extends Point, Size {
+  /** The id of the flow. */
+  id: string;
+}
+
 export interface Drawing extends Size {
+  /** Only when there are several flows, see `together.ts`. */
+  frames?: Frame[];
   nodes: Map<string, Point>;
   links: Link[];
   exits: Exit[];
@@ -125,7 +133,9 @@ export function draw(
   nodes: FlowNodes,
   size: Size,
   vertical = false,
-  layout: Record<string, unknown> | null = null
+  layout: Record<string, unknown> | null = null,
+  /** Where the drawing starts. Not at zero when there is something else above it. */
+  start: Point = { x: 0, y: 0 }
 ): Drawing {
   const ids = Object.keys(nodes);
   if (!ids.length) {
@@ -190,7 +200,10 @@ export function draw(
     ]),
   ];
   const [xs, ys] = [bounds.map(({ x }) => x), bounds.map(({ y }) => y)];
-  const origin = { x: -Math.min(...xs), y: -Math.min(...ys) };
+  const origin = {
+    x: start.x - Math.min(...xs),
+    y: start.y - Math.min(...ys),
+  };
   const move = ({ x, y }: Point): Point => ({
     x: x + origin.x,
     y: y + origin.y,
