@@ -1,4 +1,7 @@
-"""A delay, or a wait for something, with a side for when that takes too long."""
+"""Waits for some time, for a trigger, or until a template is true.
+
+With a timeout, `else` can lead to what has to happen when it takes too long.
+"""
 
 from collections.abc import Mapping
 from typing import Any, override
@@ -47,13 +50,14 @@ class WaitNode(ActionNode):
         if CONF_ELSE in links:
             if "timeout" not in config:
                 raise FlowConfigError("else_needs_timeout", node=node_id)
-            # The connection says what happens then.
+            # Otherwise Home Assistant stops the whole script on a timeout, and the flow
+            # would never get to `else`.
             config["continue_on_timeout"] = True
         return await super().async_validate(hass, node_id, config, links)
 
     @override
     def finished(self, path: Path, step: Step) -> str:
-        """Return where to go: it came, or it took too long."""
+        """Return `else` when it took too long, if that is connected."""
         if self.node.links.get(CONF_ELSE) and not path.variables["wait"]["completed"]:
             step.finish(Outcome.NO)
             return CONF_ELSE

@@ -35,7 +35,10 @@ export class FlowView extends LitElement {
 
   /** The ids of the chosen nodes. More than one only while editing. */
   @state() private _selected: string[] = [];
-  /** Goes up when something changes in the two below, because Lit does not look inside. */
+  /**
+   * Goes up when the session or the runs below change. Lit does not look inside
+   * objects, so this tells it to draw again.
+   */
   @state() private _changes = 0;
   private _session = new EditSession(() => this._changes++);
   private _runs = new Runs(() => this._changes++);
@@ -45,9 +48,12 @@ export class FlowView extends LitElement {
     return text(this.hass.language, key, values);
   }
 
-  /** `hass` changes many times a second, most of that is not about this flow. */
+  /**
+   * Home Assistant gives a new `hass` many times a second, for every change in the
+   * house. Only draw again when an entity of this flow changed.
+   */
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
-    // The settings of a node can show any entity.
+    // While editing, always draw again: the settings of a node can show any entity.
     if (this._session.draft || changed.size > 1 || !changed.has("hass")) {
       return true;
     }
@@ -82,7 +88,8 @@ export class FlowView extends LitElement {
           );
         }
       }
-      // This is what was saved.
+      // The panel got the flow again. If we saved it, this is the saved one, so editing
+      // can stop.
       session.close(true);
       void this._runs.load(this.hass);
     }
@@ -91,7 +98,10 @@ export class FlowView extends LitElement {
     this._selected = session.draft ? left : left.slice(0, 1);
   }
 
-  /** The browser asks if the page may be closed. */
+  /**
+   * When somebody closes or reloads the page with unsaved changes, let the browser ask
+   * if that is all right.
+   */
   private _unload = (event: BeforeUnloadEvent): void => {
     if (this._session.dirty && !this._session.saving) event.preventDefault();
   };
@@ -99,7 +109,8 @@ export class FlowView extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("beforeunload", this._unload);
-    // Home Assistant can take the panel away and put it back.
+    // Home Assistant takes the panel away when somebody goes to another page, and can
+    // put the same one back later.
     if (this.hasUpdated) this._runs.start(this.hass);
   }
 
@@ -114,7 +125,8 @@ export class FlowView extends LitElement {
   }
 
   private _edit(): void {
-    // Fixed places, or everything would move with each connection.
+    // Keep all nodes where they are now. If the panel would choose the places again
+    // after every change, nodes would jump around while somebody edits.
     const layout = this.narrow ? this.flow.layout : this._canvas.places;
     void this._session.open(this.hass, this.flow, layout, () => this.flow);
   }
@@ -132,12 +144,14 @@ export class FlowView extends LitElement {
   }
 
   private async _save(): Promise<void> {
-    // On a phone the nodes are shown in other places, that are not kept.
+    // A phone shows the nodes in other places. Those must not replace the ones that
+    // somebody chose on a wide screen.
     const places = this.narrow
       ? this._session.draft!.layout
       : this._canvas.places;
     const added = await this._session.save(this.hass, places);
-    // Going back must not lead to an empty flow again.
+    // The new flow has an address now. Put it in place of the one of the empty flow, or
+    // the back button opens that again.
     if (added) navigate(`${this.base}/${encodeURIComponent(added)}`, true);
   }
 
@@ -148,7 +162,7 @@ export class FlowView extends LitElement {
   /** Let the panel choose the places again. */
   private async _arrange(): Promise<void> {
     this._session.change({ ...this._session.draft!, layout: null });
-    // The drawing first has to choose the places, then they can be kept.
+    // Wait until the drawing has chosen the places, and then keep them.
     await this.updateComplete;
     await this._canvas.updateComplete;
     this._session.place(this._canvas.places);

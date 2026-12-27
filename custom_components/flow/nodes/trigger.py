@@ -31,10 +31,12 @@ class TriggerNode(NodeKind):
         links: Mapping[str, list[str]],
     ) -> Any:
         """Have Home Assistant validate the trigger."""
-        # Without an id of its own, `condition: trigger` can use the node id.
+        # People can look at `trigger.id` to see which trigger fired. Without an id of
+        # its own, that is the name of the node.
         config.setdefault(CONF_ID, node_id)
         triggers = await async_validate_trigger_config(hass, cv.TRIGGER_SCHEMA(config))
-        # The panel and the runs show which node started, so each needs its own.
+        # One trigger can hold a list of others. Refuse that, because the panel could
+        # not show which one started the flow.
         if len(triggers) != 1:
             raise FlowConfigError("one_trigger", node=node_id)
         return triggers[0]

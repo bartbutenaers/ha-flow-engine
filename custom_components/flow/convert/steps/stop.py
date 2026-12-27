@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 def convert_stop(
     converter: Converter, step: dict[str, Any], ends: list[End]
 ) -> list[End]:
-    """Add the end. Nothing can come after it."""
+    """Add the node. It has no loose end, because nothing comes after it."""
     if "response_variable" in step:
         raise ConvertError("convert_stop")
     if step.get("enabled") is False:

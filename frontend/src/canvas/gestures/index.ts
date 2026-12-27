@@ -6,5 +6,8 @@ import { moveNodes } from "./move-nodes.ts";
 import { pan } from "./pan.ts";
 import { selectBox } from "./select-box.ts";
 
-/** The first that starts counts, so moving the drawing is last. */
+/**
+ * All are asked in this order, and the first one that accepts gets the press. Moving
+ * the drawing accepts everything, so it is last.
+ */
 export const GESTURES: Start[] = [connect, moveNodes, selectBox, pan];

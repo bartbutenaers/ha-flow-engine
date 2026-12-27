@@ -12,7 +12,7 @@ export const copy: Action<EditContext> = {
   enabled: ({ selected }) => selected.length > 0,
   run({ session, draft, selected }) {
     clipboard.part = copyNodes(draft, selected);
-    // Nothing changed in the flow, but now there is something to paste.
+    // The flow did not change, but the page has to: Paste can be used from now on.
     session.set({});
   },
 };

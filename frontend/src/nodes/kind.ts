@@ -1,4 +1,7 @@
-/** What the panel has to know of every type of node. */
+/**
+ * Everything that the panel has to know about a type of node. Every type is a file of
+ * its own that fills this in.
+ */
 
 import type { Dialog } from "../edit/flow-settings.ts";
 import type { TextKey } from "../strings/index.ts";
@@ -34,17 +37,25 @@ export interface NodeKind {
   ports(config: Settings): Port[];
   /** The word next to a connection, when it is not the usual one. */
   portText?: Partial<Record<Port, TextKey>>;
-  /** Both sides are for the normal way, so a new node can go behind either. */
+  /**
+   * Both ways out are normal, such as yes and no. So a new node may go behind either.
+   */
   twoSided?: boolean;
   /** A flow starts here, so nothing can lead to it. */
   starts?: boolean;
 
   /** What it is set to do, in a few words. */
   describe(hass: Hass, config: Settings): string;
-  /** What happened, for as far as it is not the same for every type. */
+  /**
+   * Say what happened in a run. Only what is special for this type, see `explain.ts`
+   * for the rest.
+   */
   explain?(hass: Hass, node: FlowNode, step: Step): string;
 
-  /** One step that can be tried on its own. */
+  /**
+   * If the button to try a node works for it. A trigger or a wait for others cannot be
+   * tried on its own.
+   */
   runs?: boolean;
 
   /** The editor of Home Assistant for the settings, or fields of our own. */
@@ -53,7 +64,9 @@ export interface NodeKind {
   add?: { label: TextKey; config: Settings };
   /** The setting that a flow does with connections, so this cannot be added. */
   refuses?(config: Settings): string | undefined;
-  /** Take out what is a node of its own in a flow. */
+  /**
+   * Remove settings that a flow does with other nodes, such as the steps inside a loop.
+   */
   clean?(config: Settings): Settings;
   /** What to call a new one that has no name, if not after the type. */
   nameOf?(config: Settings): string | undefined;

@@ -1,4 +1,4 @@
-"""The end of the whole run, other paths included."""
+"""Ends the whole run, also the paths that are busy somewhere else."""
 
 from typing import override
 
@@ -22,7 +22,7 @@ class StopNode(NodeKind):
 
     @override
     def run(self, path: Path, step: Step) -> str:
-        """Stop the run."""
+        """Stop the run, as an error if somebody asked for that."""
         reason = self.node.config.get(CONF_STOP) or "no reason given"
         if self.node.config.get("error"):
             step.finish(Outcome.ERROR, HomeAssistantError(str(reason)))

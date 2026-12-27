@@ -5,7 +5,7 @@ import { kindOf } from "./nodes/index.ts";
 import { text } from "./strings/index.ts";
 import type { FlowNode, Hass, Run, Step } from "./types.ts";
 
-/** How long it took, or nothing if that was no time at all. */
+/** How long a run took. Empty when it was done at once. */
 export function runDuration(
   hass: Hass,
   run: { started: string; finished: string | null }
@@ -28,7 +28,8 @@ export const describeNode = (hass: Hass, node: FlowNode): string =>
 
 /** What happened at one visit to a node. */
 export function explainStep(hass: Hass, node: FlowNode, step: Step): string {
-  // These are the same for every type.
+  // An error or a skipped node reads the same for every type. The rest is up to the
+  // type.
   if (step.outcome === "error") {
     return text(hass.language, "failed", {
       error: errorText(step.error ?? "", hass),

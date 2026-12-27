@@ -20,7 +20,7 @@ export const connect: Start = (stage, event) => {
       stage.pointer = stage.inside(to);
     },
     end(at) {
-      // Without a drag it was a click.
+      // Without a drag it was a click on the dot. `flow-canvas.ts` handles that.
       if (stage.pointer) stage.connect(at && stage.nodeUnder(at));
     },
     stop: drop,

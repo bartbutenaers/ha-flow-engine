@@ -41,13 +41,21 @@ import type { OverlayContext } from "./overlays/overlay.ts";
 import { canvasStyles } from "./styles.ts";
 import { centerOn, fit, NODE, toSee, type View, zoomAt } from "./viewport.ts";
 
-/** Movement in pixels before a press becomes a drag. */
+/**
+ * How many pixels a press may move and still be a click. No hand is completely still.
+ */
 const SLOP = 5;
-/** Height of the toolbar in `flow-view.ts`, with the space above it. */
+/**
+ * Height of the toolbar in `flow-view.ts`, with the space above it. It lies on top of
+ * the drawing, so keep nodes out from behind it.
+ */
 const TOOLBAR = 56;
-/** Milliseconds. */
+/** A drawing that takes more milliseconds than this gets a debug message. */
 const SLOW = 50;
-/** Height of the buttons at the bottom, with the space below them. */
+/**
+ * Height of the buttons at the bottom, with the space below them. They are on top of
+ * the drawing too.
+ */
 const BUTTONS = 60;
 
 const boxOf = ({ from, to }: Box) => html`
@@ -68,7 +76,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   @property({ type: Boolean, reflect: true }) narrow = false;
   @property({ type: Boolean, reflect: true }) editing = false;
 
-  // For the gestures, see `gestures/gesture.ts`.
+  // What a gesture is doing right now, see `gestures/gesture.ts`. It is kept here,
+  // because the drawing has to show it.
   @state() from?: Exit;
   @state() pointer?: Point;
   @state() box?: Box;
@@ -81,7 +90,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   @state() snapping = recall("snap", ["on"]).length > 0;
   @state() private _size = { width: 0, height: 0 };
 
-  /** The chosen line. */
+  /** The connection that somebody clicked. It shows a button to remove it. */
   @state() private _link?: Connection;
   @query(".stage") private _stage!: HTMLElement;
   @query(".remove") private _removeButton?: HTMLElement | null;
@@ -90,7 +99,10 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   private _pressed?: Point;
   private _dragging = false;
   private _gesture?: Gesture | undefined;
-  /** Follow the size of the screen until the person moves the drawing. */
+  /**
+   * True until somebody moves or zooms. As long as it is, the drawing is made to fit
+   * again when the size of the screen changes.
+   */
   private _untouched = true;
   private _resize = new ResizeObserver(() => {
     const { width, height } = this._stage.getBoundingClientRect();
@@ -116,7 +128,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     const start = performance.now();
     this.drawing = draw(this.flow.nodes, NODE, this.narrow, this.flow.layout);
     const time = Math.round(performance.now() - start);
-    // From here on people notice it while they move a node.
+    // Moving a node draws everything again at every step, so slower than this feels
+    // slow.
     if (time > SLOW) debug(`drawing took ${time} ms`, this.flow.flow_id);
     this._untouched = !same || !(this.narrow ? this.editing : this.flow.layout);
     if (
@@ -127,7 +140,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     ) {
       return;
     }
-    // What the person sees stays where it is, also when the drawing grows.
+    // A node that is moved past the top or left edge makes the drawing larger there,
+    // and that shifts everything. Shift the view back, or all nodes jump on the screen.
     const { x, y, zoom } = this.view;
     const now = this.drawing.origin;
     this.view = {
@@ -137,7 +151,10 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     };
   }
 
-  /** Where the nodes are now, to save. Without the shift, or they leave the grid. */
+  /**
+   * The places of all nodes, as they go in flows.yaml. The drawing itself is shifted,
+   * so that it starts at zero. Take that off, or the nodes leave the grid.
+   */
   get places(): Record<string, [number, number]> {
     const { nodes, origin } = this.drawing;
     return Object.fromEntries(
@@ -150,7 +167,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
 
   protected override firstUpdated(): void {
     this._resize.observe(this._stage);
-    // Not passive, because the page must not scroll or zoom along.
+    // Not passive, because then we could not stop the page itself from scrolling.
     this._stage.addEventListener("wheel", this._wheel, { passive: false });
   }
 
@@ -162,7 +179,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    // Home Assistant can take the panel away and put it back.
+    // Home Assistant takes the panel away when somebody goes to another page, and can
+    // put the same one back later.
     if (this.hasUpdated) this._resize.observe(this._stage);
   }
 
@@ -175,11 +193,15 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     return text(this.hass.language, key, values);
   }
 
-  /** Show the drawing, and all of it if asked. */
+  /**
+   * Choose the zoom and position. With `all` every node is visible, however small.
+   * Without it, the nodes stay large enough to read.
+   */
   private _fit(all = false): void {
     const space = this._space;
     const drawing = this.drawing;
-    // Not on the screen yet.
+    // There is no size before the page is on the screen. This is called again after
+    // that.
     if (!space.width || !space.height || !drawing.width) return;
     const first = Object.keys(this.flow.nodes).find((id) => this._starts(id));
     const start = (first && drawing.nodes.get(first)) || { x: 0, y: 0 };
@@ -280,7 +302,10 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     if (link) this.tell("disconnected", link);
   }
 
-  /** Only for a chosen line. For nodes there is the toolbar. */
+  /**
+   * Escape and Delete, for a connection that was clicked. For chosen nodes, the toolbar
+   * has these keys.
+   */
   private _key(event: KeyboardEvent): void {
     if (event.key === "Escape") this.from = this._link = undefined;
     if (!this._link || (event.key !== "Delete" && event.key !== "Backspace")) {
@@ -295,7 +320,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     if (this._dragging || this.from) return;
     event.stopPropagation();
     this._link = link;
-    // Then Enter and Delete work at once.
+    // Give the button the focus, so that Enter and Delete work at once.
     void this.updateComplete.then(() =>
       this._removeButton?.focus({ preventScroll: true })
     );
@@ -329,7 +354,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
         return;
       }
       this._dragging = true;
-      // Keep following it outside of the drawing.
+      // From now on we also get the pointer when it leaves the drawing.
       this._stage.setPointerCapture(event.pointerId);
     }
     this._pointers.set(event.pointerId, point);
@@ -341,7 +366,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
 
   private _up(event: PointerEvent): void {
     if (!this._pointers.delete(event.pointerId)) return;
-    // When the browser breaks it off, nobody chose a place.
+    // The browser can also break off a drag, such as when a phone call comes in. Then
+    // there is no place where somebody let go.
     this._gesture?.end?.(
       event.type === "pointerup" ? pointOf(event) : undefined
     );
@@ -359,7 +385,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
 
   private _click(event: MouseEvent, id?: string): void {
     event.stopPropagation();
-    // The end of a drag is not a choice.
+    // The browser also gives a click at the end of a drag. That must not choose a node.
     if (this._dragging) {
       this._dragging = false;
       return;
@@ -387,7 +413,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   show(id: string): void {
     const place = this.drawing.nodes.get(id);
     if (!place || this._pointers.size) return;
-    // The browser must not scroll what is moved with a transform.
+    // The browser scrolls to a node that gets the focus. We move the drawing in another
+    // way, and both together would shift it twice.
     this._stage.scrollTo(0, 0);
     const space = this._space;
     const { x, y } = toSee(
@@ -406,7 +433,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       ...link,
       taken: taken.has(`${link.from} ${link.port} ${link.to}`),
     }));
-    // The taken ones last, so they are on top.
+    // Draw the connections that the run followed last, so that they are on top.
     links.sort((a, b) => Number(a.taken) - Number(b.taken));
     const used = new Set(
       drawing.links.map((link) => `${link.from} ${link.port}`)
@@ -546,7 +573,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     const active = this.from?.from === from && this.from.port === port;
     return dot(exit, label, active, () => {
       this._dragging = false;
-      // Also from the keyboard, without a pointer.
+      // Start a connection without dragging: the next node that is clicked is the
+      // target. So it also works with only a keyboard.
       this.from = exit;
     });
   }

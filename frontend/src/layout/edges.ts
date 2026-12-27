@@ -1,4 +1,4 @@
-/** The connections of a flow, and in which order the nodes come. */
+/** Finds the connections of a flow, and works out which node comes after which. */
 
 import { kindOf } from "../nodes/index.ts";
 import type { FlowNodes, Port } from "../types.ts";
@@ -7,8 +7,12 @@ export interface Edge {
   from: string;
   port: Port;
   to: string;
+  /** It goes back to an earlier node, so it closes a loop. See `markLoops`. */
   back: boolean;
-  /** Lanes on the layers in between. */
+  /**
+   * The ids of the small nodes that keep room for this wire, on every layer that it
+   * skips. See `arrange.ts`.
+   */
   via: string[];
 }
 
@@ -26,7 +30,13 @@ export function edgesOf(nodes: FlowNodes): Edge[] {
   return edges;
 }
 
-/** Mark the connections that close a loop. With those, the layers would never end. */
+/**
+ * Mark the connections that go back to an earlier node, and return the order of the
+ * nodes.
+ *
+ * In a loop every node comes after every other one, so there would be no first layer.
+ * Without the marked connections there is.
+ */
 export function markLoops(nodes: FlowNodes, edges: Edge[]): string[] {
   const out = new Map<string, Edge[]>();
   for (const edge of edges) {
@@ -35,7 +45,8 @@ export function markLoops(nodes: FlowNodes, edges: Edge[]): string[] {
   const state = new Map<string, "open" | "closed">();
   const order: string[] = [];
   const ids = Object.keys(nodes);
-  // Loose nodes too, because people make those while they are editing.
+  // Begin at the triggers. After that come nodes that nothing leads to, because people
+  // make those while they are editing.
   const starts = [
     ...ids.filter((id) => kindOf(nodes[id]!).starts),
     ...ids.filter((id) => !edges.some((edge) => edge.to === id)),
@@ -64,7 +75,10 @@ export function markLoops(nodes: FlowNodes, edges: Edge[]): string[] {
   return order;
 }
 
-/** Layer of every node: one more than the last node that leads to it. */
+/**
+ * The layer of every node: one further than the last node that leads to it. So the flow
+ * always goes forward.
+ */
 export function layersOf(order: string[], edges: Edge[]): Map<string, number> {
   const layers = new Map(order.map((id) => [id, 0]));
   const forward = edges.filter((edge) => !edge.back);

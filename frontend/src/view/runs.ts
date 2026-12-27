@@ -3,12 +3,15 @@
 import type { Hass, Run } from "../types.ts";
 import { debug } from "../ui/debug.ts";
 
-/** How often to look at a flow that is running. */
+/** Milliseconds between two looks at a flow that is running, to show how far it is. */
 const POLL = 1000;
 
 export class Runs {
   all: Run[] = [];
-  /** `latest` follows new runs, `none` shows only the flow itself. */
+  /**
+   * Which run is shown: always the newest (`latest`), nothing (`none`), or the one with
+   * this id.
+   */
   private choice = "latest";
   private flowId = "";
   private hass?: Hass;
@@ -75,7 +78,7 @@ export class Runs {
         type: "flow/runs",
         flow_id: flowId,
       });
-      // The person went to another flow in the meantime.
+      // The answer took a while, and somebody opened another flow meanwhile.
       if (flowId !== this.flowId) return;
       this.all = runs;
       this.changed();
@@ -84,11 +87,15 @@ export class Runs {
       debug(`no runs of "${flowId}"`, err);
       return;
     }
-    // Nodes do not announce that they are done, only whole runs do.
+    // The integration only tells when a run starts or ends, not when a node is done. So
+    // keep looking while it runs.
     if (this.unsubscribe && this.running) this._soon(POLL);
   }
 
-  /** Several runs can start or end at once, get them together. */
+  /**
+   * Load the runs in a moment. Several can start or end at once, and then loading once
+   * is enough.
+   */
   private _soon(delay = 100): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.load(), delay);

@@ -30,11 +30,15 @@ export class FlowImport extends LitElement {
     return text(this.hass.language, key, values);
   }
 
-  /** `hass` changes many times a second, and nothing here needs that. */
+  /**
+   * Home Assistant gives a new `hass` many times a second, for every change in the
+   * house. Nothing on this page depends on that.
+   */
   protected override shouldUpdate(changed: Map<PropertyKey, unknown>): boolean {
     const quiet = changed.size === 1 && changed.has("hass") && this.hasUpdated;
     if (!quiet) return true;
-    // Except for the texts of errors, which can come later.
+    // Only the texts of errors matter. They are loaded separately, and can come after
+    // the page.
     return (changed.get("hass") as Hass).localize !== this.hass.localize;
   }
 
@@ -60,9 +64,10 @@ export class FlowImport extends LitElement {
           entity_id: automation.entity_id,
         }
       );
-      // The person chose another one in the meantime.
+      // The answer took a while, and somebody chose another automation meanwhile.
       if (this._chosen !== automation) return;
-      // It is not a flow yet, but the drawing needs one.
+      // This automation is not a flow yet, but the drawing can only show a flow. So
+      // make one that is only used here.
       const flow: Flow = {
         flow_id: automation.entity_id,
         entity_id: "",

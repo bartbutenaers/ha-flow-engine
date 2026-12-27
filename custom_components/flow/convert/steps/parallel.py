@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 def convert_parallel(
     converter: Converter, step: dict[str, Any], ends: list[End]
 ) -> list[End]:
-    """Add the paths, and a node where they come together."""
+    """Add the paths, and a `wait_for_all` node, because `parallel` waits for all."""
     branches = as_list(step["parallel"])
     if len(branches) < 2:
         return converter.sequence(branches, ends)

@@ -22,7 +22,10 @@ const KEYWORDS: Record<string, Describe> = {
   },
 };
 
-/** The settings that say most, for the other keywords. */
+/**
+ * For a keyword that is not above: which settings tell most about it, the best one
+ * first.
+ */
 const TELLING = ["at", "event_type", "event", "topic", "id"];
 
 export function describeKeyword(
@@ -31,7 +34,7 @@ export function describeKeyword(
   config: Settings
 ): string {
   const entities = names(hass, config["entity_id"]);
-  // Not from the prototype, such as `constructor`.
+  // Only our own keys. Every object also has some of its own, such as `constructor`.
   if (Object.hasOwn(KEYWORDS, keyword)) {
     return KEYWORDS[keyword]!(hass, config, entities);
   }

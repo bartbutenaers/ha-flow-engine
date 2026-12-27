@@ -49,19 +49,20 @@ class ConditionNode(NodeKind):
 
     @override
     async def async_unload(self) -> None:
-        """Release the condition, or Home Assistant logs an error."""
+        """Clean up the condition. Home Assistant logs an error when nobody does that."""
         if self._checker:
             self._checker.async_unload()
 
     @override
     def run(self, path: Path, step: Step) -> str:
-        """Pick a side."""
+        """Check the condition. Returns `then` for yes and `else` for no."""
         assert self._checker
         error = None
         try:
             result = self._checker.async_check(variables=path.variables)
         except ConditionError as err:
-            # Same choice as an `if` in Home Assistant: cannot tell means no.
+            # It cannot be checked, such as for a sensor that does not exist. An `if` in
+            # Home Assistant takes that as no, so we do too.
             LOGGER.warning(
                 "Flow '%s': condition '%s' counts as not met: %s",
                 self.flow.alias,

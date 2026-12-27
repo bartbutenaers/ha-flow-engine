@@ -12,7 +12,9 @@ import { variables } from "./variables.ts";
 import { waitForAll } from "./wait-for-all.ts";
 import { wait } from "./wait.ts";
 
-/** The first that matches counts, so the action that takes everything is last. */
+/**
+ * The first type that matches is taken. The action accepts everything, so it is last.
+ */
 export const KINDS: NodeKind[] = [
   trigger,
   condition,
@@ -26,11 +28,18 @@ export const KINDS: NodeKind[] = [
 
 const byType = new Map(KINDS.map((kind) => [kind.type, kind]));
 
-/** The type of settings that the integration has not seen yet. */
+/**
+ * Find the type by the settings, for a node that was just added and that the
+ * integration does not know yet.
+ */
 export const kindFor = (config: Settings): NodeKind =>
   KINDS.find((kind) => kind.matches(config))!;
 
-/** A type of a newer integration is shown as an action, instead of nothing at all. */
+/**
+ * Find the type by its name. After an update of the integration, a browser can still
+ * have the old panel. A type that it does not know is then shown as an action, instead
+ * of not at all.
+ */
 export const kindOf = (node: { type: NodeType }): NodeKind =>
   byType.get(node.type) ?? action;
 

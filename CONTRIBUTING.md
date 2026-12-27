@@ -51,7 +51,8 @@ when your change touches what they are about:
 
 Further:
 
-- Comments are short and simple, and say why something is needed. Not how it works.
+- A comment says what something is and why it is there, for somebody who opens the file for
+  the first time. In simple words, with an example when that helps. Not how it works.
   When Home Assistant calls a function, they say when.
 - A debug message says why something did or did not happen. It has names, never settings or
   values, because those can be a password.

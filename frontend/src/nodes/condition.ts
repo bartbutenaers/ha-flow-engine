@@ -6,7 +6,7 @@ import type { Step, StepDetail } from "../types.ts";
 import { describeKeyword } from "./keywords.ts";
 import type { NodeKind } from "./kind.ts";
 
-/** The short way to write these. */
+/** These can be written without the word `condition`, such as `or: [...]`. */
 const GROUPS = ["and", "or", "not"];
 
 const keywordOf = (config: Record<string, unknown>) =>
@@ -47,7 +47,8 @@ export const condition: NodeKind = {
     // The state of an attribute does not have the unit or translation of the entity.
     const id = node.config["attribute"] === undefined ? entity : undefined;
     const value = stateText(hass, id, result["state"]);
-    // Home Assistant only notes the limit that was not met.
+    // When it was not met, Home Assistant tells which limit was the reason. When it was
+    // met it tells nothing, so show both limits from the settings.
     const range = met
       ? limits(hass, node.config["above"], node.config["below"])
       : limits(

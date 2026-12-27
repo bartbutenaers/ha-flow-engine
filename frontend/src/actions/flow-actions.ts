@@ -27,9 +27,12 @@ const MAC = /Mac|iP/.test(navigator.platform);
 export class FlowActions<Context> extends LitElement {
   @property() language = "en";
   @property({ attribute: false }) groups: Group<Context>[] = [];
-  /** Can be the same object every time, with other things in it. */
+  /**
+   * Always redraw. This is often the same object with other values inside, and then Lit
+   * would not notice that something changed.
+   */
   @property({ attribute: false, hasChanged: () => true }) context!: Context;
-  /** Busy, so nothing can be done now. */
+  /** Switches all buttons off, such as while the flow is being saved. */
   @property({ type: Boolean }) disabled = false;
 
   protected override willUpdate(changed: PropertyValues<this>): void {

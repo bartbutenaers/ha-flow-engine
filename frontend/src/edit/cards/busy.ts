@@ -1,4 +1,4 @@
-/** Warns that saving stops a run. */
+/** Warns that the flow is running now, and that saving will stop that run. */
 
 import { html } from "lit";
 

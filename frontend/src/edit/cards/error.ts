@@ -1,4 +1,4 @@
-/** What went wrong. */
+/** Shows why saving, or trying a node, did not work. */
 
 import { html } from "lit";
 

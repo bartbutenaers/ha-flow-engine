@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 from custom_components.flow.convert.common import name_of, renamed
 from custom_components.flow.convert.graph import End
 
-# To give a node a name, when the step has no action.
+# A step with an action gets its name from that. The others from one of these keys.
 _NAMES = (
     "delay",
     "wait_template",

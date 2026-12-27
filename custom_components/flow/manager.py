@@ -1,4 +1,9 @@
-"""Load, reload and save the flows, and report what is wrong with them."""
+"""Keeps the flows that run the same as those in flows.yaml.
+
+Everything that reads or changes that file goes through the FlowManager: loading at a
+start, the reload action, and every change in the panel. Mistakes are shown under
+Repairs.
+"""
 
 import asyncio
 from collections import Counter
@@ -36,35 +41,49 @@ ISSUE_SAFE_START = "safe_start"
 
 
 def _same(old: Any, new: Any) -> bool:
-    """Return if a flow does the same. Where its nodes are drawn does not matter."""
+    """Return if a flow still does the same, so that it can keep running.
+
+    Only moving nodes in the editor does not change what a flow does.
+    """
     if not isinstance(old, dict) or not isinstance(new, dict):
         return False
     if not isinstance(new.get(CONF_LAYOUT), dict | None):
-        # Refused after a restart, so do not wait until then to tell.
+        # A flow with a mistake in its layout is refused. So load it again, and people
+        # see that now, instead of after the next restart.
         return False
     return {**old, CONF_LAYOUT: None} == {**new, CONF_LAYOUT: None}
 
 
 class FlowManager:
-    """Keep the flow entities in step with flows.yaml."""
+    """The one place that loads, adds, changes and removes flows. There is one of it."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the manager."""
         self.hass = hass
+        # A helper of Home Assistant that keeps entities of one kind together.
         self.component = EntityComponent[FlowEntity](LOGGER, DOMAIN, hass)
+        # One at a time may use flows.yaml, or a change could overwrite another one.
         self._lock = asyncio.Lock()
+        # What we show under Repairs now, to remove it when it is solved.
         self._issues: set[str] = set()
-        # Flows that did not load: id, then name and reason.
+        # Flows that could not be loaded, by their id: the name and the reason. For the
+        # panel.
         self.problems: dict[str, tuple[str, Exception]] = {}
+        # How often Home Assistant started, see SHORT_STARTS. In a file, because it has
+        # to be there after a crash.
         self._store: Store[dict[str, int]] = Store(hass, 1, f"{DOMAIN}.starts")
 
     @property
     def has_problems(self) -> bool:
-        """Return if the last load left something out."""
+        """Return if flows were left out the last time, because they could not be loaded."""
         return bool(self._issues)
 
     async def async_load(self, start_off: Container[str] = ()) -> None:
-        """Load flows.yaml. Flows that did not change keep running."""
+        """Load flows.yaml. Flows that did not change keep running.
+
+        Called at a start, by the reload action, and after every change in the panel.
+        Flows in `start_off` begin switched off.
+        """
         async with self._lock:
             # An unreadable file raises here, which leaves all flows as they are.
             raw_flows = await self.hass.async_add_executor_job(
@@ -167,7 +186,10 @@ class FlowManager:
         await self.async_load()
 
     def _unchanged(self, flow_id: str, version: str) -> FlowEntity:
-        """Return a flow, if it still is what the person has seen."""
+        """Return a flow, if it is still the version that the person was looking at.
+
+        Otherwise saving would undo what somebody else changed in the meantime.
+        """
         for entity in self.component.entities:
             if entity.flow.id == flow_id:
                 if version != version_of(entity.flow.raw):
@@ -176,7 +198,7 @@ class FlowManager:
         raise FlowConfigError("unknown_flow", flow=flow_id)
 
     async def _async_ensure_on(self, flow_id: str) -> None:
-        """Switch a flow on if it is not."""
+        """Switch a flow on, if loading it did not do that already."""
         for entity in self.component.entities:
             if entity.flow.id == flow_id and entity.available and not entity.is_on:
                 await entity.async_turn_on()
@@ -222,7 +244,7 @@ class FlowManager:
         return False
 
     async def async_start_was_stable(self, *_: Any) -> None:
-        """Forget the short starts."""
+        """Start counting from zero. Called when Home Assistant has run for a while."""
         await self._store.async_save({"count": 0})
 
     @callback
@@ -239,8 +261,9 @@ class FlowManager:
         )
 
     def _forget_deleted(self, raw_flows: list[Any]) -> None:
-        """Clean up after flows that are gone from the file, not invalid ones."""
-        # A typo must not cost a flow its area, its name or its history.
+        """Remove the entities of flows that are no longer in flows.yaml."""
+        # Not those of a flow with a mistake. It is still in the file, and must not lose
+        # its area, its name or its history because of a typo.
         ids = {str(raw.get(CONF_ID)) for raw in raw_flows if isinstance(raw, dict)}
         registry = er.async_get(self.hass)
         for item in list(registry.entities.values()):
@@ -253,7 +276,11 @@ class FlowManager:
     async def _async_parse(
         self, raw_flows: list[Any], current: dict[str, FlowEntity]
     ) -> tuple[set[str], list[FlowConfig]]:
-        """Split the flows in those to keep and those to (re)create."""
+        """Check the flows from the file, and see which ones changed.
+
+        Returns the ids of those that can keep running, and the flows that have to be
+        made (again). Flows with a mistake are in neither, and are reported.
+        """
         keep: set[str] = set()
         new: list[FlowConfig] = []
         problems: dict[str, tuple[str, Exception]] = {}
@@ -274,7 +301,8 @@ class FlowManager:
                 keep.add(flow_id)
                 continue
             try:
-                # Home Assistant can be waiting for this to start.
+                # Checking can hang on another integration, and Home Assistant can be
+                # waiting for us to start.
                 async with asyncio.timeout(LOAD_TIMEOUT):
                     new.append(await async_parse_flow(self.hass, raw))
             except Exception as err:  # noqa: BLE001
@@ -288,7 +316,7 @@ class FlowManager:
         return keep, new
 
     def _report(self, problems: dict[str, tuple[str, Exception]]) -> None:
-        """Show flows that are not valid under Repairs."""
+        """Show every flow with a mistake under Repairs, and remove what was solved."""
         self.problems = problems
         issues = set()
         for flow_id, (name, error) in problems.items():
@@ -309,7 +337,7 @@ class FlowManager:
         self._issues = issues
 
     async def async_unload(self) -> None:
-        """Remove all flows."""
+        """Stop and remove all flows. Called when the integration is unloaded."""
         async with self._lock:
             for entity in list(self.component.entities):
                 await entity.async_remove()

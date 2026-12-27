@@ -1,4 +1,7 @@
-/** Choose a place for every node, when none are saved. */
+/**
+ * Chooses a place for every node. For a flow without saved places, on a phone, and for
+ * the button to arrange the nodes.
+ */
 
 import type { FlowNodes } from "../types.ts";
 import { type Edge, layersOf, markLoops } from "./edges.ts";
@@ -17,7 +20,10 @@ const SWEEPS = 8;
 const mean = (values: number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** Move the items of a layer to where they want to be, without overlap. */
+/**
+ * Put the nodes of one layer as close as possible to where they want to be, without
+ * overlap.
+ */
 function settle(layer: Item[], wanted: number[], gap: number): void {
   let edge = -Infinity;
   const placed = layer.map((item, index) => {
@@ -48,12 +54,14 @@ export function arrange(
   };
   for (const id of order) add(id, layerOf.get(id)!, nodeSize);
 
-  // Long connections get a lane of their own through the layers in between.
+  // A connection can skip layers. On each of those it is treated as a small node, so
+  // that other nodes leave room for the wire.
   const neighbors: [string, string, number][] = [];
   edges.forEach((edge, index) => {
     if (edge.back) return;
     let previous = edge.from;
-    // What goes wrong is drawn lower, so the lines cross less.
+    // Nodes behind an error go to the bottom. The dot for errors is there too, so wires
+    // cross less.
     const pull =
       Math.sign(SIDE[edge.port]) * (edge.port === "on_error" ? 2 : 1);
     for (

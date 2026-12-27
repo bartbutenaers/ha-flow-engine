@@ -6,7 +6,8 @@ import { asNode } from "./common.ts";
 
 export function changeNode(flow: Flow, id: string, config: Settings): Flow {
   const node = asNode(config, {});
-  // Such as the connection for a timeout, when there is no timeout anymore.
+  // The new settings can allow fewer connections. Without a timeout, for example, a
+  // wait has no `else` anymore, so that one is removed.
   for (const port of portsOf(node)) {
     const targets = flow.nodes[id]!.links[port];
     if (targets) node.links[port] = targets;

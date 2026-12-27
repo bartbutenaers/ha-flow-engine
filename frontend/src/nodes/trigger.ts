@@ -14,7 +14,8 @@ export const trigger: NodeKind = {
   matches: (config) => "trigger" in config || "platform" in config,
   ports: () => ["next"],
   editor: "trigger",
-  // Several triggers in one: each has to be a node of its own.
+  // Several triggers in one node. That is refused, because each has to be a node of its
+  // own.
   describe: (hass, config) =>
     describeKeyword(
       hass,

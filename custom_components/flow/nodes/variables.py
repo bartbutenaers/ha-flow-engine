@@ -1,4 +1,4 @@
-"""Variables for the rest of the path."""
+"""Sets variables, which all later nodes on the same path can use."""
 
 from collections.abc import Mapping
 from typing import Any, override
@@ -21,7 +21,8 @@ class VariablesNode(NodeKind):
     name = "variables"
     keys = (CONF_VARIABLES,)
     links = (CONF_NEXT, CONF_ON_ERROR)
-    # Not a script, because that cannot run before there is a run.
+    # So the engine can do it before there is a run. That is why this sets the variables
+    # itself: an action uses a script, and that needs a run.
     lead_in = True
 
     @classmethod

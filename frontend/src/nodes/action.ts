@@ -6,9 +6,15 @@ import type { Hass, Step } from "../types.ts";
 import { names } from "./keywords.ts";
 import type { NodeKind } from "./kind.ts";
 
-/** These hold other steps or triggers. */
+/**
+ * Steps with other steps or triggers inside. In a flow those are nodes with
+ * connections, so these cannot be added.
+ */
 const TREES = ["if", "choose", "parallel", "sequence", "triggers"];
-/** Settings that every step can have, so they say nothing about it. */
+/**
+ * Settings that every step can have. They do not tell what a step does, so do not use
+ * them to describe it.
+ */
 const COMMON = ["alias", "enabled"];
 
 /** How a step of Home Assistant went, also for other types that are one. */
@@ -21,7 +27,10 @@ export function explainStep(hass: Hass, step: Step): string {
   return text(hass.language, "done_at", { time });
 }
 
-/** Everything that no other type knows, so a new action works at once. */
+/**
+ * Accepts everything that no other type does. So an action that is new in Home
+ * Assistant works at once.
+ */
 export const action: NodeKind = {
   type: "action",
   label: "type_action",

@@ -5,5 +5,8 @@ import { importPage } from "./import.ts";
 import { listPage } from "./list.ts";
 import type { Page } from "./page.ts";
 
-/** The first that fits counts, so the list that always fits is last. */
+/**
+ * All are asked in this order, and the first one that fits is shown. The list always
+ * fits, so it is last.
+ */
 export const PAGES: Page[] = [importPage, flowPage, listPage];

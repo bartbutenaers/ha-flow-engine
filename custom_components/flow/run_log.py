@@ -1,6 +1,6 @@
-"""Remember what happened in the last runs of a flow.
+"""Remembers what happened in the last runs of a flow, to show in the panel.
 
-Made for people: per node one step with its result. The details come from the trace
+Every visit to a node is one step with its result. The details come from the trace
 helpers of Home Assistant, so they are the same as in the trace of an automation.
 Nothing in here may ever make a run fail.
 """
@@ -20,7 +20,8 @@ from homeassistant.util.ulid import ulid_now
 from .const import LOGGER, STORED_STEPS
 from .errors import describe
 
-# Everything is kept in memory and sent to the browser, so keep it small.
+# A value can be huge, such as the forecast of a whole week. All runs are kept in memory
+# and sent to the browser, so long texts, long lists and deep nesting are cut off.
 _MAX_TEXT = 500
 _MAX_ITEMS = 50
 _MAX_DEPTH = 6
@@ -29,20 +30,26 @@ _MAX_DEPTH = 6
 class Outcome(StrEnum):
     """How a run or a step is going, or ended."""
 
+    # The conditions behind the trigger said no.
     NOT_STARTED = "not_started"
+    # Waits for its turn, with `mode: queued`.
     QUEUED = "queued"
     RUNNING = "running"
     DONE = "done"
+    # The side that a condition or a loop took.
     YES = "yes"
     NO = "no"
+    # The node is disabled.
     SKIPPED = "skipped"
+    # On purpose, such as by a `stop` node.
     STOPPED = "stopped"
+    # From outside, such as by switching the flow off.
     CANCELLED = "cancelled"
     ERROR = "error"
 
 
 def plain(value: Any, depth: int = 0) -> Any:
-    """Return a short copy that can always be sent as JSON."""
+    """Return a copy that can be sent as JSON, without what is too long."""
     if value is None or isinstance(value, bool | int | float):
         return value
     if isinstance(value, str):
@@ -60,24 +67,29 @@ def plain(value: Any, depth: int = 0) -> Any:
 
 @dataclass(slots=True)
 class Step:
-    """One visit to a node."""
+    """One visit to a node. In a loop, a node has a step for every time around."""
 
     node: str
     started: datetime
     finished: datetime | None = None
     outcome: Outcome = Outcome.RUNNING
-    # For the panel, see `describe`.
+    # What went wrong, in the form of `describe` in errors.py.
     error: dict[str, Any] | None = None
+    # What Home Assistant noted about it, see `add_trace`.
     details: dict[str, Any] = field(default_factory=dict)
 
     def finish(self, outcome: Outcome, error: Exception | None = None) -> None:
-        """Close the step."""
+        """Note that the node is done, and how it went."""
         self.finished = dt_util.utcnow()
         self.outcome = outcome
         self.error = plain(describe(error)) if error else None
 
     def add_trace(self) -> None:
-        """Keep what the trace helpers of Home Assistant noted for this node."""
+        """Copy the details that Home Assistant noted while the node ran.
+
+        Its conditions and scripts do that by themselves, such as which value was
+        compared.
+        """
         try:
             for path, elements in (trace_get(clear=False) or {}).items():
                 data = elements[-1].as_dict()
@@ -100,7 +112,7 @@ class Step:
 
 
 class RunLog:
-    """What happened in one run."""
+    """What happened in one run, from the trigger to the end."""
 
     def __init__(self, start: str, trigger: Mapping[str, Any]) -> None:
         """Initialize the log."""
@@ -111,8 +123,9 @@ class RunLog:
         self.outcome = Outcome.QUEUED
         self.error: dict[str, Any] | None = None
         self._trigger = _describe_trigger(trigger)
-        # A loop can take many steps, only the last ones are kept in full. The
-        # counts and connections are for the whole run.
+        # A loop can take thousands of steps, so only the last ones are kept in full.
+        # How often every node ran, and which connections were followed, is kept for the
+        # whole run.
         self._steps: deque[Step] = deque(maxlen=STORED_STEPS)
         self._visits: dict[str, int] = {}
         self._links: set[tuple[str, str, str]] = set()
@@ -123,7 +136,7 @@ class RunLog:
         return self.run_id[-5:]
 
     def step(self, node: str) -> Step:
-        """Note that a node starts."""
+        """Add a step for a node that starts now."""
         step = Step(node, dt_util.utcnow())
         if node == self.start:
             step.details["trigger"] = self._trigger
@@ -133,7 +146,11 @@ class RunLog:
 
     @contextmanager
     def step_for(self, node: str) -> Iterator[Step]:
-        """Note a node, and how it ends when it does not finish by itself."""
+        """Add a step for as long as a node runs.
+
+        A node that goes well closes the step itself, because only that knows the
+        outcome. When it fails or is stopped, that is noted here.
+        """
         step = self.step(node)
         try:
             yield step
@@ -147,18 +164,22 @@ class RunLog:
             raise
 
     def link(self, source: str, port: str, target: str) -> None:
-        """Note that a connection was followed."""
+        """Note that a connection was followed, so that the panel can color it."""
         self._links.add((source, port, target))
 
     def finish(self, outcome: Outcome, error: Exception | None = None) -> None:
-        """Close the run. The first reason counts."""
+        """Note that the run ended, and why.
+
+        Can be called twice: first for an error, and then because the task is done. The
+        first one counts.
+        """
         if self.finished is None:
             self.finished = dt_util.utcnow()
             self.outcome = outcome
             self.error = plain(describe(error)) if error else None
 
     def summary(self) -> dict[str, Any]:
-        """Return the run without its steps."""
+        """Return the run without its steps, for the list of flows."""
         return {
             "run_id": self.run_id,
             "start": self.start,
@@ -179,7 +200,7 @@ class RunLog:
 
 
 def _describe_trigger(trigger: Mapping[str, Any]) -> dict[str, Any]:
-    """Keep the few things about a trigger that a person wants to know."""
+    """Return only what people want to know about a trigger. The rest can be huge."""
     result = {
         "platform": trigger.get("platform"),
         "entity_id": trigger.get("entity_id"),

@@ -6,7 +6,7 @@ import type { Exit, Link, Point } from "../layout/index.ts";
 import type { Connection } from "../types.ts";
 
 export interface Line extends Link {
-  /** The shown run went this way. */
+  /** The run that is shown followed this connection, so it gets a color. */
   taken: boolean;
 }
 
@@ -35,7 +35,7 @@ export function line({ port, taken, path }: Line, chosen: boolean) {
       marker-end="url(#arrow${failed ? "-failed" : taken ? "-taken" : ""})"></path>`;
 }
 
-/** A line is too thin to hit, so there is a wide one that nobody sees. */
+/** A line is too thin to click on. So there is a wide one on top that nobody sees. */
 export const grip = (
   { from, port, to, path }: Line,
   choose: (event: MouseEvent, link: Connection) => void
@@ -43,7 +43,10 @@ export const grip = (
   <path class="grip" d=${path}
     @click=${(event: MouseEvent) => choose(event, { from, port, to })}></path>`;
 
-/** The connection that somebody is making, with right angles as the others. */
+/**
+ * The wire that somebody is pulling from a dot, up to the pointer. With right angles,
+ * as the finished ones.
+ */
 export function loose(
   exit: Exit | undefined,
   to: Point | undefined,

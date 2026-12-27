@@ -22,43 +22,48 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class Node:
-    """One node as it is in a flow."""
+    """One node of a flow, after it was checked."""
 
     id: str
     # As written in flows.yaml, where `1:` is a number.
     key: Any
     kind: type[NodeKind]
     config: Any
-    # Per connection key, such as `next`, the nodes it leads to.
+    # For every connection, such as `next`, the ids of the nodes that it leads to.
     links: dict[str, list[str]] = field(default_factory=dict)
     enabled: bool = True
 
     @property
     def targets(self) -> set[str]:
-        """Return every node this node can lead to."""
+        """Return the ids of all nodes that can come right after this one."""
         return {target for targets in self.links.values() for target in targets}
 
 
 class NodeKind:
-    """A type of node. What is here is what most of them do."""
+    """A type of node, with what is the same for most types.
+
+    Every type inherits this, and only changes what is different.
+    """
 
     name: ClassVar[str]
-    # The settings by which it is recognized.
+    # A node is of this type when it has one of these settings, such as `delay`.
     keys: ClassVar[tuple[str, ...]] = ()
-    # Its other settings, when Home Assistant does not validate them.
+    # Other settings that it may have. Only for types that Home Assistant does not know,
+    # because it checks its own.
     settings: ClassVar[tuple[str, ...]] = ()
     links: ClassVar[tuple[str, ...]] = (CONF_NEXT,)
-    # Where a node that is disabled goes: as if there is nothing wrong.
+    # The connection to follow when the node is disabled, as if it had gone well.
     skip: ClassVar[str] = CONF_NEXT
-    # A flow starts here, so nothing can lead to it.
+    # A flow starts at this node, so no connection may lead to it.
     starts: ClassVar[bool] = False
-    # Holds paths until the others are in.
+    # Paths join in this node. The waiting for each other is done in run.py.
     merges: ClassVar[bool] = False
-    # Only looks or remembers, so it can run before there is a run.
+    # It changes nothing in the house and does not wait. So when it is right behind a
+    # trigger, the engine can do it before there is a run, see engine.py.
     lead_in: ClassVar[bool] = False
 
     def __init__(self, node: Node, flow: FlowConfig) -> None:
-        """Initialize a node that is going to run."""
+        """Initialize the node. Made once when the flow is loaded, not for every run."""
         self.node = node
         self.flow = flow
 
@@ -69,11 +74,14 @@ class NodeKind:
 
     @classmethod
     def check(cls, node_id: str, config: Mapping[str, Any]) -> None:
-        """Refuse what a flow does in another way."""
+        """Raise an error for a setting that a flow does with connections instead."""
 
     @classmethod
     def links_of(cls, config: Mapping[str, Any]) -> tuple[str, ...]:
-        """Return the connections that are possible with these settings."""
+        """Return which connections this node can have.
+
+        Can depend on the settings: only a wait with a timeout has an `else`.
+        """
         return cls.links
 
     @classmethod
@@ -84,7 +92,10 @@ class NodeKind:
         config: dict[str, Any],
         links: Mapping[str, list[str]],
     ) -> Any:
-        """Validate the settings. Here for types that Home Assistant does not know."""
+        """Check the settings, and return them in the form that the node uses.
+
+        Most types let Home Assistant do that. This is for the ones it does not know.
+        """
         known = {CONF_ALIAS, CONF_ENABLED, CONF_NOTE, *cls.keys, *cls.settings}
         if unknown := set(config) - known:
             names = ", ".join(sorted(map(str, unknown)))
@@ -92,22 +103,29 @@ class NodeKind:
         return config
 
     async def async_setup(self, hass: HomeAssistant) -> None:
-        """Prepare the node."""
+        """Prepare what the node needs to run. Called once, when the flow is loaded."""
 
     async def async_unload(self) -> None:
-        """Release what was prepared."""
+        """Clean up what async_setup prepared. Called when the flow is removed."""
 
     def run(self, path: Path, step: Step) -> str:
-        """Run without waiting for anything. Returns the connection to follow."""
+        """Run a node that is done at once. Returns the connection to follow.
+
+        A type has its own version of this one, or of async_run.
+        """
         step.finish(Outcome.DONE)
         return CONF_NEXT
 
     async def async_run(self, path: Path, context: Context, step: Step) -> str:
-        """Run the node. Returns the connection to follow."""
+        """Run a node that can take a while. Returns the connection to follow."""
         return self.run(path, step)
 
     def failed(self, step: Step, err: Exception) -> str:
-        """Take the connection for errors, or stop the run if there is none."""
+        """Handle an error in this node.
+
+        Returns `on_error` when that is connected. Otherwise the error stops the whole
+        run.
+        """
         step.add_trace()
         reason = str(err) or type(err).__name__
         step.finish(Outcome.ERROR, err)

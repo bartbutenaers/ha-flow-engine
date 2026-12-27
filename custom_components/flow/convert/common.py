@@ -11,25 +11,25 @@ class ConvertError(FlowEngineError):
 
 
 def as_list(value: Any) -> list[Any]:
-    """Return a list, whatever was written."""
+    """Return a list. In YAML, people may write a single item without a list around it."""
     if value is None:
         return []
     return value if isinstance(value, list) else [value]
 
 
 def renamed(config: Mapping[str, Any], old: str, new: str) -> dict[str, Any]:
-    """Return the settings with the present name of a key."""
+    """Return the settings with the new name of a key. `service` is now `action`."""
     return {(new if key == old else key): value for key, value in config.items()}
 
 
 def check_enabled(step: Mapping[str, Any]) -> None:
-    """Refuse a template that decides if a step is enabled."""
+    """Refuse a step that uses a template to say if it is enabled. A flow cannot."""
     if not isinstance(step.get("enabled", True), bool):
         raise ConvertError("convert_enabled")
 
 
 def name_of(kind: str, config: Mapping[str, Any]) -> str:
-    """Return a name for a node: what it does, and with what."""
+    """Return a name for a node, such as `turn_on_lamp`."""
     target = config.get("target")
     entity = config.get("entity_id") or (
         target.get("entity_id") if isinstance(target, Mapping) else None

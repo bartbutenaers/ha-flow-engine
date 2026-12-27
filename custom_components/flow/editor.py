@@ -72,14 +72,14 @@ def new_flow(
 
 
 def _without_fixed(properties: Mapping[str, Any]) -> Mapping[str, Any]:
-    """Check that nobody changes the id, or the nodes in another way."""
+    """Return the properties. Refuses the id and the nodes, which are changed elsewhere."""
     if found := _FIXED & set(properties):
         raise FlowEditError("not_a_property", names=", ".join(sorted(found)))
     return properties
 
 
 def settings_of(node: Mapping[str, Any]) -> dict[str, Any]:
-    """Return a node without its connections."""
+    """Return only the settings of a node, without its connections."""
     return {key: value for key, value in node.items() if key not in LINKS}
 
 
@@ -121,7 +121,8 @@ def _change_node(
     for key in LINKS:
         targets = change["links"].get(key, [])
         if targets == links.get(key, []):
-            # Leave it as it was written, such as a list with one node.
+            # Not changed, so keep it as somebody wrote it. That can be a list with only
+            # one node in it.
             if key in before:
                 result[key] = before[key]
         elif targets:
@@ -134,7 +135,8 @@ def create_flow(config_dir: str, flow: dict[str, Any]) -> None:
     first = {key: value for key, value in flow.items() if key != CONF_LAYOUT}
     append_flow(config_dir, first)
     if first != flow:
-        # This writes every place on one line, which is easier to read.
+        # Add the places in a second step, because that writes every place on one line.
+        # That is easier to read.
         save_flow(config_dir, first, flow)
 
 
@@ -152,7 +154,8 @@ def save_flow(config_dir: str, old: dict[str, Any], new: dict[str, Any] | None) 
         if new is None:
             text = without_item(text, parse(text), index)
         else:
-            # One by one, because each moves the text that the next one looks for.
+            # One by one, and look again every time, because each change moves the text
+            # after it.
             for find_edits in _STEPS:
                 edits = find_edits(text, parse(text).value[index], old, new)
                 text = apply(text, edits)
@@ -171,7 +174,7 @@ def _nodes_of(item: yaml.Node) -> yaml.Node:
 def _setting_edits(
     text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
 ) -> list[Edit]:
-    """Return where to write what changed inside the nodes."""
+    """Return the changes in the text for nodes that have other settings now."""
     edits: list[Edit] = []
     pairs = zip(_nodes_of(item).value, old[CONF_FLOW].items(), strict=True)
     for (_, node), (node_key, before) in pairs:
@@ -184,7 +187,10 @@ def _setting_edits(
 def _property_edits(
     text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
 ) -> list[Edit]:
-    """Return where to write other properties. Above the nodes, to find them easily."""
+    """Return the changes in the text for the properties of the flow.
+
+    New ones go above the nodes. Below a long list of nodes nobody would find them.
+    """
     changes = _changes(item, properties_of(old), properties_of(new))
     return mapping_edits(text, item, changes, CONF_FLOW) if changes else []
 
@@ -195,7 +201,7 @@ def _changes(
     after: Mapping[str, Any],
     node_id: str | None = None,
 ) -> dict[str, str | None]:
-    """Return the text for every key that is different, or nothing to remove it."""
+    """Return the new text for every key that is different. None means: remove it."""
     changes = {
         key: _value(key, after[key], mapping) if key in after else None
         for key in {**before, **after}
@@ -214,7 +220,7 @@ def _changes(
 def _added_edits(
     text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
 ) -> list[Edit]:
-    """Return where to write new nodes."""
+    """Return the changes in the text for nodes that were added."""
     nodes = _nodes_of(item)
     added: dict[str, str | None] = {}
     for node_id, settings in new[CONF_FLOW].items():
@@ -231,7 +237,7 @@ def _added_edits(
 def _removed_edits(
     text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
 ) -> list[Edit]:
-    """Return which nodes to take out. Afterwards, so there is always one left."""
+    """Return the changes in the text for nodes that were removed."""
     removed: dict[str, str | None] = {
         str(key): None for key in old[CONF_FLOW] if key not in new[CONF_FLOW]
     }
@@ -241,7 +247,7 @@ def _removed_edits(
 def _layout_edits(
     text: str, item: yaml.Node, old: dict[str, Any], new: dict[str, Any]
 ) -> list[Edit]:
-    """Return where to write other places."""
+    """Return the changes in the text for where the nodes are drawn."""
     if old.get(CONF_LAYOUT) == new.get(CONF_LAYOUT):
         return []
     places = new[CONF_LAYOUT].items()
@@ -276,7 +282,8 @@ def _value(key: str, value: Any, mapping: yaml.Node, deeper: int = 0) -> str:
     return "\n".join([lines[0], *(f"{indent}{line}" for line in lines[1:])])
 
 
-# In this order, so a flow never is without nodes in between.
+# The changes are made in this order. New nodes are written before old ones are taken
+# out, because there has to be a node left to see how the text is indented.
 _STEPS = (
     _property_edits,
     _setting_edits,

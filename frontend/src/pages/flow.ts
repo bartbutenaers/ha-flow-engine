@@ -19,7 +19,10 @@ const NEW_FLOW: Flow = {
 
 const isNew = (path: string) => path === `/${PATHS.new}`;
 
-/** One flow, also a new one. The page stays the same when that is saved. */
+/**
+ * The page of one flow, also of a new one. The page stays the same when a new flow is
+ * saved, so nothing on the screen jumps.
+ */
 export const flowPage: Page = {
   shows: ({ path, flow }) => isNew(path) || Boolean(flow),
   render: ({ hass, base, narrow, path, flow }) => html`

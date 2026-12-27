@@ -1,16 +1,25 @@
-/** Find the best way for one wire over the lanes (A*). */
+/**
+ * Finds the cheapest way for one wire over the lanes.
+ *
+ * This is the A* method: always go on from the point that looks best so far, counting
+ * what it cost to get there and an estimate of what is still to come.
+ */
 
 import { Grid } from "./grid.ts";
 
 const COST = {
-  /** People follow a line with few corners more easily. */
+  /** For every corner, because a line with few corners is easier to follow. */
   corner: 60,
+  /** For every wire that it crosses. */
   crossing: 90,
   /** Where another wire has a corner, it would look as if they are connected. */
   touch: 400,
 };
 
-/** Above 1 it looks less far around. Much faster, and hardly ever a longer way. */
+/**
+ * How much the estimate counts. Above 1 it goes more directly to the end. That is much
+ * faster, and hardly ever gives a worse way.
+ */
 const HURRY = 1.2;
 
 /** Directions: along the flow, across it, and both of them back. */
@@ -33,7 +42,8 @@ export function search(
   const { width, mains, crosses, along, across, alongBy, acrossBy } = grid;
   const { best, from } = grid;
   const steps = [1, width, -1, -width];
-  // What an earlier search left behind is cleaned up at the end.
+  // The points that were used, to clean up the working memory at the end. That is
+  // faster than making all of it empty.
   const seen = [start * 4 + direction];
   const [endColumn, endRow] = [end % width, Math.floor(end / width)];
   const left = (point: number) =>
@@ -78,7 +88,7 @@ export function search(
     }
     const so = best[state]!;
     for (let next = 0; next < 4; next++) {
-      // Never back over itself.
+      // Do not turn around on the spot.
       if ((next + 2) % 4 === was) continue;
       const column = point % width;
       if (next === 0 && column === width - 1) continue;
@@ -95,7 +105,8 @@ export function search(
         pass(point, was, next);
       visit(to * 4 + next, cost, state, left(to));
     }
-    // Arrived from the side: turn on the spot.
+    // At the end, but going across the flow. The last bit has to go along it, so turn
+    // here.
     if (point === end && was % 2 === ACROSS) {
       visit(
         end * 4 + ALONG,
@@ -118,7 +129,7 @@ function wayTo(state: number, from: Int32Array): number[] {
   return way.reverse();
 }
 
-/** Gives the cheapest first. */
+/** A list that gives the cheapest item first, without sorting everything every time. */
 class Heap {
   private _states: number[] = [];
   private _costs: number[] = [];

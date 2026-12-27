@@ -10,9 +10,12 @@ export interface Property {
   /** What the integration does without it, see `_FLOW_SCHEMA` in config.py. */
   usual?: unknown;
   required?: boolean;
-  /** Behind `More`, because few people need it. */
+  /** Shown under `More`, because few people need it. */
   more?: boolean;
-  /** Only when it means something with the other properties. */
+  /**
+   * If it is shown, given the other values. `max` for example only means something with
+   * some modes.
+   */
   shows?(form: Settings): boolean;
   /** As in Home Assistant, see https://www.home-assistant.io/docs/blueprint/selectors/ */
   selector(say: Say): Record<string, unknown>;

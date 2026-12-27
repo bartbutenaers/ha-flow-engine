@@ -1,16 +1,23 @@
 /**
- * Where wires can go: lanes along the sides of all nodes, and what each part costs.
+ * The lanes that wires can go through, and what every part of them costs.
  *
- * Nothing is forbidden, only expensive. So there always is a way, also when somebody puts
- * nodes against each other.
+ * There are lanes along all sides of all nodes. A way through a node or on top of
+ * another wire costs a lot, and `search.ts` looks for the cheapest way. Nothing is
+ * forbidden, because then there would be no way at all when somebody puts nodes against
+ * each other.
  */
 
 import type { NodeSize, Spot } from "../axes.ts";
 
-/** From a node to the first lane, in the direction of the flow and across it. */
+/**
+ * Pixels from a node to the first lane: along the flow, where the dot and the arrow
+ * need room, and across it.
+ */
 export const STUB = 18;
 const FIRST = 12;
-/** Between lanes. A small arch over another wire has to fit in between. */
+/**
+ * Pixels between two lanes. The arch of a wire that goes over another one has to fit.
+ */
 const LANE = 14;
 const LANES = 3;
 /** Wires that are closer than this look like one. */
@@ -22,7 +29,10 @@ const COST = {
   /** Along the edge of a node. */
   edge: 400,
   label: 150,
-  /** For every bit of length around the outside, instead of between the nodes. */
+  /**
+   * For every pixel outside of the area with nodes. A little more than between them, so
+   * that a wire back stays inside when there is a good way.
+   */
   outside: 0.6,
   /** On top of another wire, or right next to it. */
   same: 800,
@@ -36,17 +46,20 @@ export class Grid {
   readonly mains: number[];
   readonly crosses: number[];
   readonly width: number;
-  /** Cost of the step to the next main, and to the next cross, from every point. */
+  /** What one step costs from every point: along the flow, and across it. */
   readonly along: Float64Array;
   readonly across: Float64Array;
-  /** Which wire is on that step: its number, 0 for none and -1 for several. */
+  /** Which wire uses that step: its number, 0 for none and -1 for several. */
   readonly alongBy: Int16Array;
   readonly acrossBy: Int16Array;
-  /** For `search`. Once for all wires, because making them takes longer than using them. */
+  /**
+   * Working memory for `search.ts`. Made once and used for all wires, because making it
+   * takes longer than searching.
+   */
   readonly best: Float64Array;
   readonly from: Int32Array;
 
-  /** What everything costs without wires. */
+  /** The costs when there are no wires yet, to begin again from. */
   private readonly _empty: { along: Float64Array; across: Float64Array };
 
   constructor(nodes: Spot[], size: NodeSize, labels: Area[], points: Spot[]) {
@@ -113,7 +126,7 @@ export class Grid {
     this.acrossBy.fill(0);
   }
 
-  /** Remember a wire, so the next ones stay away from it. */
+  /** Note where a wire goes. That way gets expensive, so the next ones stay away. */
   take(way: number[], by: number): void {
     for (let step = 1; step < way.length; step++) {
       const from = Math.min(way[step - 1]!, way[step]!);
@@ -122,7 +135,7 @@ export class Grid {
       const costs = isAlong ? this.along : this.across;
       const old = owners[from]!;
       owners[from] = old === 0 || old === by ? by : -1;
-      // The lanes on both sides that are too close to look apart.
+      // Lanes right next to this one cost more too. Two wires that close look like one.
       const lanes = isAlong ? this.crosses : this.mains;
       const jump = isAlong ? this.width : 1;
       const lane = isAlong ? Math.floor(from / this.width) : from % this.width;
@@ -138,7 +151,9 @@ export class Grid {
     }
   }
 
-  /** What it costs extra to be where another wire is. */
+  /**
+   * The extra cost to be on top of another wire. Nothing for wires from the same dot.
+   */
   static shared(owner: number, by: number): number {
     return owner === 0 || owner === by ? 0 : COST.same;
   }
@@ -166,7 +181,7 @@ export class Grid {
     const { mains, crosses, width } = this;
     const [column, lastColumn] = [below(mains, left), below(mains, right)];
     const [row, lastRow] = [below(crosses, top), below(crosses, bottom)];
-    // A step also touches it when it only starts before it.
+    // Begin one step earlier: that one starts before the area, but ends in it.
     for (let y = row; y < lastRow; y++) {
       for (let x = Math.max(0, column - 1); x < lastColumn; x++) {
         this.along[y * width + x]! += along;
@@ -188,7 +203,10 @@ function unique(values: number[]): number[] {
   );
 }
 
-/** How many values are smaller. */
+/**
+ * Return how many values are smaller, in a sorted list. So also the place of the first
+ * one that is not.
+ */
 function below(values: number[], limit: number): number {
   let [low, high] = [0, values.length];
   while (low < high) {

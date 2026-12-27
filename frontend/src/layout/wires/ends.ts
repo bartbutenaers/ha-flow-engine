@@ -4,9 +4,12 @@ import type { NodeSize, Spot } from "../axes.ts";
 import type { Edge } from "../edges.ts";
 import { SIDE } from "../sides.ts";
 
-/** Wires that arrive at one node stay this far apart, so each can be chosen. */
+/**
+ * Pixels between two wires that arrive at the same node. Any closer, and people cannot
+ * tell them apart or click on one.
+ */
 const APART = 14;
-/** Not at the corners of a node. */
+/** Pixels to stay away from the corners of a node, because those are round. */
 const INSET = 12;
 
 /** The dot where a wire starts. Errors leave at the side of the node. */
@@ -40,7 +43,7 @@ export function arrivals(
         forward &&
         edge.port !== "on_error" &&
         Math.abs(exit[1] - cross) <= reach;
-      // What comes back goes around the lower side.
+      // A wire that comes back gets the lowest place, below the ones that go forward.
       return { edge, straight, at: forward ? exit[1] - cross : Infinity };
     });
     exits.sort((a, b) => a.at - b.at);
@@ -52,7 +55,10 @@ export function arrivals(
   return result;
 }
 
-/** Keep what can go straight on its place, and put the others around it. */
+/**
+ * Wires that can go straight keep their place. The others are put around them, so that
+ * none arrive at the same spot.
+ */
 function spread(
   exits: { straight: boolean; at: number }[],
   reach: number

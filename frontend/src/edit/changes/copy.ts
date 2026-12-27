@@ -5,13 +5,18 @@ import { GRID } from "../../layout/snap.ts";
 import { STEP } from "./add.ts";
 import { freeId, type Place, type Places, placesOf } from "./common.ts";
 
-/** Nodes with the connections between them. */
+/**
+ * Copied nodes. Only the connections between them come along, not those to other nodes.
+ */
 export interface Part {
   nodes: FlowNodes;
   places: Places | null;
 }
 
-/** How far a copy is from what it was made of. */
+/**
+ * How far a pasted node is from the original. Exactly on top of it, nobody would see
+ * that there are two.
+ */
 const AWAY = 2 * GRID;
 
 export function copyNodes(flow: Flow, ids: string[]): Part {
@@ -61,7 +66,7 @@ export function pasteNodes(
 /** The same places, moved until no copy is exactly on top of another node. */
 function placesFor(flow: Flow, part: Part, newId: Map<string, string>): Places {
   const taken = new Set(Object.values(placesOf(flow) ?? {}).map(String));
-  // Copied on a phone, where nodes have no places. Then below each other.
+  // Nodes that were copied on a phone have no places. Put them below each other.
   const places = Object.keys(part.nodes).map((id, index): [string, Place] => [
     id,
     part.places?.[id] ?? [0, index * STEP.y],

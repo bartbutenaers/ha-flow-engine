@@ -1,8 +1,11 @@
-/** Small choices of one person in one browser, such as what is shown on the drawing. */
+/**
+ * Remembers small choices in this browser, such as if the minimap is shown. They are
+ * not worth keeping in Home Assistant.
+ */
 
 const PREFIX = "flow-panel-";
 
-/** `usual` is for who never chose. */
+/** Return what was remembered. `usual` is for somebody who never chose anything. */
 export function recall(name: string, usual: string[] = []): string[] {
   try {
     const saved = localStorage.getItem(PREFIX + name);
@@ -18,6 +21,6 @@ export function remember(name: string, values: string[]): void {
   try {
     localStorage.setItem(PREFIX + name, JSON.stringify(values));
   } catch {
-    // Not worth a message.
+    // The choice is forgotten then, which is not worth a message.
   }
 }

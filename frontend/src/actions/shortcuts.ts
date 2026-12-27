@@ -3,7 +3,10 @@
 import { text, type TextKey } from "../strings/index.ts";
 import type { Action, Group } from "./action.ts";
 
-/** Where keys are for typing, or for the shortcuts of Home Assistant itself. */
+/**
+ * Places where a key means something else: typing, or an editor or dialog of Home
+ * Assistant. Our shortcuts do nothing there.
+ */
 const TYPING =
   "input, textarea, select, [contenteditable], [role=dialog], flow-settings, flow-fields, flow-properties";
 
@@ -37,16 +40,19 @@ export function findAction<Context>(
     );
 }
 
-/** Return if a pressed key is meant for the page around `host`. */
+/**
+ * Return if a pressed key is for our shortcuts. `host` is the page that they belong to.
+ */
 export function isForPage(event: KeyboardEvent, host: EventTarget): boolean {
   if (event.defaultPrevented) return false;
   const path = event.composedPath();
   if (path.some((item) => item instanceof Element && item.matches(TYPING))) {
     return false;
   }
-  // Somebody copies a piece of text.
+  // Somebody selected text and wants to copy that, not a node.
   if (event.key.toLowerCase() === "c" && String(getSelection())) return false;
-  // Without focus it goes to the body. Otherwise it can be for a dialog or the sidebar.
+  // When nothing has the focus, the key goes to the body. When something else has it,
+  // such as the sidebar or a dialog, the key is not for us.
   return path[0] === document.body || path.includes(host);
 }
 

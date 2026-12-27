@@ -12,25 +12,26 @@ from custom_components.flow.const import (
     CONF_WAIT_FOR_ALL,
 )
 
-# A loose end: a node, and the connection key that still leads nowhere.
+# A loose end is a connection that does not lead anywhere yet: the node where it starts,
+# and its key, such as `next`. The next step is tied to it.
 type End = tuple[str, str]
 
 _LINKS = (CONF_NEXT, CONF_THEN, CONF_ELSE)
-# YAML reads these as something else than text.
+# YAML reads these as true, false or nothing, so they cannot be the name of a node.
 _RESERVED = {"on", "off", "yes", "no", "true", "false", "null", "y", "n"}
-# An alias can be a whole sentence.
+# The name of a node is made from its alias, and that can be a whole sentence.
 _MAX_ID = 40
 
 
 class Graph:
-    """Collects the nodes."""
+    """The flow while it is being made. Nodes are added one by one."""
 
     def __init__(self) -> None:
         """Initialize an empty graph."""
         self.nodes: dict[str, dict[str, Any]] = {}
 
     def add(self, name: str, config: Mapping[str, Any], ends: list[End]) -> list[End]:
-        """Add a node behind the loose ends. Returns its own loose end."""
+        """Add a node, and lead all loose ends to it. Returns its own loose end."""
         base = slugify(str(config.get("alias") or name)) or "node"
         base = base[:_MAX_ID].strip("_") or "node"
         if base in _RESERVED or base.isdecimal():
@@ -44,12 +45,12 @@ class Graph:
         return [(node_id, CONF_NEXT)]
 
     def tie(self, ends: list[End], target: str) -> None:
-        """Let loose ends lead to a node."""
+        """Lead loose ends to a node. With an earlier node, that makes a loop."""
         for node_id, key in ends:
             self.nodes[node_id].setdefault(key, []).append(target)
 
     def finish(self) -> dict[str, dict[str, Any]]:
-        """Return all nodes, with the connections as short as possible."""
+        """Return all nodes, in the form that flows.yaml has."""
         self._drop_last_merges()
         for node in self.nodes.values():
             for key in _LINKS:
@@ -59,7 +60,11 @@ class Graph:
         return self.nodes
 
     def _drop_last_merges(self) -> None:
-        """Remove the merges that nothing comes after, they only clutter the drawing."""
+        """Remove every `wait_for_all` node that nothing comes after.
+
+        Waiting there has no use, and only clutters the drawing. Done again after each
+        removal, because then another one can have become the last.
+        """
         while last := [
             node_id
             for node_id, node in self.nodes.items()

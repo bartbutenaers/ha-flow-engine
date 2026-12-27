@@ -1,11 +1,11 @@
-"""Turn a flow from flows.yaml into a validated graph.
+"""Check a flow from flows.yaml, and turn it into nodes and connections.
 
-A node is a plain piece of Home Assistant configuration (a trigger, a condition
-or an action). The only additions are the keys that connect nodes:
+A node is a plain piece of Home Assistant configuration (a trigger, a condition or an
+action). The only additions are the keys that connect nodes:
 
-- ``next`` is what comes after a trigger, an action and ``wait_for_all``
-- ``then`` and ``else`` are the two sides of a condition and of ``repeat``
-- ``on_error`` is taken when an action fails, ``else`` when a wait takes too long
+- `next` is what comes after a trigger, an action and `wait_for_all`
+- `then` and `else` are the two sides of a condition and of `repeat`
+- `on_error` is taken when an action fails, `else` when a wait takes too long
 """
 
 from dataclasses import dataclass
@@ -51,20 +51,25 @@ _LEVELS = logging.getLevelNamesMapping()
 
 @dataclass(slots=True)
 class FlowConfig:
-    """A validated flow."""
+    """A flow that was checked, so the engine can trust everything in it."""
 
     id: str
     alias: str
     mode: str
     max_runs: int
     max_steps: int
-    # A level of the logging module, or nothing to keep quiet.
+    # How loud to log a trigger that is refused because there are enough runs already. A
+    # level of the logging module, or None for `silent`.
     max_exceeded: int | None
+    # If the flow is on after a start of Home Assistant. None means: as it was before.
     initial_state: bool | None
     trigger_variables: ScriptVariables | None
     nodes: dict[str, Node]
+    # The flow exactly as it is in flows.yaml.
     raw: dict[str, Any]
-    # Worked out once, because runs need it after every step.
+    # For every node, all nodes that can still come after it. This tells a
+    # `wait_for_all` node if another path can still arrive. Worked out once, because it
+    # is needed after every step.
     reachable: dict[str, set[str]]
 
     @property
@@ -94,7 +99,7 @@ _FLOW_SCHEMA = probatio.Schema(
         probatio.Optional(CONF_INITIAL_STATE): cv.boolean,
         probatio.Optional(CONF_TRIGGER_VARIABLES): cv.SCRIPT_VARIABLES_SCHEMA,
         probatio.Required(CONF_FLOW): probatio.All(dict, probatio.Length(min=1)),
-        # Only used by the editor, never by the engine.
+        # Where the editor draws the nodes. The engine does not use it.
         probatio.Optional(CONF_LAYOUT): probatio.Any(None, dict),
     }
 )
@@ -107,12 +112,13 @@ def _targets(node_id: str, key: str, value: Any) -> list[str]:
     values = value if isinstance(value, list) else [value]
     if not all(isinstance(item, str) for item in values):
         raise FlowConfigError("targets_not_ids", node=node_id, key=key)
-    # A target that is there twice would also run twice.
+    # The same node twice would run it twice, side by side.
     return list(dict.fromkeys(values))
 
 
 async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node:
-    """Validate one node."""
+    """Check one node. Every type has its own rules, see `nodes/`."""
+    # YAML turns a name such as `on` or `yes` into true.
     if isinstance(node_id, bool):
         raise FlowConfigError("node_id_is_boolean")
     raw_id = node_id
@@ -122,7 +128,8 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
     if not isinstance(raw, dict):
         raise FlowConfigError("node_empty", node=node_id)
 
-    # A copy, because `raw` is compared with the file later on.
+    # A copy, because the connections are taken out of it below. `raw` has to stay as it
+    # is in flows.yaml, to notice later if somebody changed the flow.
     config = dict(raw)
     kind = kind_of(config)
     kind.check(node_id, config)
@@ -145,6 +152,8 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
             )
 
     enabled = config.get(CONF_ENABLED, True)
+    # Home Assistant also accepts a template here. A flow does not, because it skips
+    # disabled nodes already while loading.
     if not isinstance(enabled, bool):
         raise FlowConfigError("enabled_not_boolean", node=node_id)
 
@@ -165,7 +174,10 @@ async def _async_parse_node(hass: HomeAssistant, node_id: Any, raw: Any) -> Node
 
 
 def _reachable(nodes: dict[str, Node]) -> dict[str, set[str]]:
-    """Return, for every node, all nodes that can still follow after it."""
+    """Return, for every node, all nodes that can still come after it.
+
+    Follows all connections, also around a loop. So a node in a loop comes after itself.
+    """
     result: dict[str, set[str]] = {}
     for node_id, node in nodes.items():
         seen: set[str] = set()
@@ -219,7 +231,8 @@ async def async_parse_flow(hass: HomeAssistant, raw: Any) -> FlowConfig:
     used = {node.id for node in flow.triggers}
     for node in flow.triggers:
         used |= reachable[node.id]
-    # Not an error, because somebody can still be working on it.
+    # Only a warning. Somebody who is still working on a flow often has nodes that are
+    # not connected yet.
     if loose := sorted(set(nodes) - used):
         LOGGER.warning(
             "Flow '%s': no trigger leads to %s", flow.alias, ", ".join(loose)

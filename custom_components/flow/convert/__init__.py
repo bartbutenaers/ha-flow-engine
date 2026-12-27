@@ -20,7 +20,7 @@ from .converter import Converter
 
 __all__ = ["ConvertError", "convert_automation"]
 
-# These mean the same for a flow.
+# Settings that mean the same for a flow, so they are copied.
 _SETTINGS = (
     "description",
     "mode",
@@ -57,7 +57,7 @@ def convert_automation(raw: Mapping[str, Any]) -> dict[str, Any]:
     ends = converter.triggers(config)
     if variables := config.get("variables"):
         ends = converter.graph.add("variables", {"variables": variables}, ends)
-    # A condition that says no leads nowhere here: nothing happens.
+    # When these say no the automation does nothing, so that side leads nowhere.
     ends, _ = converter.conditions(as_list(config.get("conditions")), ends)
     converter.sequence(config.get("actions"), ends)
 
@@ -68,8 +68,10 @@ def convert_automation(raw: Mapping[str, Any]) -> dict[str, Any]:
         **{key: config[key] for key in _SETTINGS if config.get(key) is not None},
     }
     if converter.repeats:
-        # A classic automation has no limit of its own.
+        # An automation can go around as often as it wants. A flow has a limit, so set
+        # the highest, or a long loop would stop halfway.
         flow[CONF_MAX_STEPS] = LIMIT_MAX_STEPS
     flow[CONF_FLOW] = converter.graph.finish()
-    # The automation is still in use, so it must not change along.
+    # A full copy, because the automation itself still uses these settings. A change in
+    # the flow must not change them too.
     return deepcopy(flow)

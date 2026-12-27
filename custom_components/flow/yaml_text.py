@@ -1,12 +1,14 @@
-"""Change a piece of YAML, and leave all other text as somebody wrote it.
+"""Changes a piece of YAML, and leaves all other text as somebody wrote it.
 
-Knows nothing about flows.
+Reading a file and writing it again would be simpler, but loses all comments. So this
+looks up where something is in the text, and replaces only that. It knows nothing about
+flows.
 """
 
 from homeassistant.util import yaml as yaml_util
 import yaml
 
-# A piece of the text, from and to, and what comes there.
+# One change: replace the text between two positions with other text.
 type Edit = tuple[int, int, str]
 type _Pair = tuple[yaml.Node, yaml.Node]
 
@@ -22,14 +24,15 @@ def parse(text: str) -> yaml.Node:
 
 def apply(text: str, edits: list[Edit]) -> str:
     """Return the text after the changes."""
-    # From the back, so the places of the other changes stay right.
+    # The last change first. Otherwise a change would move the text that the next ones
+    # have to replace.
     for start, end, piece in sorted(edits, reverse=True):
         text = text[:start] + piece + text[end:]
     return text
 
 
 def without_item(text: str, root: yaml.Node, index: int) -> str:
-    """Return the text without one flow."""
+    """Return the text without one item of the list."""
     items = root.value
     if root.flow_style:
         kept = [item for item in items if item is not items[index]]
@@ -45,12 +48,15 @@ def without_item(text: str, root: yaml.Node, index: int) -> str:
 
 
 def key_text(node_id: str) -> str:
-    """Return a node id as YAML, in quotes if it looks like something else."""
+    """Return a node id as YAML, in quotes if YAML would read it as a number or so."""
     return node_id if yaml_util.parse_yaml(node_id) == node_id else f'"{node_id}"'
 
 
 def is_elsewhere(node: yaml.Node) -> bool:
-    """Return if a part of this is not written here, but in another file."""
+    """Return if a part of this value comes from another file.
+
+    Such as `!secret` or `!include`. Writing the value here would lose that.
+    """
     if node.tag.startswith("!"):
         return True
     if not isinstance(node, yaml.CollectionNode):
@@ -102,12 +108,14 @@ def mapping_edits(
         return start, end, text[start:end]
 
     if mapping.flow_style:
-        # On one line the commas change too.
+        # Written on one line, as `{a: 1, b: 2}`. The commas change too, so write
+        # everything between the braces again.
         inside = ", ".join([*(piece(pair)[2] for pair in kept), *added])
         return [(pairs[0][0].start_mark.index, _end(pairs[-1][1]), inside)]
 
     if not kept:
-        # Something else altogether, such as a delay that was an action.
+        # No key stays, such as when an action becomes a delay. Put the new keys in the
+        # place of all old ones.
         start, end = pairs[0][0].start_mark.index, _end(pairs[-1][1])
         rest = "\n" if text[end - 1] == "\n" else ""
         return [(start, end, f"\n{' ' * column_of(mapping)}".join(added) + rest)]

@@ -23,12 +23,15 @@ from custom_components.flow.run_log import Outcome, Step
 
 from .base import NodeKind
 
-# These build a tree inside one step, which is what the connections are for.
+# These steps hold other steps inside. In a flow, those are nodes with connections.
 _TREES = ("if", "choose", "parallel", "sequence")
 
 
 class ActionNode(NodeKind):
-    """A script of Home Assistant with one step."""
+    """An action, run as a script of Home Assistant with only this one step.
+
+    So everything works as in an automation, without code of our own.
+    """
 
     name = "action"
     links: ClassVar[tuple[str, ...]] = (CONF_NEXT, CONF_ON_ERROR)
@@ -38,7 +41,7 @@ class ActionNode(NodeKind):
     @classmethod
     @override
     def matches(cls, config: Mapping[str, Any]) -> bool:
-        """Take what no other type knows. Home Assistant tells if it is right."""
+        """Accept everything, because the other types had their chance already."""
         return True
 
     @classmethod
@@ -73,7 +76,8 @@ class ActionNode(NodeKind):
             # Errors are reported once, by the run.
             log_exceptions=False,
             script_mode=MODE_PARALLEL,
-            # Several paths can be at one node, and none of them may be refused.
+            # Several paths and runs can be at this node at once. A script refuses when
+            # there are too many, so allow as many as a flow can ever have.
             max_runs=self.flow.max_steps * self.flow.max_runs,
             running_description="flow node",
         )
@@ -98,15 +102,18 @@ class ActionNode(NodeKind):
                 return self.failed(step, err)
             raise
         step.add_trace()
-        # For example a wait that timed out with continue_on_timeout off.
+        # The script stopped halfway, such as a wait that took too long with
+        # `continue_on_timeout: false`. That ends an automation, so it also ends the
+        # run.
         if result is None or script_execution_get() == "aborted":
             step.finish(Outcome.STOPPED)
             raise StopRun
-        # Later nodes can use a response, or what a wait found.
+        # The script can have set variables, such as the response of an action. Later
+        # nodes can use those.
         path.write(dict(result.variables))
         return self.finished(path, step)
 
     def finished(self, path: Path, step: Step) -> str:
-        """Return where to go when the script is done."""
+        """Return the connection to follow after the script. A wait has its own version."""
         step.finish(Outcome.DONE)
         return CONF_NEXT

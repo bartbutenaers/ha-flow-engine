@@ -16,7 +16,9 @@ interface Card {
   place: Point;
   run?: Run | undefined;
   selected: boolean;
-  /** The connection that somebody is making cannot go here. */
+  /**
+   * Somebody is making a connection, and it cannot end here. The node is shown faint.
+   */
   refused: boolean;
   click(event: MouseEvent): void;
   focus(): void;

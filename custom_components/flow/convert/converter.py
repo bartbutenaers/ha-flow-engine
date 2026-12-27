@@ -11,29 +11,36 @@ from .common import ConvertError, as_list, check_enabled, name_of, renamed
 from .graph import End, Graph
 from .steps import STEPS, convert_other
 
-# The short way to write these conditions.
+# These can be written without the word `condition`, such as `or: [...]`.
 _GROUPS = ("and", "or", "not")
 
 
 class Converter:
-    """What the keywords need to convert what is inside them."""
+    """Converts one automation. Keeps the flow that it is becoming in `graph`.
+
+    The files in `steps/` get this too, because a step such as `if` has other steps
+    inside, that have to be converted in the same way.
+    """
 
     def __init__(self) -> None:
         """Initialize the converter."""
         self.graph = Graph()
+        # Becomes True when there is a loop, because then the flow needs a higher limit.
         self.repeats = False
 
     def triggers(self, config: Mapping[str, Any]) -> list[End]:
-        """Add the triggers."""
+        """Add the triggers. Returns their loose ends, where the first step comes."""
         flat: list[dict[str, Any]] = []
         for trigger in as_list(config.get("triggers")):
+            # A trigger can be a list of others, which means the same as one long list.
             nested = isinstance(trigger, Mapping) and trigger.get("triggers")
             flat.extend(as_list(nested) if nested else [trigger])
         if not flat:
             raise ConvertError("convert_no_trigger")
 
-        # In a flow the id of the node is the default, here it is the position. That
-        # only matters when something looks at it.
+        # `trigger.id` tells which trigger fired. Without an id of its own that is a
+        # number in an automation, but the name of the node in a flow. So write the
+        # number down, but only when something uses it, to keep the flow easy to read.
         rest = {k: v for k, v in config.items() if not k.startswith("trigger")}
         used = "trigger" in str(rest)
         ends: list[End] = []
@@ -48,7 +55,10 @@ class Converter:
     def conditions(
         self, conditions: list[Any], ends: list[End]
     ) -> tuple[list[End], list[End]]:
-        """Add conditions that all have to be met. Returns the ends for yes and no."""
+        """Add conditions that all have to be met, one after the other.
+
+        Returns the loose ends for when they are all met, and for when one is not.
+        """
         no: list[End] = []
         for condition in conditions:
             ends, refused = self._condition(condition, ends)
@@ -58,7 +68,8 @@ class Converter:
     def _condition(
         self, condition: Any, ends: list[End]
     ) -> tuple[list[End], list[End]]:
-        """Add one condition."""
+        """Add one condition. Returns the loose ends for yes and for no."""
+        # Written as only a template, without the word `condition`.
         if isinstance(condition, str):
             condition = {"condition": "template", "value_template": condition}
         if is_template_string(str(template := condition.get("condition"))):
@@ -104,7 +115,7 @@ def _is_condition(step: Any) -> bool:
 
 
 def _flat(value: Any) -> list[Any]:
-    """Return the steps of a sequence, also if there are lists inside."""
+    """Return all steps as one list. Home Assistant also allows lists inside a list."""
     steps: list[Any] = []
     for step in as_list(value):
         steps.extend(_flat(step) if isinstance(step, list) else [step])

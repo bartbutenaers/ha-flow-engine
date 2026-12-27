@@ -11,7 +11,7 @@ export interface EditContext {
   draft: Flow;
   /** The flow as it is now, to notice changes by somebody else. */
   flow: Flow;
-  /** The flow is running at this moment. */
+  /** A run of the flow is going on. Saving would stop it. */
   running: boolean;
   /** On a phone, where nodes cannot be moved. */
   narrow: boolean;
@@ -19,7 +19,7 @@ export interface EditContext {
   selected: string[];
   /** Choose nodes, and bring them into view. */
   select(ids: string[]): void;
-  /** Let the panel choose the places. */
+  /** Let the panel choose the places of all nodes, for the button to arrange them. */
   arrange(): void;
   /** Stop editing, without saving. */
   leave(): void;

@@ -18,20 +18,27 @@ export const repeat: NodeKind = {
   portText: { then: "again", else: "finished" },
   twoSided: true,
   add: { label: "add_repeat", config: { repeat: { count: 2 } } },
-  // A loop with a condition is a condition and a connection back.
+  // A loop with `while` or `until` is made in a flow with a condition, and a connection
+  // back.
   refuses: (config) =>
     "while" in timesOf(config) || "until" in timesOf(config)
       ? "repeat"
       : undefined,
 
-  /** The steps inside a loop are nodes of their own here. */
+  /**
+   * The dialog of Home Assistant gives a loop with steps inside. In a flow those are
+   * other nodes, so take them out.
+   */
   clean(config) {
     if (!isObject(config["repeat"])) return config;
     const { sequence: _, ...times } = config["repeat"];
     return { ...config, repeat: times };
   },
 
-  /** Home Assistant has no editor for a loop without the steps inside. */
+  /**
+   * The editor of Home Assistant always wants steps inside a loop, so this has fields
+   * of our own.
+   */
   editor(config) {
     const times = timesOf(config);
     const simple = !("for_each" in times) && typeof times["count"] !== "string";

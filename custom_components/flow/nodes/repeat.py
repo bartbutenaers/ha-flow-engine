@@ -1,4 +1,8 @@
-"""A counter for a loop. The loop itself is a connection back to this node."""
+"""Counts how often a path goes around in a loop.
+
+The loop itself is made with connections: `then` goes to the steps, and the last of
+those leads back to this node. When it is done, it goes on with `else`.
+"""
 
 from collections.abc import Mapping
 from dataclasses import replace
@@ -17,7 +21,7 @@ from custom_components.flow.run_log import Outcome, Step, plain
 
 from .base import NodeKind
 
-# Not None, because a variable can be None.
+# Means that there was no variable. None cannot mean that, because it can be a value.
 _MISSING = object()
 
 _SCHEMA = probatio.Any(
@@ -36,7 +40,7 @@ _SCHEMA = probatio.Any(
 
 
 class RepeatNode(NodeKind):
-    """The settings of `repeat` in Home Assistant, without the steps inside."""
+    """The `repeat` of Home Assistant, but the steps are other nodes."""
 
     name = "repeat"
     keys = (CONF_REPEAT,)
@@ -52,21 +56,23 @@ class RepeatNode(NodeKind):
         config: dict[str, Any],
         links: Mapping[str, list[str]],
     ) -> Any:
-        """Validate how often to repeat."""
+        """Check how often to repeat: `count`, `for_each`, or nothing at all."""
         config = await super().async_validate(hass, node_id, config, links)
         config[CONF_REPEAT] = _SCHEMA(config[CONF_REPEAT]) or {}
         return config
 
     @override
     def run(self, path: Path, step: Step) -> str:
-        """Count, and pick the side for another time or for being done."""
+        """Count one more. Returns `then` to go around again, or `else` when it is done."""
         node_id = self.node.id
+        # The path comes here for the first time, so the loop begins.
         if (loop := path.loops.get(node_id)) is None:
             total, items = self._times(path.variables)
             outer = path.variables.get(CONF_REPEAT, _MISSING)
             loop = Loop(0, total, items, outer)
         else:
-            # Loops inside this one that were left halfway are over now.
+            # Back at the start, so loops inside this one are over, also when they were
+            # left halfway. Next time they have to count from 1 again.
             for inner in list(path.loops)[list(path.loops).index(node_id) + 1 :]:
                 del path.loops[inner]
 
@@ -86,9 +92,9 @@ class RepeatNode(NodeKind):
         return CONF_THEN
 
     def _done(self, path: Path, step: Step, loop: Loop) -> str:
-        """Leave the loop."""
+        """Leave the loop, and forget its count."""
         path.loops.pop(self.node.id, None)
-        # The loop around this one needs its own count back.
+        # A loop around this one uses the same variable. Give it back its own count.
         if loop.outer is _MISSING:
             path.variables.pop(CONF_REPEAT, None)
         else:
@@ -100,7 +106,10 @@ class RepeatNode(NodeKind):
     def _times(
         self, variables: Mapping[str, Any]
     ) -> tuple[int | None, list[Any] | None]:
-        """Return how often to repeat, and with what."""
+        """Work out how often to repeat, and with which values for `for_each`.
+
+        Only done when the loop begins, as in Home Assistant.
+        """
         config = self.node.config[CONF_REPEAT]
         try:
             if "for_each" in config:

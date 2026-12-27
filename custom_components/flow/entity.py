@@ -40,25 +40,35 @@ from .run_log import RunLog
 
 
 class FlowEntity(ToggleEntity, RestoreEntity):
-    """A flow that can be switched on and off."""
+    """A flow, as people see it in Home Assistant: something to switch on and off."""
 
     _attr_should_poll = False
     _attr_icon = "mdi:sitemap"
-    # These change with every run, which would fill the database.
+    # Home Assistant saves every change of an attribute in its database. These change
+    # with every run, which would fill it.
     _unrecorded_attributes = frozenset({ATTR_LAST_TRIGGERED, ATTR_MODE, ATTR_CURRENT})
 
     def __init__(self, flow: FlowConfig, start_off: bool = False) -> None:
         """Initialize the entity."""
         self.flow = flow
+        # For a flow that must not start by itself, such as one made from an automation
+        # that is still in use.
         self._start_off = start_off
         self._attr_name = flow.alias
         self._attr_unique_id = flow.id
         self._attr_is_on = False
+        # Does the runs. Only there while Home Assistant has this entity.
         self._engine: FlowEngine | None = None
+        # Stops listening to the triggers. None when it does not listen.
         self._detach: CALLBACK_TYPE | None = None
+        # Goes up every time that listening starts or stops. Starting takes a moment,
+        # and by this it sees that somebody switched the flow off meanwhile.
         self._attach_count = 0
         self._last_triggered: datetime | None = None
+        # The times of the last starts, to notice a flow that keeps starting.
         self._starts: deque[float] = deque(maxlen=RUNAWAY_STARTS)
+        # True when it was switched off for that. Nothing starts until somebody switches
+        # it on.
         self._runaway = False
 
     @property
@@ -94,6 +104,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             self._attr_available = False
             return
 
+        # A flow is on or off as it was before, and a new one is on.
         enable = True
         if state := await self.async_get_last_state():
             enable = state.state == STATE_ON
@@ -175,7 +186,11 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         self._start(node, {"trigger": trigger}, context or self._context)
 
     async def _async_enable(self) -> None:
-        """Turn on, but let nothing fire while Home Assistant is still loading."""
+        """Switch on, and listen to the triggers.
+
+        While Home Assistant is still loading, the listening waits until it starts.
+        Otherwise a flow could use a lamp or sensor that is not there yet.
+        """
         if self._attr_is_on:
             return
         self._attr_is_on = True
@@ -221,7 +236,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @callback
     def _async_detach(self) -> None:
-        """Detach the triggers."""
+        """Stop listening to the triggers."""
         self._attach_count += 1
         if self._detach:
             self._detach()
@@ -241,7 +256,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
     def _start(
         self, node: str, variables: dict[str, Any], parent: Context | None
     ) -> None:
-        """Start a run."""
+        """Start a run from a trigger node. Every start comes through here."""
         if self._engine is None or self._runaway:
             return
         # Lets people see afterwards what this run changed, and what caused it.
@@ -290,12 +305,16 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @property
     def _runaway_issue(self) -> str:
-        """Return the id of the repair issue."""
+        """Return the id of our message under Repairs, to remove it later."""
         return f"runaway_flow_{self.flow.id}"
 
     @callback
     def _is_runaway(self) -> bool:
-        """Switch off a flow that keeps starting, for example by itself."""
+        """Count this start, and return if it was one too many.
+
+        If so, the flow is switched off. It most likely starts itself, for example by
+        switching the lamp that its trigger listens to.
+        """
         now = self.hass.loop.time()
         self._starts.append(now)
         if (
@@ -324,7 +343,8 @@ class FlowEntity(ToggleEntity, RestoreEntity):
                 "seconds": str(RUNAWAY_SECONDS),
             },
         )
-        # Deaf from this moment on, the rest is cleaned up in a task.
+        # Stop listening right now, before the next trigger. Stopping the runs can take
+        # a moment, so that is done in a task.
         self._attr_is_on = False
         self._async_detach()
         self.hass.async_create_task(
@@ -341,7 +361,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @callback
     def _runs_changed(self) -> None:
-        """Tell the panel to look again."""
+        """Tell the panel that a run started or ended, so it asks for the runs again."""
         async_dispatcher_send(self.hass, SIGNAL_RUNS, self.flow.id)
 
     def _log(self, level: int, msg: str, **kwargs: Any) -> None:

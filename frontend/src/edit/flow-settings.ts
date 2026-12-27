@@ -21,7 +21,10 @@ const pause = (time: number) =>
     setTimeout(done, time);
   });
 
-/** The list with rows inside the editor of Home Assistant. */
+/**
+ * A part of the editor of Home Assistant that we look for. It is not made for others,
+ * so it may be gone after an update.
+ */
 interface RowList extends Element {
   expandAll?(): void;
 }

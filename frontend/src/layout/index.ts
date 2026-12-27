@@ -47,21 +47,30 @@ export interface Drawing extends Size {
   nodes: Map<string, Point>;
   links: Link[];
   exits: Exit[];
-  /** How far everything was moved from the saved places. */
+  /**
+   * How far the drawing is shifted from the saved places. Those can be negative, and a
+   * drawing has to start at zero.
+   */
   origin: Point;
 }
 
-/** Room for the words next to the dots, and for the wires that turn there. */
+/** Room between two layers: for the words next to the dots, and for wires that turn. */
 const GAP_LAYER = 110;
 /** About the size of the longest word next to a dot. */
 const LABEL = { width: 48, short: 36, height: 18 };
 /**
- * Between nodes next to each other: for three wires, and on a phone also for a word.
- * With a node, and the layers too, it is a whole number of steps of the grid.
+ * Room between two nodes in the same layer. It fits three wires, and on a phone also a
+ * word next to a dot.
+ *
+ * Together with the size of a node this is a whole number of steps of the grid, and so
+ * is the room between layers. Otherwise arranged nodes would not be on the grid.
  */
 const GAP_NODE = { right: 76, down: 72 };
 
-/** Use the places from flows.yaml. All or none, or nodes would end up on each other. */
+/**
+ * Use the places from flows.yaml, but only when every node has one. Mixed with places
+ * that we choose, nodes could end up on top of each other.
+ */
 function savedPlaces(
   nodes: FlowNodes,
   layout: Record<string, unknown> | null
@@ -78,7 +87,7 @@ function savedPlaces(
   return places;
 }
 
-/** The middle of every node and lane, on both axes. */
+/** Return the middle of every node, and of the room that is kept for long wires. */
 function middles(
   nodes: FlowNodes,
   edges: Edge[],
@@ -129,7 +138,7 @@ export function draw(
       origin: { x: 0, y: 0 },
     };
   }
-  // The same both ways, because it only swaps them.
+  // From main and cross to x and y. On a phone those are swapped.
   const point = ([main, cross]: Spot): Point =>
     vertical ? { x: cross, y: main } : { x: main, y: cross };
   const node: NodeSize = vertical
@@ -171,7 +180,8 @@ export function draw(
     const { x, y } = point(spot);
     return [id, { x: x - size.width / 2, y: y - size.height / 2 }];
   });
-  // Everything starts at zero, also a wire that goes around the outside.
+  // Shift everything so that the drawing starts at zero. Count the wires too, because
+  // they can go around the outside.
   const bounds = [
     ...lines.flatMap(({ points }) => points),
     ...places.flatMap(([, { x, y }]) => [

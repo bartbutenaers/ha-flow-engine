@@ -18,10 +18,10 @@ export class FlowRuns extends LitElement {
   @property({ attribute: false }) flow!: Flow;
   @property({ attribute: false }) runs: Run[] = [];
   @property({ attribute: false }) chosen?: Run;
-  /** A node is chosen, so nobody has to tell how that works. */
+  /** If a node is chosen. If not, there is a hint that people can do that. */
   @property({ type: Boolean }) picked = false;
 
-  /** The trigger to start from, if there are more. */
+  /** The trigger that Start uses, when the flow has several. */
   @state() private _start?: string;
 
   private _text(key: TextKey, values = {}): string {

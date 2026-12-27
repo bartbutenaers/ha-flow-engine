@@ -1,4 +1,7 @@
-/** Where the chosen node leads to. */
+/**
+ * Shows where the chosen node leads to. Every connection has a button to remove it, for
+ * who cannot or does not want to click on a wire.
+ */
 
 import { mdiClose, mdiDelete } from "@mdi/js";
 import { html } from "lit";

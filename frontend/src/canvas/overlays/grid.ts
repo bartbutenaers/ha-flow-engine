@@ -4,17 +4,23 @@ import { html } from "lit";
 import { GRID } from "../../layout/snap.ts";
 import type { Overlay } from "./overlay.ts";
 
-/** Closer together than this on the screen, the dots become a grey haze. */
+/**
+ * The least number of pixels between two dots on the screen. Closer together they
+ * become a grey haze.
+ */
 const CLOSEST = 14;
 
-/** How far the dots are from each other on the screen. */
+/**
+ * How many pixels there are between two dots. Zoomed out, dots are left out, but those
+ * that stay are still places to snap to.
+ */
 export function spacing(zoom: number): number {
   let space = GRID * zoom;
   while (space < CLOSEST) space *= 2;
   return space;
 }
 
-/** Dots where the corner of a node goes when it snaps. */
+/** Dots at the places where the left top corner of a node can snap to. */
 export const grid: Overlay = {
   name: "grid",
   label: "grid",
@@ -23,7 +29,8 @@ export const grid: Overlay = {
   wide: true,
   render: ({ drawing: { origin }, view: { x, y, zoom } }) => {
     const space = spacing(zoom);
-    // Counted from the saved places, because the drawing itself shifts when it grows.
+    // The drawing is shifted by `origin`, but nodes snap by their saved place. So shift
+    // the dots along.
     const start = (at: number, shift: number) => at + shift * zoom - space / 2;
     return html`
       <div

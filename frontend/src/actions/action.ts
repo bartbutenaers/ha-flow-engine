@@ -8,11 +8,11 @@ export interface Action<Context> {
   /** Such as `ctrl+shift+z`. On a Mac, Command counts as `ctrl`. The first one is shown. */
   shortcuts?: string[];
   danger?: boolean;
-  /** A number on the button. */
+  /** A number on the button, such as how many nodes are chosen. */
   count?(context: Context): number;
-  /** For a button that switches something on and off. */
+  /** For a button that switches something: if that is on now. */
   pressed?(context: Context): boolean;
-  /** Not there at all, such as on a phone. */
+  /** If the button is left out, such as on a phone. Without this it is always there. */
   hidden?(context: Context): boolean;
   enabled?(context: Context): boolean;
   run(context: Context): void;
@@ -21,7 +21,10 @@ export interface Action<Context> {
 /** Actions that belong together. Between two groups is a line. */
 export type Group<Context> = Action<Context>[];
 
-/** Something that is the same for all, or depends on the moment. */
+/**
+ * The label or icon of an action. That is a fixed value, or a function when it changes
+ * along, such as for Enable and Disable.
+ */
 export const now = <Context, Value>(
   value: Value | ((context: Context) => Value),
   context: Context

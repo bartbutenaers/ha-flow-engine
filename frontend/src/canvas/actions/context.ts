@@ -1,4 +1,4 @@
-/** What the buttons on the drawing can use. */
+/** What the buttons on the drawing can see and do. This is `flow-canvas.ts`. */
 export interface CanvasContext {
   readonly editing: boolean;
   readonly narrow: boolean;
@@ -9,7 +9,7 @@ export interface CanvasContext {
   readonly shown: string[];
   /** Show or hide an overlay. */
   toggle(name: string): void;
-  /** Moved nodes snap to the grid. */
+  /** If a node that somebody moves snaps to the grid. */
   readonly snapping: boolean;
   toggleSnap(): void;
 }

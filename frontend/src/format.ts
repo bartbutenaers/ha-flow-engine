@@ -13,7 +13,10 @@ export const list = (value: unknown): unknown[] =>
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What went wrong, in the language of the person when there is a text for it. */
+/**
+ * The text of an error, in the language of the person. When there is none, the English
+ * text that came with the error.
+ */
 export function errorText(err: unknown, hass: Hass): string {
   const info = (err ?? {}) as Partial<ErrorInfo>;
   const { translation_domain: domain, translation_key: key } = info;
@@ -32,7 +35,7 @@ export function entityName(hass: Hass, entityId: unknown): string {
   return typeof name === "string" && name ? name : String(entityId);
 }
 
-/** A value of an entity, as Home Assistant shows it. */
+/** A value of an entity as Home Assistant shows it: translated, and with its unit. */
 export function stateText(
   hass: Hass,
   entityId: string | undefined,
@@ -97,7 +100,10 @@ export const secondsBetween = (step: {
     ? (Date.parse(step.finished) - Date.parse(step.started)) / 1000
     : 0;
 
-/** Seconds in a delay from YAML, if it is not a template. */
+/**
+ * The seconds in a delay from YAML, which can be written in several ways. Nothing when
+ * it is a template, because then nobody knows before it runs.
+ */
 export function delaySeconds(delay: unknown): number | undefined {
   if (typeof delay === "number") return delay;
   if (typeof delay === "string") {

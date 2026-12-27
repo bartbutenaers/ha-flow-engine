@@ -31,7 +31,10 @@ export class FlowMinimap extends LitElement {
   @property({ attribute: false }) size!: Size;
   @query("svg") private _svg!: SVGSVGElement;
 
-  /** From the pointer to the middle of the frame, so that it does not jump. */
+  /**
+   * How far from the middle somebody grabbed the frame. Otherwise the frame jumps to
+   * the pointer at the first move.
+   */
   private _grip?: Point | undefined;
 
   /** The place of the pointer in the drawing. */

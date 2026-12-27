@@ -1,4 +1,8 @@
-/** Which part of the drawing is on the screen. Only sums, so without a browser. */
+/**
+ * Works out which part of the drawing is on the screen, and how large.
+ *
+ * Only sums, that need no browser. So they can be tested on their own.
+ */
 
 import type { Drawing, Point, Size } from "../layout/index.ts";
 
@@ -14,7 +18,10 @@ const MAX_ZOOM = 2;
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
 
-/** Show the drawing, and all of it if asked, however small that gets. */
+/**
+ * Find the zoom and position to show the drawing. With `all` everything is visible,
+ * however small that gets.
+ */
 export function fit(
   space: Size,
   drawing: Drawing,
@@ -78,7 +85,9 @@ export const centerOn = (
   zoom,
 });
 
-/** How far to move before all of a node can be seen. */
+/**
+ * How far to move the drawing until a whole node is visible. Zero when it is already.
+ */
 export function toSee({ x, y, zoom }: View, place: Point, space: Size): Point {
   const shift = (at: number, size: number, room: number) =>
     at < MARGIN ? MARGIN - at : Math.min(0, room - MARGIN - at - size * zoom);

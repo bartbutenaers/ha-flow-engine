@@ -1,4 +1,4 @@
-/** Asks if the changes can go. */
+/** Asks if the changes may be thrown away, when somebody stops without saving. */
 
 import { html } from "lit";
 

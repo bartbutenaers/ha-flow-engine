@@ -5,7 +5,7 @@ import { pointOf } from "./gesture.ts";
 /** Move a node, and the other chosen ones along with it. */
 export const moveNodes: Start = (stage, event) => {
   const id = stage.nodeAt(event.target);
-  // On a phone, places are not kept.
+  // On a phone the panel always chooses the places itself, so there is nothing to move.
   if (!stage.editing || stage.narrow || stage.from || !id) return undefined;
   const pressed = pointOf(event);
   const ids = stage.selected.includes(id) ? stage.selected : [id];

@@ -6,7 +6,8 @@ import type { Flow, FlowNodes } from "../../types.ts";
 export function withoutTargets(nodes: FlowNodes, ids: string[]): FlowNodes {
   return Object.fromEntries(
     Object.entries(nodes).map(([id, node]) => {
-      // The same object if nothing changed, by which we know what to save.
+      // Return the same object when nothing changed. By comparing objects, the panel
+      // sees which nodes are different.
       if (
         !Object.values(node.links).some((to) => to.some((x) => ids.includes(x)))
       ) {

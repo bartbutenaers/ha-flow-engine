@@ -3,13 +3,16 @@
 import type { Drawing, Exit, Point } from "../../layout/index.ts";
 import type { View } from "../viewport.ts";
 
-/** Two corners, in the drawing. */
+/**
+ * A rectangle around nodes, by two opposite corners. Places are those in the drawing,
+ * not on the screen.
+ */
 export interface Box {
   from: Point;
   to: Point;
 }
 
-/** What a gesture can use of the drawing. */
+/** What a gesture can see and do. This is `flow-canvas.ts`. */
 export interface Stage {
   readonly editing: boolean;
   readonly narrow: boolean;
@@ -20,9 +23,11 @@ export interface Stage {
   /** The dot that is being connected, and where the pointer is. */
   from?: Exit | undefined;
   pointer?: Point | undefined;
-  /** What is being drawn around nodes. */
+  /** The rectangle that somebody is drawing to choose nodes. */
   box?: Box | undefined;
-  /** From a place on the screen to one in the drawing. */
+  /**
+   * Turn a place on the screen into one in the drawing, which can be moved and zoomed.
+   */
   inside(point: Point): Point;
   /** The node that this is a part of. */
   nodeAt(target: EventTarget | null): string | undefined;
@@ -39,11 +44,17 @@ export interface Gesture {
   move(to: Point, from: Point, other?: Point): void;
   /** Let go, at this place. Without one, the browser broke it off. */
   end?(at?: Point): void;
-  /** A second finger came down, so it was not meant like this. */
+  /**
+   * Called instead of `end` when a second finger comes down, because then somebody
+   * wants to zoom. Undo what was begun.
+   */
   stop?(): void;
 }
 
-/** Returns nothing when this press is for another gesture. */
+/**
+ * Called when somebody presses the drawing. Returns the gesture, or nothing when this
+ * press is for another one.
+ */
 export type Start = (stage: Stage, event: PointerEvent) => Gesture | undefined;
 
 export const pointOf = (event: {

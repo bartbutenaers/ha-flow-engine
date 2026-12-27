@@ -1,4 +1,9 @@
-/** One time of editing a flow: the draft, what to undo, and saving it. */
+/**
+ * Everything about editing one flow: from opening it, until it is saved or left.
+ *
+ * All changes are made in a draft, a copy that only this page has. Nothing goes to Home
+ * Assistant before somebody saves. Every change keeps the draft before it, for undo.
+ */
 
 import { errorText } from "../format.ts";
 import { kindOf } from "../nodes/index.ts";
@@ -12,23 +17,36 @@ export class EditSession {
   draft?: Flow;
   error?: string;
   saving = false;
-  /** Asked if the changes can go. */
+  /** True while the page asks if the changes may be thrown away. */
   leaving = false;
-  /** Asked if the flow can go. */
+  /** True while the page asks if the flow may be deleted. */
   deleting = false;
 
-  /** The flow that this started with. */
+  /** The flow as it was when editing began, to see what is different now. */
   private original?: Flow;
+  /** The drafts before the present one, for undo. */
   private history: Flow[] = [];
-  /** What was undone, to do it again. */
+  /** Drafts that were undone, for redo. */
   private undone: Flow[] = [];
-  /** What the last change was about, see `change`. */
+  /**
+   * What the last change was about, such as moving one node. Dragging makes many
+   * changes in a row, and undo has to take them back in one go.
+   */
   private subject?: string;
-  /** By this the integration knows if somebody else changed the flow. */
+  /**
+   * A code for the flow as it was in flows.yaml. It is sent along when saving. If the
+   * flow has another code by then, somebody else changed it, and saving is refused.
+   */
   private version = "";
-  /** The nodes in the panel when this started, to notice other changes. */
+  /**
+   * The nodes that the panel had when editing began. When the panel gets other ones,
+   * the flow was changed by somebody else.
+   */
   private shown?: FlowNodes;
-  /** Saved, but the panel still has to get it. */
+  /**
+   * Saving worked, but the panel does not have the new flow yet. Editing stops when it
+   * comes, or the old flow would be shown for a moment.
+   */
   private saved = false;
 
   private readonly changed: () => void;
@@ -46,7 +64,10 @@ export class EditSession {
     return this.undone.length > 0;
   }
 
-  /** More than only places changed, so running flows will notice. */
+  /**
+   * If something else changed than only places. Then the flow is loaded again after
+   * saving, which stops its runs.
+   */
   get rebuilt(): boolean {
     const [now, old] = [this.draft, this.original];
     return now?.nodes !== old?.nodes || now?.properties !== old?.properties;
@@ -56,7 +77,7 @@ export class EditSession {
     return this.rebuilt || this.draft?.layout !== this.original?.layout;
   }
 
-  /** Changed by somebody else, and saving would undo that. */
+  /** If somebody else changed the flow in the meantime. Saving would undo that. */
   outdated(flow: Flow): boolean {
     return !this.saving && flow.nodes !== this.shown;
   }
@@ -135,7 +156,10 @@ export class EditSession {
     this.changed();
   }
 
-  /** Fill in places that belong to the last change. */
+  /**
+   * Fill in the places that the drawing chose. That belongs to the last change, so undo
+   * takes both back together.
+   */
   place(layout: Places): void {
     if (this.draft) this.draft = { ...this.draft, layout };
     this.changed();
@@ -149,7 +173,10 @@ export class EditSession {
     this._swap(this.undone, this.history);
   }
 
-  /** Take the draft from one list, and keep the present one in the other. */
+  /**
+   * Undo or redo: take the last draft from one list, and keep the present one in the
+   * other.
+   */
   private _swap(from: Flow[], to: Flow[]): void {
     const draft = from.pop();
     if (!draft) return;
@@ -226,7 +253,8 @@ export class EditSession {
     return Object.fromEntries(
       Object.entries(this.draft!.nodes).map(([id, { links, config }]) => [
         id,
-        // The rest stays in the file as somebody wrote it.
+        // Only send settings that changed. The integration leaves the others alone in
+        // flows.yaml, with the comments that somebody wrote there.
         config === old[id]?.config
           ? { links }
           : ({ links, settings: config } as Settings),

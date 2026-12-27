@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 def convert_choose(
     converter: Converter, step: dict[str, Any], ends: list[End]
 ) -> list[End]:
-    """Try every option when the one before it says no."""
+    """Check the options one after the other. `else` leads to the next option."""
     done: list[End] = []
     for option in as_list(step["choose"]):
         conditions = as_list(option.get("conditions"))

@@ -15,8 +15,8 @@ from .wait_for_all import WaitForAllNode
 
 __all__ = ["KINDS", "Node", "NodeKind", "kind_of"]
 
-# The first that matches counts. An action is last, because it takes everything that is
-# left. So an action that is new in Home Assistant works without a change here.
+# The first type that matches is taken. The action has to be last, because it accepts
+# everything. So an action that is new in Home Assistant works without a change here.
 KINDS: tuple[type[NodeKind], ...] = (
     WaitForAllNode,
     TriggerNode,

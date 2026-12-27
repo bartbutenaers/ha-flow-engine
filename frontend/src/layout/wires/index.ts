@@ -11,14 +11,17 @@ import { arrivals, exitOf } from "./ends.ts";
 import { type Area, Grid, STUB } from "./grid.ts";
 import { ACROSS, ALONG, search, type Way } from "./search.ts";
 
-/** How often all wires look again for a better way. */
+/** How often all wires look for a better way, after each of them has one. */
 const ROUNDS = 2;
-/** With more connections that takes too long while somebody moves a node. */
+/**
+ * With more connections than this they do not look again. It would take too long while
+ * somebody moves a node.
+ */
 const MANY = 80;
 
 export interface Wire {
   edge: Edge;
-  /** The start, all corners and the end. */
+  /** The start, every corner, and the end. */
   corners: Spot[];
   /** Wires from the same dot have the same number, and may share a part. */
   by: number;
@@ -73,7 +76,8 @@ export function wires(
     ways.set(item.edge, way);
     grid.take(way.points, item.by);
   }
-  // The first ones did not know what came later, so they can now do better.
+  // The first wires chose a way when the others were not there yet. Now that they all
+  // are, there can be a better one.
   for (let round = 0; round < ROUNDS && all.length <= MANY; round++) {
     for (const item of all) {
       grid.clear();
@@ -89,7 +93,7 @@ export function wires(
   });
 }
 
-/** Leave out the points where nothing turns. */
+/** Keep only the start, the end, and the points where the wire turns. */
 const cornersOf = (points: Spot[]): Spot[] =>
   points.filter((point, index) => {
     const [before, after] = [points[index - 1], points[index + 1]];

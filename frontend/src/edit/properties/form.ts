@@ -1,4 +1,4 @@
-/** Between the properties in flows.yaml and the form that shows them. */
+/** Turns the properties in flows.yaml into the values of the form, and back. */
 
 import type { TextKey } from "../../strings/index.ts";
 import type { Settings } from "../../types.ts";
@@ -7,7 +7,10 @@ import type { Property, Say } from "./property.ts";
 
 const byName = new Map(PROPERTIES.map((property) => [property.name, property]));
 
-/** The properties as the form wants them, with everything filled in. */
+/**
+ * Return the values for the form. What is not in flows.yaml gets the default, so that
+ * people see what the flow does now.
+ */
 export function toForm(properties: Settings): Settings {
   const form = { ...properties };
   for (const { name, usual, read } of PROPERTIES) {
@@ -17,7 +20,10 @@ export function toForm(properties: Settings): Settings {
   return form;
 }
 
-/** Only what somebody chose goes in the file, so that stays easy to read. */
+/**
+ * Return the properties for flows.yaml. What is still the default is left out, so that
+ * the file stays easy to read.
+ */
 export function fromForm(old: Settings, form: Settings): Settings {
   const before = toForm(old);
   const result = { ...old };

@@ -33,7 +33,8 @@ def load_flows_file(config_dir: str) -> list[Any]:
 def to_yaml(flow: Mapping[str, Any]) -> str:
     """Return a flow as text, as an item of a list."""
     text = yaml_util.dump([flow])
-    # Better refuse than add a flow that does something else.
+    # Read it back. If something came out different, refuse it, because the flow would
+    # do something else.
     if yaml_util.parse_yaml(text) != [flow]:
         raise FlowEditError("not_yaml")
     return text
@@ -64,7 +65,8 @@ def append_flow(config_dir: str, flow: Mapping[str, Any]) -> None:
 def write_flows(config_dir: str, text: str, wanted: list[Any]) -> None:
     """Write flows.yaml, but only if it then holds exactly what is wanted."""
     path = Path(config_dir) / FLOWS_FILE
-    # Read it back from a file next to it, because it can refer to other files.
+    # First write it to another file and read that, to see if it is right. In the same
+    # folder, because flows.yaml can include other files from there.
     draft = path.with_name(f"{FLOWS_FILE}.new")
     try:
         write_utf8_file_atomic(str(draft), text)
@@ -73,7 +75,8 @@ def write_flows(config_dir: str, text: str, wanted: list[Any]) -> None:
         result = None
     finally:
         draft.unlink(missing_ok=True)
-    # Without flows only comments are left, which is nothing at all.
+    # After removing the last flow only comments are left. YAML reads that as None, not
+    # as an empty list.
     if (result or []) != wanted:
         raise FlowEditError("file_too_special", file=FLOWS_FILE)
     before = path.read_text(encoding="utf-8") if path.exists() else ""

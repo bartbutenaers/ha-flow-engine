@@ -17,7 +17,10 @@ export class FlowPanel extends LitElement {
 
   @state() private _data?: FlowList;
   @state() private _error?: string;
-  /** A flow in the address that is really not there, also after looking again. */
+  /**
+   * The id of a flow that is in the address but does not exist. Only filled in after
+   * loading the list once more, because the flow can be brand new.
+   */
   @state() private _gone?: string;
 
   private _unsubscribe: Promise<() => void>[] = [];
@@ -29,7 +32,8 @@ export class FlowPanel extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    // Home Assistant can take the panel away and put it back.
+    // Home Assistant takes the panel away when somebody goes to another page, and can
+    // put the same one back later.
     if (this.hasUpdated) this._connect();
   }
 
@@ -49,17 +53,20 @@ export class FlowPanel extends LitElement {
 
   private _connect(): void {
     const { connection } = this.hass;
-    // Changes often come together, so get them in one go.
+    // Several flows often change at the same moment. Wait a little, and load the list
+    // only once.
     const soon = () => {
       clearTimeout(this._timer);
       this._timer = setTimeout(() => void this._load(), 200);
     };
     this._unsubscribe = [
       connection.subscribeEvents(soon, "flows_reloaded"),
-      // The result of the last run is in the list.
+      // The list also shows how the last run of every flow went, so load it again after
+      // a run.
       connection.subscribeMessage(soon, { type: "flow/subscribe" }),
     ];
-    // For what goes wrong, see `errorText`. Not loaded on other pages.
+    // The texts of our errors, that `errorText` uses. Home Assistant does not load them
+    // by itself on this page.
     void this.hass.loadBackendTranslation?.("exceptions");
     void this._load();
   }
@@ -68,7 +75,10 @@ export class FlowPanel extends LitElement {
     return old.states[flow.entity_id] !== this.hass.states[flow.entity_id];
   }
 
-  /** `hass` changes many times a second, most of that is not about flows. */
+  /**
+   * Home Assistant gives a new `hass` many times a second, for every change in the
+   * house. Only draw again when one of our flows changed.
+   */
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
     if (this._open || changed.size > 1 || !changed.has("hass")) return true;
     const old = changed.get("hass");
@@ -84,7 +94,8 @@ export class FlowPanel extends LitElement {
   private async _load(): Promise<void> {
     try {
       const data = await this.hass.callWS<FlowList>({ type: "flow/list" });
-      // Keep what did not change, so a drawing stays as the person left it.
+      // Keep the old nodes when they did not change. By that the drawing knows that it
+      // can stay as it is, with the zoom that somebody chose.
       const known = new Map(
         this._data?.flows.map((flow) => [flow.flow_id, flow])
       );
@@ -123,7 +134,8 @@ export class FlowPanel extends LitElement {
     ) {
       return;
     }
-    // It can be one that was just added.
+    // The flow was perhaps added a moment ago, and our list is older. Look again before
+    // saying that it does not exist.
     void this._load().then(() => {
       if (this._find(open)) return;
       debug(`there is no flow "${open}"`);

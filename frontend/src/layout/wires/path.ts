@@ -35,7 +35,8 @@ export function pathOf(line: Line, all: Line[]): string {
       path += ` L ${text(points[last]!)}`;
       return;
     }
-    // Smaller when there is an arch close to it.
+    // A round corner needs room. When there is an arch close to it, make it smaller, or
+    // they run into each other.
     const size = Math.min(
       CORNER,
       distance(from, to) / 2,
@@ -49,7 +50,10 @@ export function pathOf(line: Line, all: Line[]): string {
   return path;
 }
 
-/** Where a level line crosses others. So it is always clear which one goes over. */
+/**
+ * Return where a level wire crosses upright ones. Only the level one gets an arch, so
+ * it is always clear which one goes over.
+ */
 function crossings(line: Line, from: Point, to: Point, all: Line[]): number[] {
   const right = to.x > from.x;
   const [low, high] = right ? [from.x, to.x] : [to.x, from.x];
@@ -88,6 +92,6 @@ function toward(from: Point, to: Point, by: number): Point {
   };
 }
 
-/** Nobody sees the difference, and the page gets smaller. */
+/** One decimal is enough on a screen, and keeps the page small. */
 const round = (value: number) => Math.round(value * 10) / 10;
 const text = ({ x, y }: Point) => `${round(x)} ${round(y)}`;

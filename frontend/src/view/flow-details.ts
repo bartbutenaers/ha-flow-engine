@@ -31,7 +31,8 @@ export class FlowDetails extends LitElement {
     const { nodeId: id, node, run } = this;
     const steps = run?.steps.filter((step) => step.node === id) ?? [];
     const visits = run?.visits[id] ?? 0;
-    // Home Assistant leaves the path of the node itself empty.
+    // Home Assistant puts every detail under a path, such as `conditions/0`. What is
+    // about the node itself has an empty path.
     const details = Object.fromEntries(
       Object.entries(steps.at(-1)?.details ?? {}).map(([path, item]) => [
         path || id,

@@ -20,7 +20,10 @@ function newId(config: Settings, taken: object): string {
   return freeId(base || type, taken);
 }
 
-/** Behind a node if there is one, and never on top of another. */
+/**
+ * Find a place for a new node: behind the node that it follows, and otherwise below.
+ * Never on top of another one.
+ */
 function freePlace(flow: Flow, behind?: string): Place {
   const places = Object.values(placesOf(flow) ?? {});
   const start = behind && placesOf(flow)?.[behind];
@@ -54,14 +57,16 @@ export function addNode(
   let behind: string | undefined;
   if (before !== undefined && last && !kindOf(node).starts) {
     behind = before;
-    // Never by itself to what happens after an error or a timeout.
+    // Only the normal way out. A new node must not end up behind an error or a timeout
+    // without somebody asking for that.
     const usual = portsOf(last).slice(0, kindOf(last).twoSided ? 2 : 1);
     const free = usual.find((port: Port) => !last.links[port]?.length);
     if (free) {
       nodes[before] = { ...last, links: { ...last.links, [free]: [id] } };
     }
   }
-  // Without saved places the drawing arranges all nodes by itself.
+  // A flow without saved places is arranged by the drawing. Then a new node needs no
+  // place.
   const layout = flow.layout && {
     ...flow.layout,
     [id]: freePlace(flow, behind),

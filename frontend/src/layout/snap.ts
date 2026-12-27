@@ -1,6 +1,11 @@
-/** The grid that nodes can snap to. The one that people see is the same. */
+/**
+ * The grid that nodes snap to. The dots in `canvas/overlays/grid.ts` show the same one.
+ */
 
-/** Half of it still leaves room for a wire next to a node. */
+/**
+ * Pixels between two places on the grid. Large enough to line up nodes easily, and
+ * small enough to leave room for one wire.
+ */
 export const GRID = 20;
 
 export const snap = (at: number, step = GRID): number =>

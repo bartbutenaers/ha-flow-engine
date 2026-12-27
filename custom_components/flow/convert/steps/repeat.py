@@ -1,4 +1,4 @@
-"""`repeat`: a loop, which is a connection back."""
+"""`repeat`: becomes a loop, made with a connection back to an earlier node."""
 
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -16,7 +16,7 @@ type _Loop = Callable[[Converter, dict[str, Any], dict[str, Any], list[End]], li
 def convert_repeat(
     converter: Converter, step: dict[str, Any], ends: list[End]
 ) -> list[End]:
-    """Add a loop."""
+    """Add a loop. There are four kinds, see `_LOOPS`."""
     converter.repeats = True
     repeat = step["repeat"]
     name = {"alias": step["alias"]} if step.get("alias") else {}
@@ -27,7 +27,7 @@ def convert_repeat(
 
 
 def _counted(key: str) -> _Loop:
-    """Return the converter for a loop that knows how often."""
+    """Return the converter for `count` and `for_each`, which know how often to repeat."""
 
     def convert(
         converter: Converter,
@@ -49,11 +49,12 @@ def _convert_while(
     name: dict[str, Any],
     ends: list[End],
 ) -> list[End]:
-    """Check first, then do the steps."""
+    """Convert `while`: check first, then do the steps and go back to the check."""
     conditions = as_list(repeat["while"])
     if not conditions:
         raise ConvertError("convert_while")
-    # Only count when something looks at it, or has a count of its own.
+    # The `repeat` variable tells how often it went around. Only add a node that counts
+    # when something uses that, or when a loop inside would change it.
     if "repeat" in str(repeat):
         head = _add_counter(converter, None, name, ends)
         yes, no = converter.conditions(conditions, [(head, CONF_THEN)])
@@ -71,7 +72,7 @@ def _convert_until(
     name: dict[str, Any],
     ends: list[End],
 ) -> list[End]:
-    """Do the steps first, then check."""
+    """Convert `until`: do the steps first, then check if it has to go back."""
     until = [
         item
         for item in as_list(repeat["until"])
@@ -81,8 +82,9 @@ def _convert_until(
     ends = converter.sequence(repeat.get("sequence"), [(head, CONF_THEN)])
     if not until:
         return ends
-    # Turned around: a condition that cannot be checked says no, and that has to
-    # end the loop here instead of keeping it going forever.
+    # Ask the opposite: go back while the conditions are *not* met. The difference is in
+    # a condition that cannot be checked, which always says no. That has to end the
+    # loop. The other way around it would go on forever.
     again, done = converter.conditions(
         [{"alias": "Not done yet", "not": [{"and": until}]}], ends
     )
@@ -96,7 +98,7 @@ def _add_counter(
     name: dict[str, Any],
     ends: list[End],
 ) -> str:
-    """Add the node where the loop starts. Returns its id."""
+    """Add the `repeat` node that counts, where the loop starts. Returns its id."""
     config = {**name, "repeat": times}
     ((head, _),) = converter.graph.add("repeat", config, ends)
     return head

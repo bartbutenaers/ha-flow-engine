@@ -53,7 +53,8 @@ def _convert(entity: BaseAutomationEntity) -> dict[str, Any]:
         raise ConvertError("convert_not_loaded")
     flow = convert_automation(raw)
     if flow.get(CONF_INITIAL_STATE):
-        # It would be switched on by itself after a restart, next to the original.
+        # With this setting the flow would switch itself on after a restart, and do
+        # everything twice together with the automation.
         del flow[CONF_INITIAL_STATE]
     return flow
 

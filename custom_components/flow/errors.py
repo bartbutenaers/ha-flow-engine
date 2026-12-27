@@ -1,6 +1,7 @@
-"""What can go wrong with a flow.
+"""The errors that a flow can give.
 
-The texts are in `translations/`, so everybody reads them in their own language.
+Every error has a key. The text for it is in `translations/`, so everybody reads it in
+their own language.
 """
 
 from typing import Any
@@ -25,23 +26,30 @@ class FlowEngineError(HomeAssistantError):
 
 
 class FlowConfigError(FlowEngineError):
-    """A flow, or the file it is in, is not valid."""
+    """A flow has a mistake, or flows.yaml cannot be read. Shown under Repairs."""
 
 
 class FlowEditError(FlowEngineError):
-    """A change cannot be saved."""
+    """A change from the panel cannot be saved. The panel shows why."""
 
 
 class FlowError(FlowEngineError):
-    """A run cannot go on."""
+    """A run has to stop because something failed, such as an action."""
 
 
 class StopRun(Exception):
-    """The whole run ends, without a problem."""
+    """Ends the whole run on purpose, such as at a `stop` node.
+
+    An exception, because that also stops the paths that are busy somewhere else.
+    """
 
 
 def describe(err: Exception) -> dict[str, Any]:
-    """Return an error for the panel, which translates it when it can."""
+    """Return an error in the form that the panel gets.
+
+    It has the key and not only the text, because the person who looks can have another
+    language than the system.
+    """
     return {
         # Some have no text of their own, such as a timeout.
         "message": str(err) or type(err).__name__,
@@ -53,7 +61,11 @@ def describe(err: Exception) -> dict[str, Any]:
 
 @callback
 def async_localize(hass: HomeAssistant, err: Exception) -> str:
-    """Return the text in the language of the system, for Repairs."""
+    """Return the text of an error in the language of the system.
+
+    For Repairs. There our error is a part of another text, and Home Assistant only
+    accepts a finished text for that.
+    """
     info = describe(err)
     domain, key = info["translation_domain"], info["translation_key"]
     if domain and key:

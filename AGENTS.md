@@ -54,9 +54,14 @@ directly, see "Testing" in the architecture document.
 - Never open an issue or pull request, or post a comment, at a Home Assistant
   project. See "Towards Home Assistant core" in CONTRIBUTING.md.
 - There is no README on purpose: nobody should start using this yet.
-- Comment the code, so that somebody can review it quickly. Short, in simple words, and
-  only where it helps. Say why something is needed, not how it works: the code shows that.
-  When Home Assistant calls a function, say when: the code does not show that.
+- Comment the code, so that somebody can review it quickly. Who opens a file for the first
+  time has to see at once what something is and why it is there. Use simple words, explain
+  words of our own such as "path", and give an example. A few lines are fine when they add
+  something. How it works is in the code already.
+- "Where a path is, and what it knows" is a bad comment: it only makes sense to who knows the
+  code. Good is: "One route of a run: the node where it is now, and the variables it has
+  there."
+- When Home Assistant calls a function, say when: the code does not show that.
 - Write code, comments, documents and commit messages in English. Answer people in
   their own language.
 

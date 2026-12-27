@@ -7,7 +7,7 @@ import { classMap } from "lit/directives/class-map.js";
 import type { Exit, Point } from "../layout/index.ts";
 import { icon } from "../ui/icons.ts";
 
-/** Not also a click on what is below it. */
+/** Handle a click here only. Otherwise the node or drawing below it also reacts. */
 const only = (click: () => void) => (event: MouseEvent) => {
   event.stopPropagation();
   click();
