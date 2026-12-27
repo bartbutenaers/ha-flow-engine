@@ -7,6 +7,7 @@ import { errorText } from "./format.ts";
 import { PAGES } from "./pages/index.ts";
 import type { PageContext } from "./pages/page.ts";
 import type { Flow, FlowList, Hass } from "./types.ts";
+import { debug, debugWhen } from "./ui/debug.ts";
 
 @customElement("flow-panel")
 export class FlowPanel extends LitElement {
@@ -42,6 +43,7 @@ export class FlowPanel extends LitElement {
   }
 
   protected override firstUpdated(): void {
+    debugWhen(() => Boolean(this.hass.debugConnection));
     this._connect();
   }
 
@@ -95,6 +97,7 @@ export class FlowPanel extends LitElement {
       this._data = data;
       this._error = undefined;
     } catch (err) {
+      debug("the flows cannot be loaded", err);
       this._error = errorText(err, this.hass);
     }
   }
@@ -122,7 +125,9 @@ export class FlowPanel extends LitElement {
     }
     // It can be one that was just added.
     void this._load().then(() => {
-      if (!this._find(open)) this._gone = open;
+      if (this._find(open)) return;
+      debug(`there is no flow "${open}"`);
+      this._gone = open;
     });
   }
 

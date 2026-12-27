@@ -4,6 +4,7 @@ import type { Action } from "../../actions/action.ts";
 import { nodeTitle } from "../../explain.ts";
 import { errorText } from "../../format.ts";
 import { kindOf } from "../../nodes/index.ts";
+import { debug } from "../../ui/debug.ts";
 import type { EditContext } from "../context.ts";
 
 /** Do the chosen actions now, to try them. Not the flow itself. */
@@ -29,6 +30,7 @@ export const run: Action<EditContext> = {
       await hass.callWS({ type: "execute_script", sequence });
       notify(text("run_nodes_done", { name }));
     } catch (err) {
+      debug("the nodes failed", err);
       session.set({
         error: text("run_nodes_failed", { name, error: errorText(err, hass) }),
       });

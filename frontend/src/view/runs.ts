@@ -1,6 +1,7 @@
 /** The last runs of one flow, kept up to date, and which of them is shown. */
 
 import type { Hass, Run } from "../types.ts";
+import { debug } from "../ui/debug.ts";
 
 /** How often to look at a flow that is running. */
 const POLL = 1000;
@@ -78,8 +79,9 @@ export class Runs {
       if (flowId !== this.flowId) return;
       this.all = runs;
       this.changed();
-    } catch {
+    } catch (err) {
       // Gone, or no connection. The panel tells that already.
+      debug(`no runs of "${flowId}"`, err);
       return;
     }
     // Nodes do not announce that they are done, only whole runs do.

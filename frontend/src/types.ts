@@ -126,6 +126,8 @@ export interface EntityState {
 export interface Hass {
   states: Record<string, EntityState | undefined>;
   language: string;
+  /** A switch of Home Assistant, see `ui/debug.ts`. */
+  debugConnection?: boolean;
   config: { time_zone: string };
   locale?: { time_format?: string; time_zone?: string };
   connection: {

@@ -8,6 +8,7 @@ import "../canvas/flow-canvas.ts";
 import { errorText } from "../format.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Automation, Flow, FlowNodes, Hass } from "../types.ts";
+import { debug } from "../ui/debug.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { styles } from "../ui/styles.ts";
@@ -43,6 +44,7 @@ export class FlowImport extends LitElement {
         type: "flow/automations",
       });
     } catch (err) {
+      debug("no automations", err);
       this._error = errorText(err, this.hass);
     }
   }
@@ -73,6 +75,7 @@ export class FlowImport extends LitElement {
       };
       this._preview = { flow, yaml: result.yaml };
     } catch (err) {
+      debug("cannot convert", err);
       if (this._chosen === automation) this._error = errorText(err, this.hass);
     }
   }
@@ -87,6 +90,7 @@ export class FlowImport extends LitElement {
       });
       navigate(`${this.base}/${encodeURIComponent(flow_id)}`);
     } catch (err) {
+      debug("cannot add the flow", err);
       this._error = errorText(err, this.hass);
     } finally {
       this._busy = false;

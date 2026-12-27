@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import timedelta
+import logging
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -1275,7 +1276,8 @@ async def test_max_exceeded(
     await load(hass, flow(nodes, **extra))
     await go(hass)
     await go(hass)
-    assert ("already running" in caplog.text) is found
+    loud = [item.message for item in caplog.records if item.levelno > logging.DEBUG]
+    assert any("already running" in message for message in loud) is found
     if level == "error":
         assert any(record.levelname == "ERROR" for record in caplog.records)
 

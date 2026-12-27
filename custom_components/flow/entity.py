@@ -1,4 +1,10 @@
-"""The entity that stands for a flow."""
+"""The entity that stands for a flow.
+
+The manager makes one for every flow and hands it to Home Assistant, which calls the
+methods without an underscore. From a trigger to a run it goes like this:
+
+_async_triggered (by Home Assistant) > _start > the engine > _engine_changed
+"""
 
 from collections import deque
 from datetime import datetime
@@ -63,7 +69,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
     @property
     @override
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the attributes."""
+        """Return the attributes. Asked every time that the state is written."""
         return {
             CONF_ID: self.flow.id,
             ATTR_LAST_TRIGGERED: self._last_triggered,
@@ -73,7 +79,11 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @override
     async def async_added_to_hass(self) -> None:
-        """Prepare the flow and go back to being on or off."""
+        """Prepare the flow and go back to being on or off.
+
+        Called by Home Assistant when the manager has added the entity: at a start, and
+        after a change in the flow.
+        """
         await super().async_added_to_hass()
         self._engine = FlowEngine(self.hass, self.flow, self._engine_changed)
         try:
@@ -98,7 +108,11 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @override
     async def async_will_remove_from_hass(self) -> None:
-        """Stop the flow."""
+        """Stop the flow.
+
+        Called by Home Assistant when the manager removes the entity: the flow changed or
+        is gone, or the integration is unloaded. Not when Home Assistant stops.
+        """
         await super().async_will_remove_from_hass()
         self._attr_is_on = False
         self._async_detach()
@@ -111,7 +125,10 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Listen for the triggers."""
+        """Listen for the triggers.
+
+        Called for the action `flow.turn_on`, which the switch in the panel also uses.
+        """
         # Somebody switched it on again, so it gets another chance.
         self._runaway = False
         self._starts.clear()
@@ -121,7 +138,10 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Stop listening, and stop what is running."""
+        """Stop listening, and stop what is running.
+
+        Called for the action `flow.turn_off`, and for a flow that keeps starting.
+        """
         self._attr_is_on = False
         self._async_detach()
         if self._engine:
@@ -131,7 +151,10 @@ class FlowEntity(ToggleEntity, RestoreEntity):
     async def async_trigger(
         self, node: str | None = None, context: Context | None = None
     ) -> None:
-        """Start the flow by hand, from one of its triggers."""
+        """Start the flow by hand, from one of its triggers.
+
+        Called for the action `flow.trigger`, also when the flow is off.
+        """
         starts = [trigger.id for trigger in self.flow.triggers]
         values = {"entity": self.entity_id, "triggers": ", ".join(starts)}
         if node is None:
@@ -162,7 +185,10 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             await self._async_attach()
 
     async def _async_attach(self) -> None:
-        """Attach the triggers."""
+        """Attach the triggers. From here on Home Assistant can call _async_triggered.
+
+        Called by Home Assistant when it starts, or right away when it already runs.
+        """
         # Switched off or removed before Home Assistant was done starting.
         if not self._attr_is_on or self._detach:
             return
@@ -191,6 +217,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             detach()
             return
         self._detach = detach
+        LOGGER.debug("Flow '%s' listens to its triggers", self.flow.alias)
 
     @callback
     def _async_detach(self) -> None:
@@ -199,11 +226,12 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         if self._detach:
             self._detach()
             self._detach = None
+            LOGGER.debug("Flow '%s' no longer listens", self.flow.alias)
 
     async def _async_triggered(
         self, run_variables: dict[str, Any], context: Context | None = None
     ) -> None:
-        """Handle a trigger that fired."""
+        """Handle a trigger that fired. Called by the trigger helper of Home Assistant."""
         if self._attr_is_on:
             # Ids do not have to be unique, the position is.
             index = int(run_variables["trigger"]["idx"].split(".")[0])
@@ -232,6 +260,12 @@ class FlowEntity(ToggleEntity, RestoreEntity):
             except TemplateError as err:
                 LOGGER.error("Flow '%s' stopped: %s", self.flow.alias, err)
                 return
+        LOGGER.debug(
+            "Flow '%s': trigger '%s' fired, by %s",
+            self.flow.alias,
+            node,
+            variables["trigger"].get("description") or "hand",
+        )
         start = self._engine.async_prepare(node, variables)
         if not start.paths:
             # The panel also shows when a condition said no.
@@ -300,7 +334,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
 
     @callback
     def _engine_changed(self) -> None:
-        """Show that a run ended."""
+        """Show that a run ended. Called by the engine."""
         if self._engine:
             self.async_write_ha_state()
             self._runs_changed()
@@ -311,6 +345,7 @@ class FlowEntity(ToggleEntity, RestoreEntity):
         async_dispatcher_send(self.hass, SIGNAL_RUNS, self.flow.id)
 
     def _log(self, level: int, msg: str, **kwargs: Any) -> None:
-        """Log for the trigger helper."""
+        """Log for the trigger helper of Home Assistant."""
+        # Its other messages say the same as ours.
         if level > logging.INFO:
             LOGGER.log(level, "%s flow '%s'", msg, self.flow.alias, **kwargs)

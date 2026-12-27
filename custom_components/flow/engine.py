@@ -8,6 +8,8 @@ import asyncio
 from collections import deque
 from collections.abc import Callable, Mapping
 from contextvars import copy_context
+from functools import partial
+import logging
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant, callback
@@ -131,6 +133,7 @@ class FlowEngine:
         if not start.paths:
             start.log.finish(Outcome.NOT_STARTED)
             self._refusals.appendleft(start.log)
+            LOGGER.debug("Flow '%s': nothing to run", self.flow.alias)
         return start
 
     @callback
@@ -161,23 +164,30 @@ class FlowEngine:
             eager_start=False,
         )
         self._runs.append(task)
-        # Also when it was cancelled before it got to do anything.
-        task.add_done_callback(
-            lambda task: log.finish(
-                Outcome.CANCELLED if task.cancelled() else Outcome.DONE
-            )
+        LOGGER.debug(
+            "Flow '%s' run %s: starts, mode %s, now %s runs",
+            self.flow.alias,
+            log.short_id,
+            self.flow.mode,
+            self.runs,
         )
-        task.add_done_callback(self._run_done)
+        # Also when it was cancelled before it got to do anything.
+        task.add_done_callback(partial(self._run_done, log))
         return True
 
     def _log_exceeded(self, message: str, *args: Any) -> None:
         """Log that a run was refused, as loud as the flow wants."""
-        if self.flow.max_exceeded is not None:
-            LOGGER.log(self.flow.max_exceeded, message, *args)
+        # Silent is only for the normal log, or nobody could find out why nothing happens.
+        level = self.flow.max_exceeded
+        LOGGER.log(logging.DEBUG if level is None else level, message, *args)
 
     @callback
-    def _run_done(self, task: asyncio.Task[None]) -> None:
+    def _run_done(self, log: RunLog, task: asyncio.Task[None]) -> None:
         """Forget a run that ended."""
+        log.finish(Outcome.CANCELLED if task.cancelled() else Outcome.DONE)
+        LOGGER.debug(
+            "Flow '%s' run %s: ends, %s", self.flow.alias, log.short_id, log.outcome
+        )
         self._runs.remove(task)
         self._on_change()
 
@@ -219,13 +229,21 @@ class FlowEngine:
         targets = node.links.get(port, [])
         for target in targets:
             log.link(node.id, port, target)
+        # Only names. Settings and values can hold a password.
+        LOGGER.debug(
+            "Flow '%s' run %s: '%s' is done, by '%s' to %s",
+            self.flow.alias,
+            log.short_id,
+            node.id,
+            port,
+            targets,
+        )
         return targets
 
     async def async_execute(
         self, node: Node, path: Path, context: Context, step: Step
     ) -> str:
         """Run one node. Returns the connection key to follow."""
-        LOGGER.debug("Flow '%s': at %s", self.flow.alias, node.id)
         if port := self._skipped(node, step):
             return port
         return await self._nodes[node.id].async_run(path, context, step)

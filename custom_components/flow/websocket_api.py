@@ -1,5 +1,9 @@
 """Commands for the Flows panel.
 
+Home Assistant calls a function here when a browser sends a message with its type, such as
+`flow/list`. In frontend/src, look for that type to see who sends it. The answer goes back
+with `connection`.
+
 Only for administrators, because a flow can control everything in the house.
 """
 
@@ -12,7 +16,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import probatio
 
 from .config import LINKS, FlowConfig
-from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN, SIGNAL_RUNS
+from .const import CONF_LAYOUT, DATA_MANAGER, DOMAIN, LOGGER, SIGNAL_RUNS
 from .editor import properties_of, settings_of, version_of
 from .errors import FlowConfigError, describe
 from .flows_file import to_yaml
@@ -30,6 +34,7 @@ def _send_error(
     code: str = websocket_api.ERR_NOT_SUPPORTED,
 ) -> None:
     """Tell what went wrong, so that the panel can translate it."""
+    LOGGER.debug("Refused '%s' of the panel: %s", msg["type"], err)
     connection.send_error(msg["id"], code, **describe(err))
 
 
@@ -43,7 +48,7 @@ def _send_unknown_flow(
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    """Register the commands."""
+    """Register the commands. Called once, by async_setup in __init__.py."""
     websocket_api.async_register_command(hass, websocket_list)
     websocket_api.async_register_command(hass, websocket_runs)
     websocket_api.async_register_command(hass, websocket_subscribe)
@@ -143,6 +148,7 @@ def websocket_subscribe(
 
     @callback
     def changed(flow_id: str) -> None:
+        """Pass it on. Called when an entity sends SIGNAL_RUNS."""
         connection.send_event(msg["id"], {"flow_id": flow_id})
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(

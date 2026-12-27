@@ -81,6 +81,13 @@ class FlowManager:
                 [FlowEntity(flow, flow.id in start_off) for flow in new]
             )
             self._forget_deleted(raw_flows)
+            LOGGER.debug(
+                "Read %s: %s flows are the same, new or changed are %s, refused are %s",
+                FLOWS_FILE,
+                len(keep),
+                [flow.id for flow in new],
+                list(self.problems),
+            )
             for issue_id in (ISSUE_NOT_LOADED, ISSUE_SAFE_START):
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         self.hass.bus.async_fire(EVENT_FLOWS_RELOADED)
@@ -92,6 +99,7 @@ class FlowManager:
             await self.hass.async_add_executor_job(
                 append_flow, self.hass.config.config_dir, raw
             )
+        LOGGER.debug("Added '%s' to %s, from %s", flow.id, FLOWS_FILE, entity_id)
         await self.async_load(start_off={flow.id})
         # Write down now that it is off. After a crash it would be on otherwise.
         await restore_state.async_get(self.hass).async_dump_states()
@@ -116,6 +124,7 @@ class FlowManager:
             await self.hass.async_add_executor_job(
                 save_flow, self.hass.config.config_dir, old, new
             )
+        LOGGER.debug("Changed '%s' in %s", flow_id, FLOWS_FILE)
         # A flow with other nodes becomes a new entity, which does not know this.
         was_on = entity.is_on
         await self.async_load(start_off=() if was_on else {flow_id})
@@ -140,6 +149,7 @@ class FlowManager:
             async with asyncio.timeout(LOAD_TIMEOUT):
                 flow = await async_parse_flow(self.hass, raw)
             await self.hass.async_add_executor_job(create_flow, config_dir, raw)
+        LOGGER.debug("Added '%s' to %s", flow.id, FLOWS_FILE)
         await self.async_load()
         # A flow with this name that was removed before can have been off.
         if flow.initial_state is not False:
@@ -153,6 +163,7 @@ class FlowManager:
             await self.hass.async_add_executor_job(
                 save_flow, self.hass.config.config_dir, old, None
             )
+        LOGGER.debug("Removed '%s' from %s", flow_id, FLOWS_FILE)
         await self.async_load()
 
     def _unchanged(self, flow_id: str, version: str) -> FlowEntity:
@@ -203,6 +214,7 @@ class FlowManager:
             LOGGER.exception("Cannot keep track of the starts of Home Assistant")
             # Our own problem is no reason to leave the flows out.
             return True
+        LOGGER.debug("%s starts of Home Assistant before this one were short", count)
         if count < SHORT_STARTS:
             return True
         LOGGER.error("Home Assistant keeps restarting, the flows are left out")

@@ -4,6 +4,7 @@ import { errorText } from "../format.ts";
 import { kindOf } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Flow, FlowConfig, FlowNodes, Hass, Settings } from "../types.ts";
+import { debug } from "../ui/debug.ts";
 import type { Places } from "./changes/common.ts";
 
 export class EditSession {
@@ -85,7 +86,10 @@ export class EditSession {
         type: "flow/config",
         flow_id,
       });
-      if (current().nodes !== flow.nodes) return;
+      if (current().nodes !== flow.nodes) {
+        debug("not editing, the flow changed in the meantime");
+        return;
+      }
       const nodes = Object.fromEntries(
         Object.entries(flow.nodes).map(([id, node]) => [
           id,
@@ -97,6 +101,7 @@ export class EditSession {
       const { properties } = full;
       this.original = this.draft = { ...flow, nodes, layout, properties };
     } catch (err) {
+      debug("cannot edit", err);
       this.error = errorText(err, hass);
     }
     this.changed();
@@ -121,6 +126,7 @@ export class EditSession {
   change(draft: Flow, subject?: string): void {
     if (!subject || subject !== this.subject) {
       this.history = [...this.history, this.draft!];
+      debug(subject ?? "change", Object.keys(draft.nodes));
     }
     this.undone = [];
     this.subject = subject;
@@ -165,6 +171,7 @@ export class EditSession {
   async save(hass: Hass, places: Flow["layout"]): Promise<string | undefined> {
     const draft = this.draft!;
     if (draft.flow_id && !this.dirty) {
+      debug("nothing to save");
       this.close();
       return undefined;
     }
@@ -238,6 +245,7 @@ export class EditSession {
     try {
       return await call();
     } catch (err) {
+      debug(failed, err);
       this.saving = false;
       this.error = text(hass.language, failed, { error: errorText(err, hass) });
       this.changed();

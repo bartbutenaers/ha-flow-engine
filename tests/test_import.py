@@ -58,7 +58,7 @@ async def setup(hass: HomeAssistant, tmp_path: Path):
 async def command(hass: HomeAssistant, handler: Callable[..., Any], **msg: Any):
     """Call an asynchronous command, and return what it sends."""
     connection = Mock(user=Mock(is_admin=True))
-    handler(hass, connection, {"id": 1, **msg})
+    handler(hass, connection, {"id": 1, "type": "flow/test", **msg})
     await hass.async_block_till_done(wait_background_tasks=True)
     if connection.send_error.called:
         return connection.send_error.call_args.kwargs["message"]

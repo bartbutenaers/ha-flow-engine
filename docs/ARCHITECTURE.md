@@ -205,6 +205,20 @@ memory of the page, not on the clipboard of the computer, because of those secre
 Trying an action uses `execute_script` of Home Assistant. It runs outside the flow, so
 variables of the flow are not there.
 
+## Finding out what goes wrong
+
+Both switches are those of Home Assistant, there is none of our own:
+
+- **The engine**: Settings > Devices & services > Flow engine > Enable debug logging in the
+  menu. The log then tells which flows were read, which trigger fired, which way every node
+  took, and how the run ended. Runs have a short id, to tell them apart.
+- **The panel**: Settings > Tools > Debug tools > Debug connection. The console of the
+  browser then shows all messages to and from the server, and what `ui/debug.ts` adds.
+
+People send their log to others, so ours only has names, never settings or values: those can
+be a password. Debug connection does show the settings of nodes, so the console is not for
+sharing. A new message is worth it when it says why something did or did not happen.
+
 ## Classic automations
 
 The hope is that Home Assistant runs graphs one day, with classic YAML as another way

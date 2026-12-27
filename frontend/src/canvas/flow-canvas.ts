@@ -18,6 +18,7 @@ import { draw, type Drawing, type Exit, type Point } from "../layout/index.ts";
 import { kindOf, portText } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass, Run } from "../types.ts";
+import { debug } from "../ui/debug.ts";
 import { icon } from "../ui/icons.ts";
 import { recall, remember } from "../ui/remember.ts";
 import { styles } from "../ui/styles.ts";
@@ -44,6 +45,8 @@ import { centerOn, fit, NODE, toSee, type View, zoomAt } from "./viewport.ts";
 const SLOP = 5;
 /** Height of the toolbar in `flow-view.ts`, with the space above it. */
 const TOOLBAR = 56;
+/** Milliseconds. */
+const SLOW = 50;
 /** Height of the buttons at the bottom, with the space below them. */
 const BUTTONS = 60;
 
@@ -110,7 +113,11 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       return;
     }
     const { origin } = this.drawing;
+    const start = performance.now();
     this.drawing = draw(this.flow.nodes, NODE, this.narrow, this.flow.layout);
+    const time = Math.round(performance.now() - start);
+    // From here on people notice it while they move a node.
+    if (time > SLOW) debug(`drawing took ${time} ms`, this.flow.flow_id);
     this._untouched = !same || !(this.narrow ? this.editing : this.flow.layout);
     if (
       this._untouched ||

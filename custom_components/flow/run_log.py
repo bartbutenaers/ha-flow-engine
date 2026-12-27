@@ -117,6 +117,11 @@ class RunLog:
         self._visits: dict[str, int] = {}
         self._links: set[tuple[str, str, str]] = set()
 
+    @property
+    def short_id(self) -> str:
+        """Return enough of the id to tell runs apart in the log."""
+        return self.run_id[-5:]
+
     def step(self, node: str) -> Step:
         """Note that a node starts."""
         step = Step(node, dt_util.utcnow())

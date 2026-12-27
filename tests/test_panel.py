@@ -37,7 +37,7 @@ def ask(
 ):
     """Call a command, and return what it sends."""
     connection = Mock(user=Mock(is_admin=admin))
-    handler(hass, connection, {"id": 1, **msg})
+    handler(hass, connection, {"id": 1, "type": "flow/test", **msg})
     if connection.send_error.called:
         return connection.send_error.call_args.args[1]
     return connection.send_result.call_args.args[1]

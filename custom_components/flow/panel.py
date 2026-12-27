@@ -40,6 +40,7 @@ async def async_show_panel(hass: HomeAssistant) -> None:
             module_url=f"{_SCRIPT_URL}?{version}",
             require_admin=True,
         )
+        LOGGER.debug("The Flows panel is in the sidebar, version %s", version)
     except Exception:  # noqa: BLE001
         LOGGER.exception("The Flows panel cannot be shown, flows do run")
 

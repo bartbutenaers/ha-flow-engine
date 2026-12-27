@@ -1,4 +1,7 @@
-"""Show in the logbook which flow did something."""
+"""Show in the logbook which flow did something.
+
+The logbook of Home Assistant finds this file by its name.
+"""
 
 from collections.abc import Callable
 from typing import Any
@@ -24,10 +27,11 @@ def async_describe_events(
         [str, str, Callable[[LazyEventPartialState], dict[str, Any]]], None
     ],
 ) -> None:
-    """Describe the event of a flow that started."""
+    """Tell the logbook who describes our event. Called once, after the logbook loads."""
 
     @callback
     def describe(event: LazyEventPartialState) -> dict[str, Any]:
+        """Describe a flow that started. Called when somebody looks at the logbook."""
         data = event.data
         message = "triggered"
         if ATTR_SOURCE in data:
