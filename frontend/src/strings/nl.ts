@@ -13,6 +13,7 @@ export const nl: typeof en = {
   problem: "{name} is niet geladen",
   back: "Terug naar alle flows",
   gone: "Deze flow bestaat niet (meer).",
+  close: "Sluiten",
   open_together: "Samen openen",
   tick: "Kies {name} om samen te openen",
   add_other: "Samen met andere flows tonen",

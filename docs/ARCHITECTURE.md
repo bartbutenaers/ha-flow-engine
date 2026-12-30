@@ -41,7 +41,7 @@ The source of the panel is in `frontend/src` at the top:
 |---|---|
 | `nodes/` | One file per type of node: icon, connections, sentences, and how to edit it |
 | `actions/` | What a button with a shortcut is, and the row that shows them |
-| `cards/` | What a block next to the drawing is, and the column that shows them |
+| `cards/` | What a block next to the drawing or next to a node is, and what shows them |
 | `pages/` | The list, one flow, and adding an automation |
 | `canvas/` | The drawing, with moving, zooming and connecting |
 | `layout/` | Where nodes and lines go. Only sums |
@@ -87,6 +87,10 @@ decides the order:
 | Something on or behind the drawing that people can hide, such as the minimap or the grid | `canvas/overlays/`, which also gives it a button |
 | A screen | `pages/` |
 | Something to try in a real browser | `frontend/browser/checks/`, next to `src` |
+
+A block with `node: true` is about the chosen node. On a wide page it is in the window next
+to that node (`canvas/flow-beside.ts`), and otherwise in the sidebar, or below the drawing on
+a phone. The block does not notice the difference, so a new type of node gets this by itself.
 
 They all get one `context` with what they can use, such as the chosen nodes. An action says
 when it is enabled and what it does. The button, the shortcut and the tooltip come from that.

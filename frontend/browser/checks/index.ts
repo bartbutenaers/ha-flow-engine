@@ -1,6 +1,7 @@
 /** What is tried in a browser. A new check is a file here, and a line below. */
 
 import type { Check } from "../check.ts";
+import { beside, besideDark } from "./beside.ts";
 import { connect } from "./connect.ts";
 import { dark } from "./dark.ts";
 import { debug } from "./debug.ts";
@@ -15,6 +16,8 @@ export const CHECKS: Check[] = [
   run,
   move,
   connect,
+  beside,
+  besideDark,
   dark,
   phone,
   debug,

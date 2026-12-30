@@ -7,6 +7,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import "../actions/flow-actions.ts";
 import "../canvas/flow-canvas.ts";
 import type { FlowCanvas } from "../canvas/flow-canvas.ts";
+import { split } from "../cards/card.ts";
 import "../cards/flow-cards.ts";
 import { EDIT_ACTIONS } from "../edit/actions/index.ts";
 import { EDIT_CARDS } from "../edit/cards/index.ts";
@@ -21,12 +22,16 @@ import { flowSwitch } from "../ui/flow-switch.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { notify } from "../ui/notify.ts";
+import { Roomy } from "../ui/roomy.ts";
 import { buttonStyles, styles } from "../ui/styles.ts";
 import { VIEW_ACTIONS } from "../view/actions/index.ts";
 import { VIEW_CARDS } from "../view/cards/index.ts";
 import type { ViewContext } from "../view/context.ts";
 import { Runs } from "../view/runs.ts";
 import { togetherPath } from "./paths.ts";
+
+const EDIT = split(EDIT_CARDS);
+const VIEW = split(VIEW_CARDS);
 
 @customElement("flow-view")
 export class FlowView extends LitElement {
@@ -44,6 +49,7 @@ export class FlowView extends LitElement {
   @state() private _changes = 0;
   private _session = new EditSession(() => this._changes++);
   private _runs = new Runs(() => this._changes++);
+  private _roomy = new Roomy(this);
   @query("flow-canvas") private _canvas!: FlowCanvas;
 
   private _text(key: TextKey, values = {}): string {
@@ -237,9 +243,30 @@ export class FlowView extends LitElement {
     navigate(this.base);
   }
 
+  /** The cards in the sidebar, or those in the window next to the chosen node. */
+  private _cards(context: EditContext | undefined, where: "node" | "aside") {
+    const beside = this._roomy.yes ? "others" : "all";
+    const which = where === "node" ? "node" : beside;
+    return context
+      ? html`
+          <flow-cards
+            .cards=${EDIT[which]}
+            .context=${context}
+            .narrow=${this.narrow}
+          ></flow-cards>
+        `
+      : html`
+          <flow-cards
+            .cards=${VIEW[which]}
+            .context=${this._viewContext}
+          ></flow-cards>
+        `;
+  }
+
   protected override render() {
     const { draft } = this._session;
     const context = draft && this._editContext(draft);
+    const beside = this._roomy.yes && this._selected.length === 1;
     return html`
       <header>${draft ? this._editHeader(draft) : this._viewHeader()}</header>
       <main>
@@ -251,11 +278,13 @@ export class FlowView extends LitElement {
             .run=${draft ? undefined : this._runs.chosen}
             .selected=${this._selected}
             .narrow=${this.narrow}
+            .beside=${beside}
             @node-selected=${this._nodeSelected}
             @nodes-moved=${this._nodesMoved}
             @connected=${this._connected}
             @disconnected=${this._disconnected}
-          ></flow-canvas>
+            >${beside ? this._cards(context, "node") : nothing}</flow-canvas
+          >
           ${
             context
               ? html`
@@ -271,22 +300,8 @@ export class FlowView extends LitElement {
               : nothing
           }
         </div>
-        <aside class=${draft ? "wide" : ""}>
-          ${
-            context
-              ? html`
-                  <flow-cards
-                    .cards=${EDIT_CARDS}
-                    .context=${context}
-                    .narrow=${this.narrow}
-                  >
-                  </flow-cards>
-                `
-              : html`<flow-cards
-                  .cards=${VIEW_CARDS}
-                  .context=${this._viewContext}
-                ></flow-cards>`
-          }
+        <aside class=${draft && !this._roomy.yes ? "wide" : ""}>
+          ${this._cards(context, "aside")}
         </aside>
       </main>
     `;

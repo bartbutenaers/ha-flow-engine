@@ -31,6 +31,7 @@ import { styles } from "../ui/styles.ts";
 import type { CanvasContext } from "./actions/context.ts";
 import { CANVAS_ACTIONS } from "./actions/index.ts";
 import { dot, removeButton } from "./dot.ts";
+import "./flow-beside.ts";
 import {
   type Box,
   type Gesture,
@@ -45,7 +46,16 @@ import { nodeCard } from "./node-card.ts";
 import { OVERLAYS } from "./overlays/index.ts";
 import type { OverlayContext } from "./overlays/overlay.ts";
 import { canvasStyles } from "./styles.ts";
-import { centerOn, fit, NODE, toSee, type View, zoomAt } from "./viewport.ts";
+import {
+  centerOn,
+  fit,
+  NODE,
+  type Rect,
+  roomBeside,
+  toSee,
+  type View,
+  zoomAt,
+} from "./viewport.ts";
 
 /**
  * How many pixels a press may move and still be a click. No hand is completely still.
@@ -90,6 +100,10 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   @property({ attribute: false }) head?: (frame: Frame) => unknown;
   /** The ids of the chosen nodes. */
   @property({ attribute: false }) selected: string[] = [];
+  /**
+   * Show what the page puts inside this element in a window next to the chosen node.
+   */
+  @property({ type: Boolean }) beside = false;
   @property({ type: Boolean, reflect: true }) narrow = false;
   @property({ type: Boolean, reflect: true }) editing = false;
 
@@ -192,6 +206,36 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     if ((changed.has("flow") || changed.has("narrow")) && this._untouched) {
       this._fit();
     }
+    if (changed.has("selected") || changed.has("beside")) this._makeRoom();
+  }
+
+  /** The chosen node on the screen, if there is a window next to it. */
+  private get _beside(): Rect | undefined {
+    const [id, ...others] = this.selected;
+    const place = this.drawing.nodes.get(id ?? "");
+    if (!this.beside || !place || others.length) return undefined;
+    const { x, y, zoom } = this.view;
+    return {
+      x: x + place.x * zoom,
+      y: y + place.y * zoom,
+      width: NODE.width * zoom,
+      height: NODE.height * zoom,
+    };
+  }
+
+  /** The part of the screen for that window: not behind the toolbar and the buttons. */
+  private get _free(): Rect {
+    const y = this.editing ? TOOLBAR : 0;
+    const { width, height } = this._size;
+    return { x: 0, y, width, height: height - y - BUTTONS };
+  }
+
+  /** Move the drawing aside, or the window would cover its own node. */
+  private _makeRoom(): void {
+    const node = this._beside;
+    if (!node || !this._size.width) return;
+    const by = roomBeside(node, this._free);
+    if (by) this.pan(by, 0);
   }
 
   override connectedCallback(): void {
@@ -325,7 +369,11 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
    * has these keys.
    */
   private _key(event: KeyboardEvent): void {
-    if (event.key === "Escape") this.from = this._link = undefined;
+    if (event.key === "Escape") {
+      // First stop what is going on. Pressed again, it closes the window at the node.
+      if (!this.from && !this._link && this._beside) this._unchoose();
+      this.from = this._link = undefined;
+    }
     if (!this._link || (event.key !== "Delete" && event.key !== "Backspace")) {
       return;
     }
@@ -391,6 +439,12 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     );
     // The finger that is left after zooming moves the drawing.
     this._gesture = this._pointers.size ? pan(this, event) : undefined;
+    // Show the window next to the node again.
+    this.requestUpdate();
+  }
+
+  private _unchoose(): void {
+    this.tell("node-selected", []);
   }
 
   private _clickEmpty(event: MouseEvent): void {
@@ -431,9 +485,6 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   show(id: string): void {
     const place = this.drawing.nodes.get(id);
     if (!place || this._pointers.size) return;
-    // The browser scrolls to a node that gets the focus. We move the drawing in another
-    // way, and both together would shift it twice.
-    this._stage.scrollTo(0, 0);
     const space = this._space;
     const { x, y } = toSee(
       { ...this.view, y: this.view.y - space.top },
@@ -441,6 +492,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       space
     );
     if (x || y) this.pan(x, y);
+    this._makeRoom();
   }
 
   protected override render() {
@@ -549,6 +601,25 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
         .groups=${CANVAS_ACTIONS}
         .context=${this}
       ></flow-actions>
+      ${this._window()}
+    `;
+  }
+
+  private _window() {
+    const node = this._beside;
+    if (!node) return nothing;
+    // While somebody drags, it would be in the way. Only hide it, to keep what is open.
+    const hidden = this._dragging && this._pointers.size > 0;
+    return html`
+      <flow-beside
+        class=${hidden ? "away" : ""}
+        .node=${node}
+        .space=${this._free}
+        .close=${this._text("close")}
+        @closed=${this._unchoose}
+      >
+        <slot></slot>
+      </flow-beside>
     `;
   }
 

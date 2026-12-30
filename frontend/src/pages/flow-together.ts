@@ -18,6 +18,7 @@ import { text, type TextKey } from "../strings/index.ts";
 import type { Flow, Hass } from "../types.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
+import { Roomy } from "../ui/roomy.ts";
 import { asideStyles, styles } from "../ui/styles.ts";
 import "../view/flow-details.ts";
 import { frameHead } from "./frame-head.ts";
@@ -37,6 +38,7 @@ export class FlowTogether extends LitElement {
   /** The id of the chosen node, with its flow. */
   @state() private _node?: string | undefined;
 
+  private _roomy = new Roomy(this);
   private _shown: Flow[] = [];
   private _merged = mergeFlows([]);
   private _draw: Draw = (_flow, narrow) =>
@@ -132,9 +134,13 @@ export class FlowTogether extends LitElement {
           .head=${this._head}
           .selected=${this._node ? [this._node] : []}
           .narrow=${this.narrow}
+          .beside=${this._roomy.yes && Boolean(this._node)}
           @node-selected=${this._nodeSelected}
-        ></flow-canvas>
-        <aside>${this._details()} ${this._picker()}</aside>
+          >${this._roomy.yes ? this._details() : nothing}</flow-canvas
+        >
+        <aside>
+          ${this._roomy.yes ? nothing : this._details()} ${this._picker()}
+        </aside>
       </main>
     `;
   }

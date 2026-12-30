@@ -12,6 +12,7 @@ import "../flow-settings.ts";
 import { setNode } from "../nodes.ts";
 
 export const settings: Card<EditContext> = {
+  node: true,
   shows: ({ selected }) => selected.length === 1,
   render(context) {
     const id = context.selected[0]!;

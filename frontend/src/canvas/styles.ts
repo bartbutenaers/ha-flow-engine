@@ -6,12 +6,14 @@ export const canvasStyles = css`
   :host {
     display: block;
     position: relative;
-    overflow: hidden;
+    overflow: clip;
   }
   .stage {
     position: absolute;
     inset: 0;
-    overflow: hidden;
+    /* Not hidden: then the browser can still scroll it, such as to a node that gets the
+       focus. We move the drawing in another way, and both together shift it twice. */
+    overflow: clip;
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -278,6 +280,9 @@ export const canvasStyles = css`
     50% {
       box-shadow: 0 0 0 5px color-mix(in srgb, var(--busy) 25%, transparent);
     }
+  }
+  .away {
+    visibility: hidden;
   }
   .zoom {
     position: absolute;

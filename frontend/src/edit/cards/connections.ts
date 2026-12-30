@@ -16,6 +16,7 @@ import { removeNodes } from "../changes/remove.ts";
 import type { EditContext } from "../context.ts";
 
 export const connections: Card<EditContext> = {
+  node: true,
   shows: ({ selected }) => selected.length === 1,
   render(context) {
     const { draft, session, selected, text } = context;
