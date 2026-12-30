@@ -14,6 +14,7 @@ import { text } from "../strings/index.ts";
 import { icon } from "../ui/icons.ts";
 import { styles } from "../ui/styles.ts";
 import { type Action, type Group, now } from "./action.ts";
+import { menu } from "./menu.ts";
 import {
   findAction,
   isForPage,
@@ -59,7 +60,7 @@ export class FlowActions<Context> extends LitElement {
     );
     if (!action) return;
     event.preventDefault();
-    action.run(this.context);
+    action.run?.(this.context);
   };
 
   protected override render() {
@@ -82,19 +83,23 @@ export class FlowActions<Context> extends LitElement {
       ? `${label} (${shortcutText(shortcut, language, MAC)})`
       : label;
     const count = action.count?.(context);
-    const run = () => action.run(context);
+    const run = () => action.run?.(context);
+    const list = action.menu && `menu-${now(action.label, context)}`;
     return html`
       <button
         class=${classMap({ round: true, danger: Boolean(action.danger) })}
         title=${title}
         aria-label=${label}
         aria-pressed=${ifDefined(action.pressed && (action.pressed(context) ? "true" : "false"))}
+        popovertarget=${ifDefined(list)}
+        aria-haspopup=${ifDefined(list && "menu")}
         ?disabled=${this.disabled || !(action.enabled?.(context) ?? true)}
         @click=${run}
       >
         ${icon(now(action.icon, context))}
         ${count ? html`<span class="count">${count}</span>` : nothing}
       </button>
+      ${list ? menu(list, label, action.menu!(context)) : nothing}
     `;
   }
 
@@ -124,6 +129,33 @@ export class FlowActions<Context> extends LitElement {
       .round[aria-pressed="true"] {
         color: var(--busy);
         background: color-mix(in srgb, var(--busy) 16%, transparent);
+      }
+      .menu {
+        /* The browser puts a popover in the middle. See "place" in menu.ts. */
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        padding: 4px;
+        color: inherit;
+        box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+      }
+      .menu button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 44px;
+        padding: 0 16px 0 12px;
+        border: none;
+        border-radius: 8px;
+        background: none;
+        text-align: left;
+      }
+      .menu button:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+      .menu span {
+        display: grid;
       }
       .danger:not(:disabled) {
         color: var(--bad);

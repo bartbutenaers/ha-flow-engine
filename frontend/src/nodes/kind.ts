@@ -3,7 +3,7 @@
  * its own that fills this in.
  */
 
-import type { Dialog } from "../edit/flow-settings.ts";
+import type { Dialog } from "../edit/dialogs.ts";
 import type { TextKey } from "../strings/index.ts";
 import type {
   FlowNode,

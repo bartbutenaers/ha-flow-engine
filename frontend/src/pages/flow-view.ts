@@ -14,9 +14,13 @@ import type { Places } from "../edit/changes/common.ts";
 import { setLink } from "../edit/changes/link.ts";
 import { moveNodes } from "../edit/changes/move.ts";
 import type { EditContext } from "../edit/context.ts";
+import type { Dialog } from "../edit/dialogs.ts";
+import "../edit/flow-adder.ts";
+import type { FlowAdder } from "../edit/flow-adder.ts";
+import { addNodes } from "../edit/nodes.ts";
 import { EditSession } from "../edit/session.ts";
 import { text, type TextKey } from "../strings/index.ts";
-import type { Connection, Flow, Hass } from "../types.ts";
+import type { Connection, Flow, Hass, Settings } from "../types.ts";
 import { flowSwitch } from "../ui/flow-switch.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
@@ -45,6 +49,7 @@ export class FlowView extends LitElement {
   private _session = new EditSession(() => this._changes++);
   private _runs = new Runs(() => this._changes++);
   @query("flow-canvas") private _canvas!: FlowCanvas;
+  @query("flow-adder") private _adder!: FlowAdder;
 
   private _text(key: TextKey, values = {}): string {
     return text(this.hass.language, key, values);
@@ -179,6 +184,16 @@ export class FlowView extends LitElement {
     if (last) this._canvas.show(last);
   }
 
+  private async _addWith(type: Dialog): Promise<void> {
+    if (await this._adder.open(type)) return;
+    this._session.set({ error: this._text("edit_no_settings") });
+  }
+
+  /** Somebody chose something in the dialog of Home Assistant. */
+  private _added(event: CustomEvent<Settings[]>): void {
+    addNodes(this._editContext(this._session.draft!), event.detail);
+  }
+
   private _link(link: Connection, add: boolean): void {
     this._session.change(setLink(this._session.draft!, link, add));
   }
@@ -193,6 +208,7 @@ export class FlowView extends LitElement {
       narrow: this.narrow,
       selected: this._selected,
       select: (ids) => void this._select(ids),
+      addWith: (type) => void this._addWith(type),
       arrange: () => void this._arrange(),
       leave: () => this._leave(),
       remove: () => void this._delete(),
@@ -278,9 +294,12 @@ export class FlowView extends LitElement {
                   <flow-cards
                     .cards=${EDIT_CARDS}
                     .context=${context}
+                  ></flow-cards>
+                  <flow-adder
+                    .hass=${this.hass}
                     .narrow=${this.narrow}
-                  >
-                  </flow-cards>
+                    @configs=${this._added}
+                  ></flow-adder>
                 `
               : html`<flow-cards
                   .cards=${VIEW_CARDS}

@@ -7,11 +7,14 @@ import { removeNodes } from "./changes/remove.ts";
 import { changeNode } from "./changes/settings.ts";
 import type { EditContext } from "./context.ts";
 
-/** Add nodes, one after the other. */
+/**
+ * Add nodes, one after the other. The first one goes behind the chosen node. With several
+ * chosen nodes nobody knows which one is meant.
+ */
 export function addNodes(
   context: EditContext,
   configs: Settings[],
-  behind?: string
+  behind = context.selected.length === 1 ? context.selected[0] : undefined
 ): void {
   const { session, select, text } = context;
   for (const config of configs) {

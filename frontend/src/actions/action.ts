@@ -1,6 +1,7 @@
 /** A button that does one thing, with its shortcut. Every action is a file of its own. */
 
 import type { TextKey } from "../strings/index.ts";
+import type { Item } from "./menu.ts";
 
 export interface Action<Context> {
   label: TextKey | ((context: Context) => TextKey);
@@ -15,7 +16,10 @@ export interface Action<Context> {
   /** If the button is left out, such as on a phone. Without this it is always there. */
   hidden?(context: Context): boolean;
   enabled?(context: Context): boolean;
-  run(context: Context): void;
+  /** What the button does. A button with a menu does not need this. */
+  run?(context: Context): void;
+  /** Open a list under the button to choose from, instead of doing something at once. */
+  menu?(context: Context): Item[];
 }
 
 /** Actions that belong together. Between two groups is a line. */

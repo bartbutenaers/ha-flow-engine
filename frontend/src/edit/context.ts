@@ -2,6 +2,7 @@
 
 import type { TextKey } from "../strings/index.ts";
 import type { Flow, Hass } from "../types.ts";
+import type { Dialog } from "./dialogs.ts";
 import type { EditSession } from "./session.ts";
 
 export interface EditContext {
@@ -19,6 +20,8 @@ export interface EditContext {
   selected: string[];
   /** Choose nodes, and bring them into view. */
   select(ids: string[]): void;
+  /** Open the dialog of Home Assistant to add a node of this type. */
+  addWith(type: Dialog): void;
   /** Let the panel choose the places of all nodes, for the button to arrange them. */
   arrange(): void;
   /** Stop editing, without saving. */

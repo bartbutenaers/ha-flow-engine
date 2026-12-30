@@ -2,6 +2,7 @@
 
 import type { Group } from "../../actions/action.ts";
 import type { EditContext } from "../context.ts";
+import { add } from "./add.ts";
 import { alignBottom } from "./align-bottom.ts";
 import { alignLeft } from "./align-left.ts";
 import { alignRight } from "./align-right.ts";
@@ -20,6 +21,7 @@ import { toggleEnabled } from "./toggle-enabled.ts";
 import { undo } from "./undo.ts";
 
 export const EDIT_ACTIONS: Group<EditContext>[] = [
+  [add],
   [undo, redo],
   [run],
   [selectAll],

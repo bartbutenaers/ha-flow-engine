@@ -114,10 +114,6 @@ export const nl: typeof en = {
   save: "Opslaan",
   cancel: "Annuleren",
   edit_title: "{name} bewerken",
-  edit_help:
-    "Sleep een node om hem te verplaatsen. Sleep van een bolletje naar een andere node om ze te verbinden. Kies een lijn om ze te verwijderen. Selecteer meer nodes met Shift, of trek er een kader mee.",
-  edit_help_phone:
-    "Tik op een bolletje en dan op de node die erna komt. Tik op een lijn om ze te verwijderen. Nodes verplaatsen kan op een breed scherm.",
   edit_busy: "Deze flow is bezig. Opslaan stopt dat.",
   edit_no_settings:
     "Deze versie van Home Assistant kan de instellingen hier niet tonen. Wijzig ze in flows.yaml.",
@@ -130,7 +126,7 @@ export const nl: typeof en = {
   repeat_times: "Hoeveel keer",
   new_flow: "Nieuwe flow",
   new_flow_help:
-    "Begin met een trigger. Kies “Trigger toevoegen” bij “Node toevoegen”.",
+    "Begin met een trigger. Kies + in de werkbalk, en dan Trigger.",
   name: "Naam",
   properties: "Flow",
   property_alias: "Naam",
@@ -168,8 +164,6 @@ export const nl: typeof en = {
   arrange: "Netjes schikken",
   connect: "{name}: “{port}” verbinden",
   connect_to: "Kies de node die na {name} komt",
-  connections: "Gaat naar",
-  connections_none: "Deze node gaat nog nergens naartoe.",
   disconnect: "Verbinding naar {name} verwijderen",
   port_next: "verder",
   redo: "Opnieuw",

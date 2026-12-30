@@ -2,11 +2,8 @@
 
 import type { Card } from "../../cards/card.ts";
 import type { EditContext } from "../context.ts";
-import { add } from "./add.ts";
 import { busy } from "./busy.ts";
-import { connections } from "./connections.ts";
 import { error } from "./error.ts";
-import { help } from "./help.ts";
 import { leaving } from "./leaving.ts";
 import { properties } from "./properties.ts";
 import { settings } from "./settings.ts";
@@ -17,9 +14,6 @@ export const EDIT_CARDS: Card<EditContext>[] = [
   error,
   busy,
   settings,
-  connections,
   several,
   properties,
-  add,
-  help,
 ];

@@ -215,28 +215,11 @@ export const asideStyles = css`
     width: 100%;
     margin-top: 8px;
   }
-  /* A long form, that must not hide how to add a node. */
-  :host([narrow]) .properties {
-    order: 1;
-  }
-  .kinds {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 8px;
-    margin: 8px 0;
-  }
   .plain.remove {
     color: var(--bad);
   }
   section.error {
     color: var(--bad);
-    overflow-wrap: anywhere;
-  }
-  .connection {
-    display: grid;
-    grid-template-columns: 64px 1fr auto;
-    align-items: center;
-    margin-right: -10px;
     overflow-wrap: anywhere;
   }
   .runs {

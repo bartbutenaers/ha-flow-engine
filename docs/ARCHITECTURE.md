@@ -89,7 +89,8 @@ decides the order:
 | Something to try in a real browser | `frontend/browser/checks/`, next to `src` |
 
 They all get one `context` with what they can use, such as the chosen nodes. An action says
-when it is enabled and what it does. The button, the shortcut and the tooltip come from that.
+when it is enabled and what it does, or which `menu` it opens. The button, the shortcut and
+the tooltip come from that.
 Do not use a shortcut that the browser keeps for itself, such as Ctrl+Shift+T, because the
 page never gets it.
 
@@ -168,9 +169,13 @@ It keeps a draft and sends all nodes and places at once with `flow/save`.
 
 The settings of a node, and the dialog to add one, are those of Home Assistant itself.
 `flow-settings.ts` shows them with `ha-selector`, which blueprints use too. So everything
-that Home Assistant can edit works here, now and later. Two things look inside those
+that Home Assistant can edit works here, now and later. These things look inside those
 elements: opening the settings at once, and hiding the button for one more. When that
 stops working after an update, people can still do it by hand.
+
+Home Assistant only opens its dialog to add something from a button in its own editor. So
+`flow-adder.ts` has those buttons where nobody sees them, and + in our toolbar presses them.
+When an update takes that button away, + says so, and only our own types can be added.
 
 A new flow is an empty draft without an id. `flow/create` gives it one, made from its
 name. After that the id never changes, also not with the name. `flow/delete` removes a

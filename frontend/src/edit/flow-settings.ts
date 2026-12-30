@@ -10,11 +10,10 @@ import { customElement, property, query, state } from "lit/decorators.js";
 
 import { text } from "../strings/index.ts";
 import type { Hass, Settings } from "../types.ts";
+import type { Dialog } from "./dialogs.ts";
 
-/** What Home Assistant has an editor for, and a dialog to add one. */
-export const DIALOGS = ["trigger", "condition", "action"] as const;
-export type Dialog = (typeof DIALOGS)[number];
-
+/** The button of Home Assistant to add one more. */
+const ADD = ".buttons ha-button";
 const TRIES = 60;
 const pause = (time: number) =>
   new Promise((done) => {
@@ -51,6 +50,19 @@ export class FlowSettings extends LitElement {
     void this._prepare();
   }
 
+  /** Look for the list of Home Assistant, which is loaded when it is needed. */
+  private async _find(part: string): Promise<RowList | undefined> {
+    for (let count = 0; count < TRIES && this.isConnected; count++) {
+      const list = this._selector?.shadowRoot
+        ?.querySelector(`ha-selector-${this.kind}`)
+        ?.shadowRoot?.querySelector<RowList>(`ha-automation-${this.kind}`);
+      if (list?.shadowRoot?.querySelector(part)) return list;
+      // eslint-disable-next-line no-await-in-loop -- it waits for something to appear
+      await pause(50);
+    }
+    return undefined;
+  }
+
   /**
    * Open the settings, and hide the button for a second one in the same node.
    *
@@ -58,22 +70,21 @@ export class FlowSettings extends LitElement {
    * open it themselves.
    */
   private async _prepare(): Promise<void> {
-    for (let count = 0; count < TRIES && this.isConnected; count++) {
-      const list = this._selector?.shadowRoot
-        ?.querySelector(`ha-selector-${this.kind}`)
-        ?.shadowRoot?.querySelector<RowList>(`ha-automation-${this.kind}`);
-      if (!this.config && list) return;
-      if (list?.shadowRoot?.querySelector(`ha-automation-${this.kind}-row`)) {
-        const style = document.createElement("style");
-        style.textContent = ".buttons { display: none !important; }";
-        list.shadowRoot.append(style);
-        list.expandAll?.();
-        return;
-      }
-      // eslint-disable-next-line no-await-in-loop -- it waits for something to appear
-      await pause(50);
-    }
-    this._missing = !customElements.get("ha-selector");
+    if (!this.config) return;
+    const list = await this._find(`ha-automation-${this.kind}-row`);
+    if (list) {
+      const style = document.createElement("style");
+      style.textContent = ".buttons { display: none !important; }";
+      list.shadowRoot!.append(style);
+      list.expandAll?.();
+    } else this._missing = !customElements.get("ha-selector");
+  }
+
+  /** Press the button to add one, see `flow-adder.ts`. Return if it was there. */
+  async pressAdd(): Promise<boolean> {
+    const list = await this._find(ADD);
+    list?.shadowRoot!.querySelector<HTMLElement>(ADD)!.click();
+    return Boolean(list);
   }
 
   private _changed(event: CustomEvent<{ value?: Settings[] }>): void {

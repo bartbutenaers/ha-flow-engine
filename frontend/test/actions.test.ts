@@ -61,7 +61,7 @@ function page(...selected: string[]) {
   /** Press keys. Returns if there was something to do. */
   const press = (shortcut: string) => {
     const action = findAction(EDIT_ACTIONS, context(), shortcut);
-    action?.run(context());
+    action?.run?.(context());
     return Boolean(action);
   };
   return { state, session, context, press };
@@ -172,13 +172,13 @@ test("only actions can be tried, also a disabled one", async () => {
   assert.equal(run.enabled!(context()), false);
   state.selected = ["a", "b"];
   assert.equal(run.enabled!(context()), true);
-  await run.run(context());
+  await run.run?.(context());
   const sequence = [{ action: "test.a" }, { action: "test.b" }];
   assert.deepEqual(state.calls, [
     { type: "execute_script", sequence },
     "Done: A, B",
   ]);
   state.fail = true;
-  await run.run(context());
+  await run.run?.(context());
   assert.equal(session.error, "A, B failed: boom");
 });

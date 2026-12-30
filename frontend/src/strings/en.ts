@@ -111,10 +111,6 @@ export const en = {
   save: "Save",
   cancel: "Cancel",
   edit_title: "Editing {name}",
-  edit_help:
-    "Drag a node to move it. Drag from a dot to another node to connect them. Choose a line to remove it. Select more nodes with Shift, or drag a box with it.",
-  edit_help_phone:
-    "Tap a dot and then the node it leads to. Tap a line to remove it. Moving nodes works on a wide screen.",
   edit_busy: "This flow is running. Saving stops that.",
   edit_no_settings:
     "This version of Home Assistant cannot show the settings here. Change them in flows.yaml.",
@@ -126,7 +122,8 @@ export const en = {
   remove_node: "Remove node",
   repeat_times: "How many times",
   new_flow: "New flow",
-  new_flow_help: "Start with a trigger. Choose “Add trigger” at “Add a node”.",
+  new_flow_help:
+    "Start with a trigger. Choose + in the toolbar, and then Trigger.",
   name: "Name",
   properties: "Flow",
   property_alias: "Name",
@@ -164,8 +161,6 @@ export const en = {
   arrange: "Arrange",
   connect: "{name}: connect “{port}”",
   connect_to: "Choose the node that comes after {name}",
-  connections: "Leads to",
-  connections_none: "This node leads nowhere yet.",
   disconnect: "Remove the connection to {name}",
   port_next: "next",
   redo: "Redo",

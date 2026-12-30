@@ -14,7 +14,6 @@ export class FlowCards<Context> extends LitElement {
    * would not notice that something changed.
    */
   @property({ attribute: false, hasChanged: () => true }) context!: Context;
-  @property({ type: Boolean, reflect: true }) narrow = false;
 
   protected override render() {
     const { context } = this;
