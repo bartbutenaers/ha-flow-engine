@@ -21,10 +21,10 @@ export const trigger: NodeKind = {
   editor: "trigger",
   // Several triggers in one node. That is refused, because each has to be a node of its
   // own.
-  describe: (hass, config) => describeKeyword(hass, keywordOf(config), config),
-  values: (hass, config) => ({
-    values: keywordValues(hass, keywordOf(config), config),
-  }),
+  describe: (hass, config) =>
+    describeKeyword(hass, "triggers", keywordOf(config), config),
+  values: (hass, config) =>
+    keywordValues(hass, "triggers", keywordOf(config), config),
 
   explain(hass, _node, step) {
     const time = clock(hass, step.started);

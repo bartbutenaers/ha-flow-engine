@@ -148,7 +148,7 @@ export const canvasStyles = css`
     position: absolute;
     width: ${NODE.width}px;
     height: ${NODE.height}px;
-    padding: 31px 10px 0 59px;
+    padding: 31px 5px 0 59px;
     font-size: 12px;
     line-height: 18px;
     pointer-events: none;
@@ -166,10 +166,14 @@ export const canvasStyles = css`
     text-overflow: ellipsis;
     color: var(--quiet);
   }
+  .more {
+    flex: none;
+    color: var(--quiet);
+  }
   .pill {
     flex: 0 1 auto;
     min-width: 32px;
-    padding: 0 7px;
+    padding: 0 6px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

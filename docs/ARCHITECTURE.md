@@ -181,11 +181,15 @@ When an update takes that button away, + says so, and only our own types can be 
 
 While editing, a node shows its most important settings as buttons. A click opens a small
 window (`canvas/flow-value.ts`) with only that setting, in a field of Home Assistant. Which
-ones there are is up to the type of node, with `values` in its file, and for triggers and
-conditions also in `nodes/keyword-values.ts`. For actions they come from the description that
-Home Assistant has of every action. A node keeps its size, so it shows two of them and how
-many more there are. A phone does not have these buttons, because they would be too small.
-The sidebar always has all settings.
+ones there are is up to the type of node, with `values` in its file. For actions, and for
+newer triggers and conditions such as `light.turned_on`, the names and fields are those of
+Home Assistant, so they work for every integration. It has them in `hass.services`, and in
+`trigger_platforms/subscribe` and `condition_platforms/subscribe`. The older keywords, such as
+`state`, have only long sentences there. Those are in `nodes/keyword-values.ts`, with words
+of our own.
+
+A node keeps its size, so it shows two values and how many more there are. A phone does not
+have these buttons, because they would be too small. The sidebar always has all settings.
 
 A new flow is an empty draft without an id. `flow/create` gives it one, made from its
 name. After that the id never changes, also not with the name. `flow/delete` removes a

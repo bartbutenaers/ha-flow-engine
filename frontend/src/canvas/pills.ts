@@ -22,7 +22,7 @@ export interface Pills extends Values {
   click(event: MouseEvent, value: Value): void;
 }
 
-export function pills({ id, place, lead, values, open, click }: Pills) {
+export function pills({ id, place, lead, apart, values, open, click }: Pills) {
   const pill = (value: Value) => {
     const { name, label, shown, named } = value;
     const choose = (event: MouseEvent) => click(event, value);
@@ -41,17 +41,18 @@ export function pills({ id, place, lead, values, open, click }: Pills) {
   };
   const [first, ...others] = values.slice(0, MOST);
   const more = values.length - MOST;
-  // One value goes under the words. Otherwise the first one is behind them.
-  const alone = lead && !others.length;
+  // Words that are a name have the first row, and so do words with only one value.
+  // Otherwise the first value is behind them.
+  const alone = lead && (apart || !others.length);
   return html`
     <div class="pills" data-id=${id} style="left:${place.x}px;top:${place.y}px">
       <div class="row">
-        ${lead ? html`<span class="lead">${lead}</span>` : nothing}
+        ${lead ? html`<span class="lead" title=${lead}>${lead}</span>` : nothing}
         ${alone ? nothing : pill(first!)}
       </div>
       <div class="row">
-        ${alone ? pill(first!) : others.map(pill)}
-        ${more > 0 ? html`<span class="lead">+${more}</span>` : nothing}
+        ${alone ? pill(first!) : nothing} ${others.map(pill)}
+        ${more > 0 ? html`<span class="more">+${more}</span>` : nothing}
       </div>
     </div>
   `;

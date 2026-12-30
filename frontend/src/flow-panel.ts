@@ -8,6 +8,7 @@ import { PAGES } from "./pages/index.ts";
 import type { PageContext } from "./pages/page.ts";
 import type { Flow, FlowList, Hass } from "./types.ts";
 import { debug, debugWhen } from "./ui/debug.ts";
+import { followDescriptions } from "./values/descriptions.ts";
 
 @customElement("flow-panel")
 export class FlowPanel extends LitElement {
@@ -64,12 +65,15 @@ export class FlowPanel extends LitElement {
       // The list also shows how the last run of every flow went, so load it again after
       // a run.
       connection.subscribeMessage(soon, { type: "flow/subscribe" }),
+      ...followDescriptions(this.hass),
     ];
     // The texts of our errors, that `errorText` uses. Home Assistant does not load them
     // by itself on this page.
     void this.hass.loadBackendTranslation?.("exceptions");
-    // The names of actions and their fields, for the values on a node.
-    void this.hass.loadBackendTranslation?.("services");
+    // The names of actions, triggers and conditions, and of their fields.
+    for (const part of ["services", "triggers", "conditions", "selector"]) {
+      void this.hass.loadBackendTranslation?.(part);
+    }
     void this._load();
   }
 

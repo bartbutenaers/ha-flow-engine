@@ -1,15 +1,17 @@
 /**
  * Which settings of triggers and conditions can be clicked on the drawing, by keyword.
  *
- * A keyword that is not here has what most of them have: entities, and for how long. So a
- * new one in Home Assistant works at once.
+ * These are the older ones, that Home Assistant has only long sentences for. All others
+ * have the name and fields that Home Assistant gives them, see `values/purpose.ts`.
  */
 
-import { isObject, list, stateText } from "../format.ts";
+import { list, stateText } from "../format.ts";
 import { text } from "../strings/index.ts";
 import type { Hass, Settings } from "../types.ts";
-import { durationAt, entitiesAt, targetAt } from "../values/common.ts";
-import { type Value, valueAt } from "../values/value.ts";
+import { durationAt, entitiesAt } from "../values/common.ts";
+import type { Side } from "../values/descriptions.ts";
+import { purposeValues } from "../values/purpose.ts";
+import { type Value, valueAt, type Values } from "../values/value.ts";
 
 type Find = (hass: Hass, config: Settings) => Value[];
 
@@ -110,25 +112,14 @@ const KEYWORDS: Record<string, Find> = {
   mqtt: (_hass, config) => plainText(config, "topic", "Topic"),
 };
 
-/** The newer keywords, such as `light.turned_on`, have a target and options. */
-const usual: Find = (hass, config) => {
-  const options = isObject(config["options"]) ? config["options"] : {};
-  return [
-    ...("entity_id" in config ? [entitiesAt(hass, config, ["entity_id"])] : []),
-    ...("target" in config ? [targetAt(hass, config)] : []),
-    ...("for" in options
-      ? [durationAt(hass, config, ["options", "for"], "value_for")]
-      : []),
-    ...holds(hass, config),
-  ];
-};
-
 export function keywordValues(
   hass: Hass,
+  side: Side,
   keyword: string,
   config: Settings
-): Value[] {
+): Values {
   // Only our own keys. Every object also has some of its own, such as `constructor`.
-  const find = Object.hasOwn(KEYWORDS, keyword) ? KEYWORDS[keyword]! : usual;
-  return find(hass, config);
+  return Object.hasOwn(KEYWORDS, keyword)
+    ? { values: KEYWORDS[keyword]!(hass, config) }
+    : purposeValues(hass, side, keyword, config);
 }

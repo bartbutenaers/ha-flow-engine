@@ -32,10 +32,9 @@ export const condition: NodeKind = {
   twoSided: true,
   editor: "condition",
   describe: (hass, config) =>
-    describeKeyword(hass, String(keywordOf(config)), config),
-  values: (hass, config) => ({
-    values: keywordValues(hass, String(keywordOf(config)), config),
-  }),
+    describeKeyword(hass, "conditions", String(keywordOf(config)), config),
+  values: (hass, config) =>
+    keywordValues(hass, "conditions", String(keywordOf(config)), config),
 
   explain(hass, node, step) {
     const say = (key: TextKey, values = {}) => text(hass.language, key, values);

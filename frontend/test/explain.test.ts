@@ -173,7 +173,7 @@ test("descriptions of nodes", () => {
   );
   assert.equal(
     describe("trigger", { trigger: "time", at: "22:00:00" }),
-    "time · 22:00:00"
+    "Time · 22:00:00"
   );
   assert.equal(nodeTitle("lamp_aan", node("action", {})), "Lamp aan");
   assert.equal(

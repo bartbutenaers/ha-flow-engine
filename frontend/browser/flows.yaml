@@ -1,4 +1,39 @@
 # What the browser checks look at. It has a wire back, an error, a split and a merge.
+- id: purpose
+  alias: Named by Home Assistant
+  flow:
+    turned_off:
+      {
+        trigger: light.turned_off,
+        target: { entity_id: light.kitchen_lamp },
+        options: { behavior: each, for: "00:05:00" },
+        next: bright,
+      }
+    brighter:
+      {
+        trigger: light.brightness_crossed_threshold,
+        target: { entity_id: light.kitchen_lamp },
+        options:
+          {
+            behavior: each,
+            for: "00:00:00",
+            threshold:
+              { type: above, value: { number: 50, unit_of_measurement: "%" } },
+          },
+        next: bright,
+      }
+    bright:
+      {
+        condition: light.is_on,
+        target: { entity_id: light.kitchen_lamp },
+        then: lamp,
+      }
+    lamp:
+      {
+        action: light.turn_on,
+        target: { entity_id: light.kitchen_lamp },
+        data: { brightness_pct: 40, transition: 2 },
+      }
 - id: garage
   alias: Garage is open
   flow:

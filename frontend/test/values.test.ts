@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { kindFor } from "../src/nodes/index.ts";
 import type { Hass, Settings } from "../src/types.ts";
+import { learn } from "../src/values/descriptions.ts";
 import { read, write } from "../src/values/value.ts";
 
 const hass = {
@@ -129,4 +130,74 @@ test("a template gets the field for templates", () => {
   const [value] = valuesOf({ delay: "{{ 1 + 1 }}" }).values;
   assert.deepEqual(value!.selector, { template: {} });
   assert.equal(value!.shown, "{{ … }}");
+});
+
+test("newer triggers have the name and fields of Home Assistant", () => {
+  const dutch = {
+    ...hass,
+    language: "nl",
+    localize: (key: string) =>
+      ({
+        "component.light.triggers.brightness_changed.name": "Helderheid",
+        "component.light.triggers.brightness_changed.fields.offset.name":
+          "Verschuiving",
+      })[key] ?? "",
+  } as unknown as Hass;
+  learn("triggers", {
+    "light.brightness_changed": {
+      target: { entity: { domain: "light" } },
+      fields: {
+        behavior: { selector: { automation_behavior: { mode: "trigger" } } },
+        offset: { selector: { duration: {} } },
+        threshold: { selector: { numeric_threshold: { mode: "changed" } } },
+      },
+    },
+  });
+  const config = {
+    trigger: "light.brightness_changed",
+    options: {
+      behavior: "each",
+      for: "00:00:00",
+      threshold: {
+        type: "above",
+        value: { number: 50, unit_of_measurement: "%" },
+      },
+      offset: "-00:10:00",
+    },
+  };
+  const kind = kindFor(config);
+  const { lead, values } = kind.values!(dutch, config);
+  assert.equal(lead, "Helderheid");
+  // No target was chosen yet. Zero and the usual behavior are not worth telling.
+  assert.deepEqual(
+    values.map((value) => value.shown),
+    ["", "boven 50 %", "-10 min"]
+  );
+  assert.equal(values[2]!.label, "Verschuiving");
+  assert.equal(
+    kind.describe(dutch, config),
+    "Helderheid · boven 50 % · -10 min"
+  );
+  // One that Home Assistant does not know, or not yet.
+  assert.equal(
+    kind.describe(hass, { trigger: "light.turned_on" }),
+    "Light turned on"
+  );
+});
+
+test("a threshold can have two limits, or be another entity", () => {
+  const threshold = (value: Settings) =>
+    shown({
+      trigger: "light.brightness_changed",
+      options: { threshold: value },
+    })[1];
+  assert.equal(
+    threshold({
+      type: "between",
+      value_min: { number: 1 },
+      value_max: { active_choice: "entity", entity: "light.hall" },
+    }),
+    "between 1 and Hall"
+  );
+  assert.equal(threshold({ type: "any" }), "any change");
 });

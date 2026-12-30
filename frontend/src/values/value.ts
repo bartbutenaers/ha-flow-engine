@@ -27,6 +27,8 @@ export interface Value {
 /** The values of a node, and the words in front of them, such as "turn on". */
 export interface Values {
   lead?: string;
+  /** The words are a name, so they get a row of their own: "Light turned on". */
+  apart?: boolean;
   values: Value[];
 }
 

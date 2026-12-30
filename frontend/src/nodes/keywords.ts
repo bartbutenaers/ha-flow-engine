@@ -1,12 +1,14 @@
 /**
  * Describe triggers and conditions, by their keyword.
  *
- * A keyword that is not here is described with what most of them have, so a new one in
- * Home Assistant works at once. Add it when there is something better to say.
+ * A keyword that is not here is described with the name and fields that Home Assistant
+ * gives it, so a new one works at once. Add it when there is something better to say.
  */
 
 import { entityName, isObject, limits, list, stateText } from "../format.ts";
 import type { Hass, Settings } from "../types.ts";
+import type { Side } from "../values/descriptions.ts";
+import { purposeValues } from "../values/purpose.ts";
 
 type Describe = (hass: Hass, config: Settings, entities: string) => string;
 
@@ -30,6 +32,7 @@ const TELLING = ["at", "event_type", "event", "topic", "id"];
 
 export function describeKeyword(
   hass: Hass,
+  side: Side,
   keyword: string,
   config: Settings
 ): string {
@@ -42,12 +45,17 @@ export function describeKeyword(
     (value) => value !== undefined && value !== null
   );
   const values = list(extra).filter((value) => !isObject(value));
-  return [keyword.replaceAll("_", " "), entities, values.join(", ")]
+  const purpose = purposeValues(hass, side, keyword, config);
+  return [
+    purpose.lead,
+    ...purpose.values.map(({ shown }) => shown),
+    values.join(", "),
+  ]
     .filter(Boolean)
     .join(" · ");
 }
 
-export const names = (hass: Hass, ids: unknown): string =>
+const names = (hass: Hass, ids: unknown): string =>
   list(ids)
     .map((id) => entityName(hass, id))
     .join(", ");

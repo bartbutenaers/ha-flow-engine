@@ -9,6 +9,7 @@ import { logo } from "./logo.ts";
 import { move } from "./move.ts";
 import { values, valuesDark } from "./values.ts";
 import { phone } from "./phone.ts";
+import { purpose } from "./purpose.ts";
 import { run } from "./run.ts";
 import { together } from "./together.ts";
 import { togetherPhone } from "./together-phone.ts";
@@ -21,6 +22,7 @@ export const CHECKS: Check[] = [
   addPhone,
   values,
   valuesDark,
+  purpose,
   dark,
   phone,
   debug,

@@ -26,6 +26,7 @@ http: {server_port: 18124}
 frontend:
 config:
 input_boolean: {garage: , light: }
+template: [{light: [{name: Kitchen lamp, turn_on: [], turn_off: []}]}]
 logger: {default: error}
 `;
 

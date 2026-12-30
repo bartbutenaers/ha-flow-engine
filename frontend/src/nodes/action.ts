@@ -1,10 +1,10 @@
 import { mdiPlay } from "@mdi/js";
 
-import { clock, isObject } from "../format.ts";
+import { clock } from "../format.ts";
 import { text } from "../strings/index.ts";
 import type { Hass, Step } from "../types.ts";
-import { serviceValues } from "../values/service.ts";
-import { names } from "./keywords.ts";
+import { targetAt } from "../values/common.ts";
+import { serviceName, serviceValues } from "../values/service.ts";
 import { isTemplate } from "../values/value.ts";
 import type { NodeKind } from "./kind.ts";
 
@@ -48,10 +48,9 @@ export const action: NodeKind = {
   describe(hass, config) {
     const name = config["action"] ?? config["service"];
     if (typeof name === "string") {
-      const target = isObject(config["target"])
-        ? config["target"]["entity_id"]
-        : undefined;
-      return [name, names(hass, target)].filter(Boolean).join(" · ");
+      return [serviceName(hass, name) ?? name, targetAt(hass, config).shown]
+        .filter(Boolean)
+        .join(" · ");
     }
     return Object.keys(config).find((key) => !COMMON.includes(key)) ?? "";
   },
