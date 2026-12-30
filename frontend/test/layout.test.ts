@@ -81,6 +81,32 @@ test("a node comes after everything that leads to it", () => {
   }
 });
 
+test("nodes that just follow each other are on one row", () => {
+  const nodes: FlowNodes = {
+    start: node("trigger", { next: ["fast", "wait"] }),
+    fast: node("action", { next: ["together"] }),
+    wait: node("wait", { next: ["slow"] }),
+    slow: node("action", { next: ["together"] }),
+    together: node("wait_for_all", { next: ["check"] }),
+    // There is only a yes, so there is nothing that needs room below it.
+    check: node("condition", { then: ["end"] }),
+    end: node("action"),
+  };
+  for (const vertical of [false, true]) {
+    const drawing = draw(nodes, SIZE, vertical);
+    const row = (id: string) => drawing.nodes.get(id)![vertical ? "x" : "y"];
+    assert.equal(row("wait"), row("slow"));
+    assert.equal(row("together"), row("check"));
+    assert.equal(row("check"), row("end"));
+    assert.equal(row("start"), row("together"));
+    // One way is as far above it as the other one is below it. On a phone that does not
+    // fit the grid exactly.
+    if (!vertical) {
+      assert.equal(row("fast") + row("wait"), 2 * row("start"));
+    }
+  }
+});
+
 test("the yes side of a condition is above the no side", () => {
   const { nodes } = draw(big, SIZE);
   assert.ok(nodes.get("a2")!.y < nodes.get("stop")!.y);

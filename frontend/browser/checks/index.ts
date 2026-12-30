@@ -2,6 +2,7 @@
 
 import type { Check } from "../check.ts";
 import { add, addPhone } from "./add.ts";
+import { arrange } from "./arrange.ts";
 import { connect } from "./connect.ts";
 import { dark } from "./dark.ts";
 import { debug } from "./debug.ts";
@@ -19,6 +20,7 @@ export const CHECKS: Check[] = [
   run,
   move,
   connect,
+  arrange,
   add,
   addPhone,
   values,

@@ -144,6 +144,8 @@ In those texts, put a value between double quotes: `hassfest` refuses single one
   buttons.
 - `layout/` puts the nodes in layers, without a library. `explain.ts` and `nodes/` turn a
   step into a sentence. They know nothing about the screen, so they are tested without a browser.
+- `layout/arrange.ts` gives every node the average place of its neighbors, and after that
+  `straighten.ts` puts nodes that just follow each other on one row.
 - `layout/wires/` finds a way for every connection, level or upright only. `grid.ts` makes
   lanes along the sides of all nodes and says what each part costs: a lot through a node or
   on top of another wire, a bit more around the outside. `search.ts` takes the cheapest

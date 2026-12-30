@@ -6,12 +6,21 @@
 import type { FlowNodes } from "../types.ts";
 import { type Edge, layersOf, markLoops } from "./edges.ts";
 import { SIDE } from "./sides.ts";
+import { straighten } from "./straighten.ts";
 
-interface Item {
+export interface Item {
   id: string;
   layer: number;
   cross: number;
   size: number;
+}
+
+/** Two items in layers next to each other, with a wire between them. */
+export interface Neighbor {
+  from: Item;
+  to: Item;
+  /** How far below `from` the other one wants to be, such as for the no of a condition. */
+  shift: number;
 }
 
 const LANE_SIZE = 12;
@@ -37,6 +46,22 @@ function settle(layer: Item[], wanted: number[], gap: number): void {
   });
 }
 
+/**
+ * Finds the wires that should be straight: `ahead` is the only way on from a node, and
+ * `single` the only way to a node. An error does not count, because that goes down.
+ */
+function followers(edges: Edge[]) {
+  const usual = edges.filter(({ port, back }) => !back && port !== "on_error");
+  const alone = (side: "from" | "to") => {
+    const count = new Map<string, number>();
+    for (const edge of usual) {
+      count.set(edge[side], (count.get(edge[side]) ?? 0) + 1);
+    }
+    return new Set(usual.filter((edge) => count.get(edge[side]) === 1));
+  };
+  return { ahead: alone("from"), single: alone("to") };
+}
+
 export function arrange(
   nodes: FlowNodes,
   edges: Edge[],
@@ -56,14 +81,23 @@ export function arrange(
 
   // A connection can skip layers. On each of those it is treated as a small node, so
   // that other nodes leave room for the wire.
-  const neighbors: [string, string, number][] = [];
+  const neighbors: Neighbor[] = [];
+  const link = (from: string, to: string, pull: number) =>
+    neighbors.push({
+      from: items.get(from)!,
+      to: items.get(to)!,
+      shift: pull * (nodeSize / 2),
+    });
+  const { ahead, single } = followers(edges);
   edges.forEach((edge, index) => {
     if (edge.back) return;
     let previous = edge.from;
     // Nodes behind an error go to the bottom. The dot for errors is there too, so wires
     // cross less.
-    const pull =
-      Math.sign(SIDE[edge.port]) * (edge.port === "on_error" ? 2 : 1);
+    // With only one way on there is nothing to choose, so that one goes straight.
+    const pull = ahead.has(edge)
+      ? 0
+      : Math.sign(SIDE[edge.port]) * (edge.port === "on_error" ? 2 : 1);
     for (
       let layer = layerOf.get(edge.from)! + 1;
       layer < layerOf.get(edge.to)!;
@@ -72,17 +106,17 @@ export function arrange(
       const id = `#${index}.${layer}`;
       add(id, layer, LANE_SIZE);
       edge.via.push(id);
-      neighbors.push([previous, id, pull]);
+      link(previous, id, pull);
       previous = id;
     }
-    neighbors.push([previous, edge.to, pull]);
+    link(previous, edge.to, pull);
   });
 
-  const sources = new Map<string, [string, number][]>();
-  const targets = new Map<string, [string, number][]>();
-  for (const [from, to, pull] of neighbors) {
-    targets.set(from, [...(targets.get(from) ?? []), [to, pull]]);
-    sources.set(to, [...(sources.get(to) ?? []), [from, pull]]);
+  const sources = new Map<Item, [Item, number][]>();
+  const targets = new Map<Item, [Item, number][]>();
+  for (const { from, to, shift } of neighbors) {
+    targets.set(from, [...(targets.get(from) ?? []), [to, -shift]]);
+    sources.set(to, [...(sources.get(to) ?? []), [from, shift]]);
   }
 
   for (const layer of layers) {
@@ -97,14 +131,9 @@ export function arrange(
     const links = down ? sources : targets;
     for (const layer of down ? layers : [...layers].reverse()) {
       const wish = (item: Item) => {
-        const near = links.get(item.id);
+        const near = links.get(item);
         if (!near) return item.cross;
-        return mean(
-          near.map(
-            ([id, pull]) =>
-              items.get(id)!.cross + (down ? 1 : -1) * pull * (nodeSize / 2)
-          )
-        );
+        return mean(near.map(([other, shift]) => other.cross + shift));
       };
       const wishes = new Map(layer.map((item) => [item, wish(item)]));
       layer.sort((a, b) => wishes.get(a)! - wishes.get(b)!);
@@ -115,5 +144,26 @@ export function arrange(
       );
     }
   }
+  // Nodes that follow each other first, and after that long wires.
+  const pairs = (list: Edge[]) =>
+    list.flatMap((edge) => {
+      const way = [edge.from, ...edge.via, edge.to].map((id) => items.get(id)!);
+      const inside = ahead.has(edge) ? 0 : 1;
+      const end = single.has(edge) ? way.length : way.length - 1;
+      return way
+        .slice(inside, end)
+        .slice(1)
+        .map((item, index): [Item, Item] => [way[inside + index]!, item]);
+    });
+  const forward = edges.filter((edge) => !edge.back);
+  straighten(
+    layers,
+    [
+      ...pairs(forward.filter((edge) => ahead.has(edge) && single.has(edge))),
+      ...pairs(forward),
+    ],
+    neighbors,
+    gap
+  );
   return items;
 }

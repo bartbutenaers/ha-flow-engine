@@ -80,3 +80,27 @@
     together: { wait_for_all, next: failing }
     failing: { action: input_boolean.does_not_exist, on_error: saved }
     saved: { event: saved }
+# The same flow as the first one in dev/flows.yaml.
+- id: first_test
+  alias: First test
+  flow:
+    start: { trigger: event, event_type: flow_test, next: [fast, wait] }
+    fast:
+      {
+        action: persistent_notification.create,
+        data: { message: The fast path is done },
+        next: together,
+      }
+    wait: { delay: 10, next: slow }
+    slow:
+      {
+        action: persistent_notification.create,
+        data: { message: The slow path is done },
+        next: together,
+      }
+    together: { wait_for_all, next: end }
+    end:
+      {
+        action: persistent_notification.create,
+        data: { message: Both paths are done },
+      }
