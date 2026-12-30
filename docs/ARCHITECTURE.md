@@ -172,8 +172,10 @@ It keeps a draft and sends all nodes and places at once with `flow/save`.
 The settings of a node, and the dialog to add one, are those of Home Assistant itself.
 `flow-settings.ts` shows them with `ha-selector`, which blueprints use too. So everything
 that Home Assistant can edit works here, now and later. These things look inside those
-elements: opening the settings at once, and hiding the button for one more. When that
-stops working after an update, people can still do it by hand.
+elements: opening the settings at once, and making them look like the sidebar of the automation
+editor, with a title and without the arrow, the handle and the button for one more. When that
+stops working after an update, people see the row of Home Assistant, and everything still works.
+We cannot use that sidebar itself, because it is only loaded with the automation editor.
 
 Home Assistant only opens its dialog to add something from a button in its own editor. So
 `flow-adder.ts` has those buttons where nobody sees them, and + in our toolbar presses them.

@@ -177,6 +177,15 @@ export const asideStyles = css`
     font-size: 16px;
     font-weight: 500;
   }
+  /* As the title above the settings of Home Assistant, see flow-settings.ts. */
+  .heading {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.2;
+  }
+  .subheading {
+    margin: 0 0 16px;
+  }
   h3 {
     margin: 12px 0 4px;
     font-size: 13px;

@@ -10,6 +10,7 @@ import type { EditContext } from "../context.ts";
 import "../flow-fields.ts";
 import "../flow-settings.ts";
 import { setNode } from "../nodes.ts";
+import { subtitleOf, titleOf } from "../title.ts";
 
 export const settings: Card<EditContext> = {
   shows: ({ selected }) => selected.length === 1,
@@ -29,6 +30,8 @@ function editorOf(context: EditContext, id: string) {
   if (typeof editor === "function") {
     return html`
       <section class="card">
+        <h2 class="heading">${titleOf(hass, node)}</h2>
+        <p class="hint subheading">${subtitleOf(hass, node)}</p>
         <flow-fields
           .hass=${hass}
           .config=${node.config}
@@ -44,6 +47,8 @@ function editorOf(context: EditContext, id: string) {
       .kind=${editor}
       .config=${node.config}
       .narrow=${narrow}
+      .heading=${titleOf(hass, node)}
+      .subheading=${subtitleOf(hass, node)}
       @configs=${change}
     ></flow-settings>
   `;

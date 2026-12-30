@@ -11,6 +11,7 @@ import { values, valuesDark } from "./values.ts";
 import { phone } from "./phone.ts";
 import { purpose } from "./purpose.ts";
 import { run } from "./run.ts";
+import { settings } from "./settings.ts";
 import { together } from "./together.ts";
 import { togetherPhone } from "./together-phone.ts";
 
@@ -23,6 +24,7 @@ export const CHECKS: Check[] = [
   values,
   valuesDark,
   purpose,
+  settings,
   dark,
   phone,
   debug,

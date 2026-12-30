@@ -17,15 +17,29 @@ import { valueAt } from "./value.ts";
 /** Fields that most people never change, so they only stand in the way on a node. */
 const QUIET = ["automation_behavior"];
 
+/** Where the translations of a trigger or condition are. */
+function keyOf(side: Side, keyword: string): string {
+  // An integration with only one of them leaves out the second part: `zone`.
+  const [domain = "", type = "_"] = keyword.split(".", 2);
+  return `component.${domain}.${side}.${type}`;
+}
+
+/** What Home Assistant calls it, such as "Light turned on". */
+export const purposeName = (
+  hass: Hass,
+  side: Side,
+  keyword: string
+): string | undefined =>
+  hass.localize?.(`${keyOf(side, keyword)}.name`) || undefined;
+
 export function purposeValues(
   hass: Hass,
   side: Side,
   keyword: string,
   config: Settings
 ): Required<Values> {
-  // An integration with only one of them leaves out the second part: `zone`.
-  const [domain = "", type = "_"] = keyword.split(".", 2);
-  const key = `component.${domain}.${side}.${type}`;
+  const [domain = ""] = keyword.split(".", 1);
+  const key = keyOf(side, keyword);
   const known = descriptionOf(side, keyword);
   const options = isObject(config["options"]) ? config["options"] : {};
 
@@ -52,7 +66,8 @@ export function purposeValues(
   };
 
   return {
-    lead: hass.localize?.(`${key}.name`) || words(keyword.replaceAll(".", " ")),
+    lead:
+      purposeName(hass, side, keyword) ?? words(keyword.replaceAll(".", " ")),
     apart: true,
     values: [
       ...("entity_id" in config
