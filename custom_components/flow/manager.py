@@ -30,7 +30,7 @@ from .const import (
     LOGGER,
     SHORT_STARTS,
 )
-from .editor import change_flow, create_flow, new_flow, save_flow, version_of
+from .editor import change_flow, create_flow, flow_text, new_flow, save_flow, version_of
 from .entity import FlowEntity
 from .errors import FlowConfigError, FlowEditError, async_localize
 from .flows_file import append_flow, load_flows_file
@@ -175,6 +175,32 @@ class FlowManager:
             await self._async_ensure_on(flow.id)
         return flow.id
 
+    async def async_text(
+        self,
+        flow_id: str | None,
+        version: str | None,
+        nodes: Mapping[str, Mapping[str, Any]] | None,
+        properties: Mapping[str, Any] | None,
+        layout: Mapping[str, list[int]] | None,
+    ) -> str:
+        """Return a flow as text, with changes that are not saved yet.
+
+        Those can still be wrong, and that is fine: somebody is working on it.
+        """
+        config_dir = self.hass.config.config_dir
+        old: dict[str, Any] | None = None
+        if flow_id is None:
+            present = await self.hass.async_add_executor_job(
+                load_flows_file, config_dir
+            )
+            new = new_flow(present, nodes or {}, properties or {}, layout)
+        else:
+            flow = self._unchanged(flow_id, version).flow
+            old = new = flow.raw
+            if nodes is not None:
+                new = change_flow(flow, nodes, properties, layout)
+        return await self.hass.async_add_executor_job(flow_text, config_dir, old, new)
+
     async def async_delete(self, flow_id: str, version: str) -> None:
         """Remove a flow, also from the file."""
         old = self._unchanged(flow_id, version).flow.raw
@@ -185,14 +211,15 @@ class FlowManager:
         LOGGER.debug("Removed '%s' from %s", flow_id, FLOWS_FILE)
         await self.async_load()
 
-    def _unchanged(self, flow_id: str, version: str) -> FlowEntity:
+    def _unchanged(self, flow_id: str, version: str | None) -> FlowEntity:
         """Return a flow, if it is still the version that the person was looking at.
 
-        Otherwise saving would undo what somebody else changed in the meantime.
+        Otherwise saving would undo what somebody else changed in the meantime. No
+        version means: whatever it is now.
         """
         for entity in self.component.entities:
             if entity.flow.id == flow_id:
-                if version != version_of(entity.flow.raw):
+                if version not in (None, version_of(entity.flow.raw)):
                     raise FlowEditError("changed_meanwhile")
                 return entity
         raise FlowConfigError("unknown_flow", flow=flow_id)

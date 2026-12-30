@@ -212,6 +212,10 @@ changed again. PyYAML tells where those are. Comments and `!secret` stay. A comm
 inside a setting that is written again is lost, and so are those inside a node that is
 removed.
 
+`flow/yaml` gives that text to the panel without writing anything, also for changes that are
+not saved yet. It makes them in the same way as `flow/save`, so what people see is what they
+get. A flow that cannot be loaded yet is fine there, but a readable `!secret` is refused.
+
 Before anything is written:
 
 - the flow with its changes is validated, as when it is loaded

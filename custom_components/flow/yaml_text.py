@@ -47,6 +47,17 @@ def without_item(text: str, root: yaml.Node, index: int) -> str:
     return text[:start] + text[rest:]
 
 
+def item_text(text: str, root: yaml.Node, index: int) -> str:
+    """Return the text of one item of the list, with the comments that are inside it."""
+    item = root.value[index]
+    begin, end = item.start_mark.index, _end(item)
+    start = text.rfind("\n", 0, begin) + 1
+    if text[start:begin].strip() == "-":
+        return text[start : _line_end(text, end)].rstrip() + "\n"
+    # Everything is on one line, so only take what is of this item.
+    return f"- {text[begin:end]}\n"
+
+
 def key_text(node_id: str) -> str:
     """Return a node id as YAML, in quotes if YAML would read it as a number or so."""
     return node_id if yaml_util.parse_yaml(node_id) == node_id else f'"{node_id}"'

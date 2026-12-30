@@ -17,12 +17,14 @@ import yaml
 from .config import LINKS, FlowConfig
 from .const import CONF_FLOW, CONF_LAYOUT, DOMAIN, FLOWS_FILE
 from .errors import FlowEditError
-from .flows_file import append_flow, load_flows_file, write_flows
+from .flows_file import append_flow, load_flows_file, to_yaml, write_flows
+from .secret_guard import refuse_secrets
 from .yaml_text import (
     Edit,
     apply,
     column_of,
     is_elsewhere,
+    item_text,
     key_text,
     mapping_edits,
     parse,
@@ -154,16 +156,48 @@ def save_flow(config_dir: str, old: dict[str, Any], new: dict[str, Any] | None) 
         if new is None:
             text = without_item(text, parse(text), index)
         else:
-            # One by one, and look again every time, because each change moves the text
-            # after it.
-            for find_edits in _STEPS:
-                edits = find_edits(text, parse(text).value[index], old, new)
-                text = apply(text, edits)
+            text = _changed_text(text, index, old, new)
     except (AttributeError, IndexError, TypeError, ValueError, yaml.YAMLError) as err:
         # Such as a part that is in another file.
         raise FlowEditError("file_too_special", file=FLOWS_FILE) from err
     changed = [new] if new else []
     write_flows(config_dir, text, [*present[:index], *changed, *present[index + 1 :]])
+
+
+def _changed_text(
+    text: str, index: int, old: dict[str, Any], new: dict[str, Any]
+) -> str:
+    """Return the text of the file with the changes of one flow."""
+    # One by one, and look again every time, because each change moves the text after it.
+    for find_edits in _STEPS:
+        edits = find_edits(text, parse(text).value[index], old, new)
+        text = apply(text, edits)
+    return text
+
+
+def flow_text(config_dir: str, old: dict[str, Any] | None, new: dict[str, Any]) -> str:
+    """Return how a flow is written in flows.yaml, or will be after saving.
+
+    Nothing is written. Without an old one it is a new flow. Runs in the executor.
+    """
+    if old is None:
+        before = ""
+        old = {key: value for key, value in new.items() if key != CONF_LAYOUT}
+        text, index = to_yaml(old), 0
+    else:
+        present = load_flows_file(config_dir)
+        if old not in present:
+            raise FlowEditError("file_changed", file=FLOWS_FILE)
+        index = present.index(old)
+        before = text = (Path(config_dir) / FLOWS_FILE).read_text(encoding="utf-8")
+    try:
+        text = _changed_text(text, index, old, new)
+        result = item_text(text, parse(text), index)
+    except (AttributeError, IndexError, TypeError, ValueError, yaml.YAMLError) as err:
+        raise FlowEditError("file_too_special", file=FLOWS_FILE) from err
+    # The same as when saving: a copied node must not show a password.
+    refuse_secrets(config_dir, before, text)
+    return result
 
 
 def _nodes_of(item: yaml.Node) -> yaml.Node:

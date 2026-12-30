@@ -8,7 +8,7 @@ import type { Action, Group } from "./action.ts";
  * Assistant. Our shortcuts do nothing there.
  */
 const TYPING =
-  "input, textarea, select, [contenteditable], [role=dialog], flow-settings, flow-fields, flow-properties, flow-value";
+  "input, textarea, select, [contenteditable], [role=dialog], dialog, flow-settings, flow-fields, flow-properties, flow-value";
 
 type Keys = Pick<
   KeyboardEvent,

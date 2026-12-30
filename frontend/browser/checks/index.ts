@@ -9,6 +9,7 @@ import { debug } from "./debug.ts";
 import { logo } from "./logo.ts";
 import { move } from "./move.ts";
 import { values, valuesDark } from "./values.ts";
+import { yaml, yamlPhone } from "./yaml.ts";
 import { phone } from "./phone.ts";
 import { purpose } from "./purpose.ts";
 import { rename } from "./rename.ts";
@@ -29,6 +30,8 @@ export const CHECKS: Check[] = [
   valuesDark,
   purpose,
   settings,
+  yaml,
+  yamlPhone,
   dark,
   phone,
   debug,

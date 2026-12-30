@@ -115,6 +115,13 @@ export const nl: typeof en = {
     "De flow wordt uitgeschakeld toegevoegd. Zet de automatisering uit voor je de flow aanzet, anders gebeurt alles dubbel.",
   edit: "Bewerken",
   save: "Opslaan",
+  yaml: "YAML tonen",
+  yaml_saved: "Zoals het in flows.yaml staat.",
+  yaml_unsaved:
+    "Zoals het in flows.yaml komt. Je wijzigingen zijn nog niet opgeslagen.",
+  yaml_copied: "Gekopieerd",
+  yaml_not_copied: "Geselecteerd. Kopieer met het toetsenbord.",
+  close: "Sluiten",
   cancel: "Annuleren",
   edit_title: "{name} bewerken",
   edit_busy: "Deze flow is bezig. Opslaan stopt dat.",

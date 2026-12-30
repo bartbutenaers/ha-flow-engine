@@ -24,6 +24,8 @@ export interface EditContext {
   addWith(type: Dialog): void;
   /** Let the panel choose the places of all nodes, for the button to arrange them. */
   arrange(): void;
+  /** Show the flow as text, with the changes that are not saved yet. */
+  yaml(): void;
   /** Stop editing, without saving. */
   leave(): void;
   /** Delete the whole flow. */

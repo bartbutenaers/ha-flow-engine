@@ -19,9 +19,11 @@ import "../edit/flow-adder.ts";
 import type { FlowAdder } from "../edit/flow-adder.ts";
 import { addNodes, setNode } from "../edit/nodes.ts";
 import { EditSession } from "../edit/session.ts";
+import { errorText } from "../format.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass, Settings } from "../types.ts";
 import { flowSwitch } from "../ui/flow-switch.ts";
+import "../ui/flow-yaml.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { notify } from "../ui/notify.ts";
@@ -46,6 +48,8 @@ export class FlowView extends LitElement {
    * objects, so this tells it to draw again.
    */
   @state() private _changes = 0;
+  /** The flow as text, when somebody asked for it. */
+  @state() private _shown?: { yaml: string; unsaved: boolean } | undefined;
   private _session = new EditSession(() => this._changes++);
   private _runs = new Runs(() => this._changes++);
   @query("flow-canvas") private _canvas!: FlowCanvas;
@@ -150,13 +154,33 @@ export class FlowView extends LitElement {
     else navigate(this.base);
   }
 
+  /**
+   * The places to save. A phone shows the nodes in other places. Those must not replace the
+   * ones that somebody chose on a wide screen.
+   */
+  private get _places(): Flow["layout"] {
+    return this.narrow ? this._session.draft!.layout : this._canvas.places;
+  }
+
+  /** Show the flow as text. */
+  private async _yaml(): Promise<void> {
+    const session = this._session;
+    const unsaved = session.dirty;
+    try {
+      const places = session.draft ? this._places : null;
+      const yaml = await session.yaml(this.hass, this.flow, places);
+      this._shown = { yaml, unsaved };
+    } catch (err) {
+      session.set({ error: errorText(err, this.hass) });
+    }
+  }
+
+  private _hideYaml(): void {
+    this._shown = undefined;
+  }
+
   private async _save(): Promise<void> {
-    // A phone shows the nodes in other places. Those must not replace the ones that
-    // somebody chose on a wide screen.
-    const places = this.narrow
-      ? this._session.draft!.layout
-      : this._canvas.places;
-    const added = await this._session.save(this.hass, places);
+    const added = await this._session.save(this.hass, this._places);
     // The new flow has an address now. Put it in place of the one of the empty flow, or
     // the back button opens that again.
     if (added) navigate(`${this.base}/${encodeURIComponent(added)}`, true);
@@ -210,6 +234,7 @@ export class FlowView extends LitElement {
       select: (ids) => void this._select(ids),
       addWith: (type) => void this._addWith(type),
       arrange: () => void this._arrange(),
+      yaml: () => void this._yaml(),
       leave: () => this._leave(),
       remove: () => void this._delete(),
       notify: (message) => notify(this, message),
@@ -224,6 +249,7 @@ export class FlowView extends LitElement {
       runs: this._runs,
       node: this._selected[0],
       error: this._session.error,
+      yaml: () => void this._yaml(),
       edit: () => this._edit(),
       together: () => navigate(togetherPath(this.base, [this.flow.flow_id])),
     };
@@ -317,6 +343,18 @@ export class FlowView extends LitElement {
           }
         </aside>
       </main>
+      ${
+        this._shown
+          ? html`
+              <flow-yaml
+                .hass=${this.hass}
+                .yaml=${this._shown.yaml}
+                .unsaved=${this._shown.unsaved}
+                @closed=${this._hideYaml}
+              ></flow-yaml>
+            `
+          : nothing
+      }
     `;
   }
 

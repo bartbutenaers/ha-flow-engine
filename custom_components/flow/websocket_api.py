@@ -58,6 +58,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_config)
     websocket_api.async_register_command(hass, websocket_save)
     websocket_api.async_register_command(hass, websocket_create)
+    websocket_api.async_register_command(hass, websocket_yaml)
     websocket_api.async_register_command(hass, websocket_delete)
 
 
@@ -310,6 +311,40 @@ async def websocket_create(
         _send_error(connection, msg, err)
         return
     connection.send_result(msg["id"], {"flow_id": flow_id})
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/yaml",
+        # Left out for a new flow.
+        probatio.Optional("flow_id"): str,
+        # The rest is only there when somebody changed something.
+        probatio.Optional("version"): str,
+        probatio.Optional("nodes"): _NODES,
+        probatio.Optional("properties"): dict,
+        probatio.Optional("layout"): _LAYOUT,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_yaml(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a flow as it is in flows.yaml, or will be after saving. Changes nothing."""
+    try:
+        text = await hass.data[DATA_MANAGER].async_text(
+            msg.get("flow_id"),
+            msg.get("version"),
+            msg.get("nodes"),
+            msg.get("properties"),
+            msg.get("layout"),
+        )
+    except (HomeAssistantError, OSError) as err:
+        _send_error(connection, msg, err)
+        return
+    connection.send_result(msg["id"], {"yaml": text})
 
 
 @websocket_api.websocket_command(

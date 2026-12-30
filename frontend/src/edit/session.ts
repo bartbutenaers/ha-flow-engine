@@ -206,12 +206,8 @@ export class EditSession {
       this.set({ error: text(hass.language, "new_flow_help") });
       return undefined;
     }
-    const { flow_id, properties } = draft;
-    const change = {
-      nodes: this._changedNodes(),
-      properties,
-      ...(places && { layout: places }),
-    };
+    const { flow_id } = draft;
+    const change = this._change(places);
     this.leaving = false;
     return this._send(hass, "edit_failed", async () => {
       if (!flow_id) {
@@ -233,6 +229,25 @@ export class EditSession {
     });
   }
 
+  /**
+   * Return a flow as it is in flows.yaml, or as it will be there after saving. Throws an
+   * error when that is not possible.
+   */
+  async yaml(
+    hass: Hass,
+    { flow_id }: Flow,
+    places: Flow["layout"]
+  ): Promise<string> {
+    const change = this.draft && (this.dirty || !flow_id);
+    const result = await hass.callWS<{ yaml: string }>({
+      type: "flow/yaml",
+      ...(flow_id && { flow_id }),
+      ...(change && flow_id && { version: this.version }),
+      ...(change && this._change(places)),
+    });
+    return result.yaml;
+  }
+
   /** Delete the flow. Returns if that worked. */
   async remove(hass: Hass): Promise<boolean> {
     const { flow_id } = this.draft!;
@@ -246,6 +261,15 @@ export class EditSession {
       return true;
     });
     return done ?? false;
+  }
+
+  /** Everything that is different now, for the integration. */
+  private _change(places: Flow["layout"]) {
+    return {
+      nodes: this._changedNodes(),
+      properties: this.draft!.properties,
+      ...(places && { layout: places }),
+    };
   }
 
   private _changedNodes() {

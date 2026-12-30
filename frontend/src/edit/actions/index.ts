@@ -1,6 +1,7 @@
 /** The toolbar while editing. A new action is a file here, and a line in the list below. */
 
 import type { Group } from "../../actions/action.ts";
+import { yaml } from "../../actions/yaml.ts";
 import type { EditContext } from "../context.ts";
 import { add } from "./add.ts";
 import { alignBottom } from "./align-bottom.ts";
@@ -28,5 +29,6 @@ export const EDIT_ACTIONS: Group<EditContext>[] = [
   [duplicate, copy, cut, paste],
   [disconnect, toggleEnabled],
   [alignLeft, alignRight, alignTop, alignBottom, arrange],
+  [yaml],
   [remove],
 ];

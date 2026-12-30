@@ -18,7 +18,7 @@ from test_panel import ask, runs
 
 from custom_components.flow import websocket_api as api
 from custom_components.flow.const import DATA_MANAGER, DOMAIN
-from custom_components.flow.editor import save_flow
+from custom_components.flow.editor import flow_text, save_flow
 from custom_components.flow.errors import FlowEditError
 from custom_components.flow.flows_file import load_flows_file
 
@@ -484,3 +484,65 @@ async def test_a_place_can_look_like_a_secret(hass: HomeAssistant, setup: Path):
     (setup.parent / "secrets.yaml").write_text("door: very-secret\ncode: 1200\n")
     layout = {node_id: [1200, 0] for node_id in links_of(hass)}
     assert await save(hass, links_of(hass), layout=layout) is None
+
+
+async def test_the_text_of_a_flow(hass: HomeAssistant, setup: Path):
+    async def text(**msg: Any) -> str:
+        result = await command(hass, api.websocket_yaml, **msg)
+        return result["yaml"] if isinstance(result, dict) else result
+
+    # As somebody wrote it, and only this flow.
+    now = await text(flow_id="one")
+    begin = FILE.index("- id: one")
+    assert now == FILE[begin : FILE.index("\n\n# At the end")] + "\n"
+    assert await text(flow_id="other") == FILE[len("# My flows\n") : begin - 1]
+    assert "!secret door" in now
+    assert "nope" in await text(flow_id="nope")
+
+    # With changes, it is what saving will write. Nothing is written yet.
+    links = {**links_of(hass), "new": {}}
+    nodes: dict[str, Any] = {key: {"links": item} for key, item in links.items()}
+    nodes["new"]["settings"] = {"delay": 5}
+    nodes["c"]["settings"] = {"delay": 1}
+    change = {
+        "flow_id": "one",
+        "version": config_of(hass)["version"],
+        "nodes": nodes,
+        "properties": {"alias": "Two"},
+        "layout": {"start": [0, 20]},
+    }
+    changed = await text(**change)
+    assert setup.read_text() == FILE
+    assert "alias: Two" in changed
+    assert "# look first" in changed
+    assert await command(hass, api.websocket_save, **change) is None
+    assert changed in setup.read_text()
+    assert await text(flow_id="one") == changed
+    assert "in the meantime" in await text(**{**change, "version": "old"})
+
+    # What cannot be saved because it shows a secret is not shown either.
+    change["version"] = config_of(hass)["version"]
+    nodes["new"]["settings"] = {"action": "test.mark", "data": {"a": "very-secret"}}
+    assert 'secret "door"' in await text(**change)
+
+
+async def test_the_text_of_a_new_flow(hass: HomeAssistant, setup: Path):
+    # Without a trigger it cannot be saved, but somebody is still working on it.
+    new = {"nodes": {"a": {"links": {}, "settings": {"delay": 5}}}}
+    properties = {"alias": "Other"}
+    result = await command(
+        hass, api.websocket_yaml, properties=properties, layout={"a": [0, 20]}, **new
+    )
+    assert result["yaml"] == (
+        "- id: other_2\n  alias: Other\n  flow:\n    a:\n      delay: 5\n"
+        "  layout:\n    a: [0, 20]\n"
+    )
+    empty = await command(hass, api.websocket_yaml, nodes={}, properties=properties)
+    assert empty["yaml"] == "- id: other_2\n  alias: Other\n  flow: {}\n"
+
+
+def test_the_text_of_a_flow_on_one_line(tmp_path: Path):
+    text = "[{id: a, flow: {t: {trigger: x}}}, {id: b, flow: {t: {trigger: y}}}]\n"
+    (tmp_path / "flows.yaml").write_text(text)
+    old = load_flows_file(str(tmp_path))[1]
+    assert flow_text(str(tmp_path), old, old) == "- {id: b, flow: {t: {trigger: y}}}\n"
