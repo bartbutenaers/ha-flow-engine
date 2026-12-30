@@ -118,6 +118,7 @@ export const en = {
   yaml_copied: "Copied",
   yaml_not_copied: "Selected. Copy it with the keyboard.",
   close: "Close",
+  resize: "Drag to resize",
   cancel: "Cancel",
   edit_title: "Editing {name}",
   edit_busy: "This flow is running. Saving stops that.",

@@ -3,6 +3,7 @@
 import { mdiArrowLeft, mdiClose } from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { ifDefined } from "lit/directives/if-defined.js";
 
 import "../actions/flow-actions.ts";
 import "../canvas/flow-canvas.ts";
@@ -22,11 +23,13 @@ import { EditSession } from "../edit/session.ts";
 import { errorText } from "../format.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass, Settings } from "../types.ts";
+import "../ui/flow-resize.ts";
 import { flowSwitch } from "../ui/flow-switch.ts";
 import "../ui/flow-yaml.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { notify } from "../ui/notify.ts";
+import { recall, remember } from "../ui/remember.ts";
 import { buttonStyles, styles } from "../ui/styles.ts";
 import { VIEW_ACTIONS } from "../view/actions/index.ts";
 import { VIEW_CARDS } from "../view/cards/index.ts";
@@ -50,6 +53,8 @@ export class FlowView extends LitElement {
   @state() private _changes = 0;
   /** The flow as text, when somebody asked for it. */
   @state() private _shown?: { yaml: string; unsaved: boolean } | undefined;
+  /** How wide somebody made the sidebar, in pixels. */
+  @state() private _width = Number(recall("sidebar")[0]) || undefined;
   private _session = new EditSession(() => this._changes++);
   private _runs = new Runs(() => this._changes++);
   @query("flow-canvas") private _canvas!: FlowCanvas;
@@ -222,6 +227,12 @@ export class FlowView extends LitElement {
     this._session.change(setLink(this._session.draft!, link, add));
   }
 
+  /** Somebody made the sidebar wider or narrower, or wants the usual width again. */
+  private _resized({ detail }: CustomEvent<number | undefined>): void {
+    this._width = detail;
+    remember("sidebar", detail ? [String(detail)] : []);
+  }
+
   private _editContext(draft: Flow): EditContext {
     return {
       hass: this.hass,
@@ -322,10 +333,21 @@ export class FlowView extends LitElement {
               : nothing
           }
         </div>
-        <aside class=${draft ? "wide" : ""}>
+        <aside
+          class=${draft ? "wide" : ""}
+          style=${ifDefined(draft && this._width ? `--sidebar: ${this._width}px` : undefined)}
+        >
           ${
             context
               ? html`
+                  ${
+                    this.narrow
+                      ? nothing
+                      : html`<flow-resize
+                          title=${this._text("resize")}
+                          @resized=${this._resized}
+                        ></flow-resize>`
+                  }
                   <flow-cards
                     .cards=${EDIT_CARDS}
                     .context=${context}
@@ -499,9 +521,18 @@ export class FlowView extends LitElement {
         border-left: 1px solid var(--line);
         background: var(--primary-background-color, #fafafa);
       }
-      /* The settings of Home Assistant need more room. */
+      /* As the sidebar of the automation editor: as wide, and loose from the edges. When
+         nobody chose a width, the toolbar has to fit next to it on one line. */
       aside.wide {
-        width: 420px;
+        position: relative;
+        flex: none;
+        width: clamp(375px, var(--sidebar, calc(100% - 780px)), 500px);
+        padding: 16px 12px 9px 0;
+        overflow: visible;
+        border: none;
+      }
+      aside.wide[style] {
+        width: clamp(375px, var(--sidebar), calc(100% - 350px));
       }
       :host([narrow]) main {
         flex-direction: column;
@@ -517,6 +548,11 @@ export class FlowView extends LitElement {
         min-height: 0;
         border-left: none;
         border-top: 1px solid var(--line);
+      }
+      :host([narrow]) aside.wide {
+        gap: 0;
+        padding: 0;
+        overflow: hidden;
       }
       header .main {
         flex: none;

@@ -71,6 +71,7 @@ export const addPhone: Check = {
     await button("edit").tap();
     await node("wait").tap();
     await page.waitForTimeout(700);
+    await picture("settings-phone");
     await button("add_node").tap();
     await picture("add-phone");
     // Under the button, and not next to the screen.

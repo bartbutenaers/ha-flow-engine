@@ -5,6 +5,7 @@ import { html, nothing } from "lit";
 
 import type { Card } from "../../cards/card.ts";
 import type { Settings } from "../../types.ts";
+import "../../ui/flow-frame.ts";
 import { icon } from "../../ui/icons.ts";
 import type { EditContext } from "../context.ts";
 import "../flow-properties.ts";
@@ -18,15 +19,14 @@ export const properties: Card<EditContext> = {
       session.change({ ...draft, alias, properties: detail }, "properties");
     };
     return html`
-      <section class="card properties">
-        <h2>${text("properties")}</h2>
+      <flow-frame .heading=${text("properties")} ?narrow=${context.narrow}>
         <flow-properties
           .hass=${hass}
           .properties=${draft.properties}
           @properties=${changed}
         ></flow-properties>
         ${session.deleting ? sure(context) : draft.flow_id ? button(context) : nothing}
-      </section>
+      </flow-frame>
     `;
   },
 };

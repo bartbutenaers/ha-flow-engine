@@ -6,6 +6,7 @@ import { keyed } from "lit/directives/keyed.js";
 import type { Card } from "../../cards/card.ts";
 import { kindOf } from "../../nodes/index.ts";
 import type { Settings } from "../../types.ts";
+import "../../ui/flow-frame.ts";
 import type { EditContext } from "../context.ts";
 import "../flow-fields.ts";
 import "../flow-settings.ts";
@@ -22,34 +23,41 @@ export const settings: Card<EditContext> = {
 };
 
 function editorOf(context: EditContext, id: string) {
-  const { hass, narrow, draft } = context;
+  const { hass, narrow, draft, select, text } = context;
   const node = draft.nodes[id]!;
   const { editor } = kindOf(node);
+  const close = () => select([]);
   const change = (event: CustomEvent<Settings[]>) =>
     setNode(context, id, event.detail);
-  if (typeof editor === "function") {
-    return html`
-      <section class="card">
-        <h2 class="heading">${titleOf(hass, node)}</h2>
-        <p class="hint subheading">${subtitleOf(hass, node)}</p>
-        <flow-fields
-          .hass=${hass}
-          .config=${node.config}
-          .fields=${editor(node.config)}
-          @configs=${change}
-        ></flow-fields>
-      </section>
-    `;
-  }
   return html`
-    <flow-settings
-      .hass=${hass}
-      .kind=${editor}
-      .config=${node.config}
-      .narrow=${narrow}
+    <flow-frame
+      chosen
+      ?narrow=${narrow}
       .heading=${titleOf(hass, node)}
       .subheading=${subtitleOf(hass, node)}
-      @configs=${change}
-    ></flow-settings>
+      .close=${text("close")}
+      @closed=${close}
+    >
+      ${
+        typeof editor === "function"
+          ? html`
+              <flow-fields
+                .hass=${hass}
+                .config=${node.config}
+                .fields=${editor(node.config)}
+                @configs=${change}
+              ></flow-fields>
+            `
+          : html`
+              <flow-settings
+                .hass=${hass}
+                .kind=${editor}
+                .config=${node.config}
+                .narrow=${narrow}
+                @configs=${change}
+              ></flow-settings>
+            `
+      }
+    </flow-frame>
   `;
 }

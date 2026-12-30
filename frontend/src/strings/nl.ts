@@ -122,6 +122,7 @@ export const nl: typeof en = {
   yaml_copied: "Gekopieerd",
   yaml_not_copied: "Geselecteerd. Kopieer met het toetsenbord.",
   close: "Sluiten",
+  resize: "Sleep om de breedte te wijzigen",
   cancel: "Annuleren",
   edit_title: "{name} bewerken",
   edit_busy: "Deze flow is bezig. Opslaan stopt dat.",

@@ -33,20 +33,22 @@ interface Panel extends Element {
 
 /**
  * Home Assistant shows a list with one row here, to open and to drag. There is only one
- * node, so make it look like the sidebar of the automation editor: with a title, and
- * without what is only for lists. When this stops working after an update, people see the
- * row again, and everything still works.
+ * node, and `flow-frame.ts` around it has the title. So only keep the settings and the
+ * menu, and put the menu in the top corner of that frame, outside of what scrolls. When
+ * this stops working after an update, people see the row again, and everything still works.
  */
 const LIST_STYLE = ".buttons, .handle { display: none !important; }";
 const ROW_STYLE = `
-  [slot="leading-icon"], [slot="header"]:not(.heading) { display: none !important; }
-  ha-expansion-panel { --expansion-panel-summary-padding: 8px 4px 8px 16px !important; }
-  /* Home Assistant forgets this for triggers, so the fields touch the edge. */
-  ha-automation-trigger-editor { display: block; padding: 4px 16px 16px; }
-  .heading { line-height: 1.4; }
-  .heading strong { display: block; font-size: 20px; font-weight: 500; line-height: 1.2; }
-  .heading span { font-size: 14px; font-weight: 400; color: var(--secondary-text-color); }
+  [slot="leading-icon"], [slot="header"] { display: none !important; }
+  ha-card { position: static !important; border: none !important;
+    border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+  ha-expansion-panel { position: static !important;
+    --expansion-panel-summary-padding: 0 !important; }
 `;
+const PANEL_STYLE =
+  ".top { position: absolute; z-index: 1; top: 10px; right: 8px; }";
+/** The frame keeps the settings away from the edge already. */
+const EDITOR_STYLE = ".card-content.card { padding: 0 !important; }";
 
 function addStyle(element: Element, rules: string): void {
   const style = document.createElement("style");
@@ -61,27 +63,12 @@ export class FlowSettings extends LitElement {
   /** Nothing means: only show the button to add one. */
   @property({ attribute: false }) config?: Settings;
   @property({ type: Boolean }) narrow = false;
-  /** Above the settings, see `title.ts`. */
-  @property() heading = "";
-  @property() subheading = "";
 
   @state() private _missing = false;
   @query("ha-selector") private _selector?: Element | null;
   private _value: Settings[] = [];
-  /** The row that looks like a sidebar now. Home Assistant can replace it by a new one. */
+  /** The row that has our styles now. Home Assistant can replace it by a new one. */
   private _row?: Element;
-  /** Our title in that row. */
-  private _title = document.createElement("div");
-
-  constructor() {
-    super();
-    this._title.className = "heading";
-    this._title.slot = "header";
-    this._title.append(
-      document.createElement("strong"),
-      document.createElement("span")
-    );
-  }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("config")) this._value = this.config ? [this.config] : [];
@@ -94,9 +81,6 @@ export class FlowSettings extends LitElement {
   }
 
   protected override updated(changed: PropertyValues<this>): void {
-    const [title, below] = this._title.children;
-    title!.textContent = this.heading;
-    below!.textContent = this.subheading;
     // Another type in the same node gets a new row. Home Assistant draws it after us.
     if (this._row && changed.has("config")) {
       setTimeout(() => void this._prepare(), 50);
@@ -116,7 +100,7 @@ export class FlowSettings extends LitElement {
     return undefined;
   }
 
-  /** Open the settings, and make the row look like a sidebar. */
+  /** Open the settings, and leave out what is only for lists. */
   private async _prepare(): Promise<void> {
     if (!this.config) return;
     const part = `ha-automation-${this.kind}-row`;
@@ -135,7 +119,9 @@ export class FlowSettings extends LitElement {
     const panel = row.shadowRoot?.querySelector<Panel>("ha-expansion-panel");
     if (!panel) return;
     addStyle(row, ROW_STYLE);
-    panel.append(this._title);
+    addStyle(panel, PANEL_STYLE);
+    const editor = panel.querySelector(`ha-automation-${this.kind}-editor`);
+    if (editor) addStyle(editor, EDITOR_STYLE);
     // The settings are always open, so there is no arrow to close them.
     panel.noCollapse = true;
   }

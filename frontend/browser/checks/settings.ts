@@ -7,7 +7,8 @@ export const settings: Check = {
   screen: { ...WIDE, language: "nl" },
   async run({ open, button, node, page, picture }) {
     const aside = page.locator("flow-cards flow-settings");
-    const title = aside.locator(".heading strong");
+    const frame = page.locator("flow-frame");
+    const title = frame.locator("h2");
     await open("purpose");
     await button("edit").click();
     for (const [id, name] of [
@@ -33,6 +34,37 @@ export const settings: Check = {
       assert.ok((await aside.boundingBox())!.height > 150);
       /* eslint-enable no-await-in-loop */
     }
+    // The panel has the full height, and the title and menu stay when it scrolls.
+    const box = (await frame.boundingBox())!;
+    assert.ok(box.y < 80 && box.y + box.height > WIDE.height - 20);
+    await aside.getByText("Aanvullende opties").click();
+    await page.waitForTimeout(500);
+    await page.setViewportSize({ ...WIDE, height: 480 });
+    await aside.getByText("Entiteiten").hover();
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(300);
+    await picture("settings-scrolled");
+    const menu = aside.locator("ha-dropdown ha-icon-button").first();
+    const at = (await menu.boundingBox())!;
+    assert.ok(at.y > box.y && at.y < box.y + 30, `the menu is at ${at.y}`);
+    assert.ok(at.x + at.width > box.x + box.width - 20);
+
+    assert.ok((await aside.boundingBox())!.y < box.y, "nothing was scrolled");
+    await page.setViewportSize(WIDE);
+
+    // The edge can be moved, and that is remembered.
+    const edge = (await page.locator("flow-resize").boundingBox())!;
+    await page.mouse.move(edge.x + 12, edge.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + 12 - 100, edge.y + 200, { steps: 4 });
+    await picture("settings-resize");
+    await page.mouse.up();
+    const wider = (await frame.boundingBox())!.width;
+    assert.ok(Math.abs(wider - box.width - 100) < 3, `${wider} wide`);
+    await page.locator("flow-resize").dblclick();
+    await page.waitForTimeout(200);
+    assert.equal((await frame.boundingBox())!.width, box.width);
+
     // The menu of Home Assistant is still there.
     await aside.locator("ha-dropdown ha-icon-button").first().click();
     await page.waitForTimeout(500);
@@ -56,5 +88,10 @@ export const settings: Check = {
     await picture("settings-replaced");
     assert.equal(await aside.locator(".handle:visible").count(), 0);
     assert.ok((await aside.boundingBox())!.height > 150);
+
+    // The cross closes it, and shows the settings of the flow.
+    await frame.locator("header .round").first().click();
+    await title.getByText("Flow").waitFor();
+    await picture("settings-flow");
   },
 };
