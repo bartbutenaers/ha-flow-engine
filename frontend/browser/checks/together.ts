@@ -24,7 +24,9 @@ export const together: Check = {
 
     // A node shows what it is set to do.
     await page.locator('button.node[data-id="garage/wait"]').click();
-    await page.locator("flow-details h2", { hasText: "Wait" }).waitFor();
+    await page.locator("flow-frame h2", { hasText: "Wait" }).waitFor();
+    await picture("together-node");
+    await button("close").click();
 
     // The switch works from here. The box itself is hidden behind what people see.
     const flowSwitch = title("switch", "Evening");

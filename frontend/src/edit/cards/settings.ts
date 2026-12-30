@@ -11,7 +11,7 @@ import type { EditContext } from "../context.ts";
 import "../flow-fields.ts";
 import "../flow-settings.ts";
 import { setNode } from "../nodes.ts";
-import { subtitleOf, titleOf } from "../title.ts";
+import { subtitleOf, titleOf } from "../../title.ts";
 
 export const settings: Card<EditContext> = {
   shows: ({ selected }) => selected.length === 1,

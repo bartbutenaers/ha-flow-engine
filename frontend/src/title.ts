@@ -5,12 +5,12 @@
  * "Turn on light". The node itself has the name that somebody gave it.
  */
 
-import { kindOf } from "../nodes/index.ts";
-import { text } from "../strings/index.ts";
-import type { FlowNode, Hass } from "../types.ts";
-import { purposeName } from "../values/purpose.ts";
-import { serviceName } from "../values/service.ts";
-import type { Dialog } from "./dialogs.ts";
+import { kindOf } from "./nodes/index.ts";
+import { text } from "./strings/index.ts";
+import type { FlowNode, Hass } from "./types.ts";
+import { purposeName } from "./values/purpose.ts";
+import { serviceName } from "./values/service.ts";
+import type { Dialog } from "./edit/dialogs.ts";
 
 export function titleOf(hass: Hass, node: FlowNode): string {
   const { config } = node;

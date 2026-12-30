@@ -169,7 +169,15 @@ export const asideStyles = css`
   }
   section {
     flex: none;
+  }
+  section.card {
     padding: 12px 16px;
+  }
+  /* Below something else in the same panel. */
+  section.next {
+    margin: 16px -16px 0;
+    padding: 16px 16px 0;
+    border-top: 1px solid var(--line);
   }
   h2 {
     margin: 0 0 4px;

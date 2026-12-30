@@ -1,16 +1,10 @@
-/** What the chosen node is set to do, and what happened there. */
+/** What the chosen node is set to do, and what happened there. Its name is above this. */
 
 import { html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
-import {
-  describeNode,
-  explainNode,
-  explainStep,
-  nodeTitle,
-} from "../explain.ts";
+import { describeNode, explainNode, explainStep } from "../explain.ts";
 import { clock } from "../format.ts";
-import { kindOf } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { FlowNode, Hass, Run } from "../types.ts";
 import { asideStyles, buttonStyles, styles } from "../ui/styles.ts";
@@ -29,6 +23,7 @@ export class FlowDetails extends LitElement {
 
   protected override render() {
     const { nodeId: id, node, run } = this;
+    const line = describeNode(this.hass, node);
     const steps = run?.steps.filter((step) => step.node === id) ?? [];
     const visits = run?.visits[id] ?? 0;
     // Home Assistant puts every detail under a path, such as `conditions/0`. What is
@@ -40,12 +35,8 @@ export class FlowDetails extends LitElement {
       ])
     );
     return html`
-      <section class="card">
-        <h2>${nodeTitle(id, node)}</h2>
-        <p class="hint">
-          ${this._text(kindOf(node).label)}${node.enabled ? "" : ` · ${this._text("disabled")}`}
-          ${describeNode(this.hass, node) ? html`· ${describeNode(this.hass, node)}` : nothing}
-        </p>
+      <section>
+        ${line ? html`<p class="hint">${line}</p>` : nothing}
         ${run ? html`<p class="happened">${explainNode(this.hass, id, node, run)}</p>` : nothing}
         ${
           visits > 1

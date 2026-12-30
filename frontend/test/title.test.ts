@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { subtitleOf, titleOf } from "../src/edit/title.ts";
+import { subtitleOf, titleOf } from "../src/title.ts";
 import { kindFor } from "../src/nodes/index.ts";
 import type { Hass, Settings } from "../src/types.ts";
 

@@ -18,7 +18,10 @@ export class FlowRuns extends LitElement {
   @property({ attribute: false }) flow!: Flow;
   @property({ attribute: false }) runs: Run[] = [];
   @property({ attribute: false }) chosen?: Run;
-  /** If a node is chosen. If not, there is a hint that people can do that. */
+  /**
+   * If a node is chosen. Then this is below what is about that node, with a title of its
+   * own. If not, there is a hint that people can choose one.
+   */
   @property({ type: Boolean }) picked = false;
 
   /** The trigger that Start uses, when the flow has several. */
@@ -63,7 +66,7 @@ export class FlowRuns extends LitElement {
     const current = this.hass.states[flow.entity_id]?.state;
     const starts = this._starts;
     return html`
-      <section class="card">
+      <section class=${this.picked ? "next" : ""}>
         <div class="start">
           ${
             starts.length > 1
@@ -91,7 +94,7 @@ export class FlowRuns extends LitElement {
             ${icon(mdiPlay)} ${this._text("start")}
           </button>
         </div>
-        <h2>${this._text("runs")}</h2>
+        ${this.picked ? html`<h2>${this._text("runs")}</h2>` : nothing}
         ${
           this.runs.length
             ? html`

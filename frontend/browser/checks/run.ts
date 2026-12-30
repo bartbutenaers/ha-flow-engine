@@ -14,5 +14,29 @@ export const run: Check = {
     assert.equal(await page.locator(".link:not(.taken)").count(), 0);
     await button("zoom_fit").click();
     await picture("run");
+
+    // One panel over the full height, as while editing: the runs, or a node with the runs
+    // below it.
+    const frame = page.locator("flow-frame");
+    const title = frame.locator("h2").first();
+    const box = (await frame.boundingBox())!;
+    assert.ok(box.y < 80 && box.y + box.height > WIDE.height - 20);
+    assert.equal(await title.innerText(), "Last runs");
+    await node("failing").click();
+    await page.waitForTimeout(300);
+    await picture("run-node");
+    assert.equal(await title.innerText(), "Failing");
+    assert.match(
+      await frame.locator("flow-details section").innerText(),
+      /Failed/
+    );
+    assert.equal(await frame.locator(".run").count(), 1);
+    await button("close").click();
+    assert.equal(await title.innerText(), "Last runs");
+
+    // The drawing does not jump when somebody begins to edit.
+    await button("edit").click();
+    await button("save").waitFor();
+    assert.deepEqual(await frame.boundingBox(), box);
   },
 };

@@ -43,12 +43,18 @@ export class FlowResize extends LitElement {
       if (!by) return;
       event.preventDefault();
       event.stopPropagation();
-      this._tell(this.parentElement!.offsetWidth + by);
+      this._tell(this._side.offsetWidth + by);
     });
   }
 
+  /** The sidebar that this is the edge of. */
+  private get _side(): HTMLElement {
+    return (this.getRootNode() as ShadowRoot).host as HTMLElement;
+  }
+
+  /** Where the sidebar itself ends. There is some room next to it. */
   private get _right(): number {
-    return this.parentElement!.getBoundingClientRect().right;
+    return this._side.getBoundingClientRect().right;
   }
 
   /** Nothing means the usual width. */

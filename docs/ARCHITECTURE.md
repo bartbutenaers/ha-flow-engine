@@ -142,6 +142,8 @@ In those texts, put a value between double quotes: `hassfest` refuses single one
   Assistant frontend, because those are not made for use from outside and load at
   different moments. In the frontend itself they would replace the own switch and
   buttons.
+- `ui/flow-side.ts` is the sidebar of every page with a drawing, and `ui/flow-frame.ts` the panel
+  in it. They copy how the sidebar of the automation editor looks and feels.
 - `layout/` puts the nodes in layers, without a library. `explain.ts` and `nodes/` turn a
   step into a sentence. They know nothing about the screen, so they are tested without a browser.
 - `layout/arrange.ts` gives every node the average place of its neighbors, and after that

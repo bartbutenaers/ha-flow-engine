@@ -14,8 +14,12 @@ import type { Draw } from "../canvas/flow-canvas.ts";
 import { NODE } from "../canvas/viewport.ts";
 import { apart, drawTogether, mergeFlows } from "../layout/together.ts";
 import type { Frame } from "../layout/index.ts";
+import { nodeTitle } from "../explain.ts";
 import { text, type TextKey } from "../strings/index.ts";
+import { subtitleOf } from "../title.ts";
 import type { Flow, Hass } from "../types.ts";
+import "../ui/flow-frame.ts";
+import "../ui/flow-side.ts";
 import { icon } from "../ui/icons.ts";
 import { navigate } from "../ui/navigate.ts";
 import { asideStyles, styles } from "../ui/styles.ts";
@@ -134,21 +138,35 @@ export class FlowTogether extends LitElement {
           .narrow=${this.narrow}
           @node-selected=${this._nodeSelected}
         ></flow-canvas>
-        <aside>${this._details()} ${this._picker()}</aside>
+        <flow-side .language=${this.hass.language} .narrow=${this.narrow}>
+          ${this._node ? this._details(this._node) : this._picker()}
+        </flow-side>
       </main>
     `;
   }
 
-  private _details() {
-    if (!this._node) return nothing;
-    const { flow: flowId, node: id } = apart(this._node);
-    const flow = this._shown.find((one) => one.flow_id === flowId);
+  private _unselect(): void {
+    this._node = undefined;
+  }
+
+  private _details(chosen: string) {
+    const { flow: flowId, node: id } = apart(chosen);
+    const node = this._shown.find((one) => one.flow_id === flowId)!.nodes[id]!;
     return html`
-      <flow-details
-        .hass=${this.hass}
-        .nodeId=${id}
-        .node=${flow!.nodes[id]}
-      ></flow-details>
+      <flow-frame
+        chosen
+        .narrow=${this.narrow}
+        .heading=${nodeTitle(id, node)}
+        .subheading=${subtitleOf(this.hass, node)}
+        .close=${this._text("close")}
+        @closed=${this._unselect}
+      >
+        <flow-details
+          .hass=${this.hass}
+          .nodeId=${id}
+          .node=${node}
+        ></flow-details>
+      </flow-frame>
     `;
   }
 
@@ -160,8 +178,7 @@ export class FlowTogether extends LitElement {
       alias.toLowerCase().includes(wanted)
     );
     return html`
-      <section class="card">
-        <h2>${this._text("together_add")}</h2>
+      <flow-frame .narrow=${this.narrow} .heading=${this._text("together_add")}>
         ${
           others.length
             ? html`
@@ -181,7 +198,7 @@ export class FlowTogether extends LitElement {
             ? html`<p class="hint">${this._text("together_nothing")}</p>`
             : nothing
         }
-      </section>
+      </flow-frame>
     `;
   }
 
@@ -233,29 +250,12 @@ export class FlowTogether extends LitElement {
         flex: 1;
         min-width: 0;
       }
-      aside {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        width: 340px;
-        padding: 12px;
-        overflow-y: auto;
-        border-left: 1px solid var(--line);
-        background: var(--primary-background-color, #fafafa);
-      }
       :host([narrow]) main {
         flex-direction: column;
       }
       :host([narrow]) flow-canvas {
         flex: 3;
         min-height: 0;
-      }
-      :host([narrow]) aside {
-        flex: 2;
-        width: auto;
-        min-height: 0;
-        border-top: 1px solid var(--line);
-        border-left: none;
       }
       input {
         width: 100%;

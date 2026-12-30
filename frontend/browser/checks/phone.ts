@@ -16,6 +16,11 @@ export const phone: Check = {
     const wide = await page.evaluate(() => document.body.scrollWidth);
     assert.ok(wide <= PHONE.width, `${wide} pixels wide`);
 
+    await node("wait").tap();
+    await page.waitForTimeout(300);
+    await picture("phone-view");
+    await button("close").tap();
+
     const before = await page.locator(".link").count();
     await button("edit").tap();
     await button("zoom_fit").tap();
