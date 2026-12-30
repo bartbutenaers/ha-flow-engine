@@ -6,7 +6,6 @@ import "../flow-details.ts";
 
 /** What happened at the chosen node. */
 export const details: Card<ViewContext> = {
-  node: true,
   shows: ({ node }) => node !== undefined,
   render: ({ hass, flow, runs, node }) => html`
     <flow-details

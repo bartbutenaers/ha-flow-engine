@@ -11,7 +11,6 @@ export const en = {
   problem: "{name} is not loaded",
   back: "Back to all flows",
   gone: "This flow does not exist (anymore).",
-  close: "Close",
   open_together: "Open together",
   tick: "Choose {name} to open together",
   add_other: "Show together with other flows",
