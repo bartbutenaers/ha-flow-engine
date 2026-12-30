@@ -13,6 +13,7 @@ import type {
   Settings,
   Step,
 } from "../types.ts";
+import type { Values } from "../values/value.ts";
 
 /** A setting of our own, for a node that Home Assistant has no editor for. */
 export interface Field {
@@ -46,6 +47,11 @@ export interface NodeKind {
 
   /** What it is set to do, in a few words. */
   describe(hass: Hass, config: Settings): string;
+  /**
+   * What people can click on the drawing while editing, the most important first.
+   * Without this, or with no values, the node shows the words of `describe`.
+   */
+  values?(hass: Hass, config: Settings): Values;
   /**
    * Say what happened in a run. Only what is special for this type, see `explain.ts`
    * for the rest.

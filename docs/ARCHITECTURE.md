@@ -41,6 +41,7 @@ The source of the panel is in `frontend/src` at the top:
 |---|---|
 | `nodes/` | One file per type of node: icon, connections, sentences, and how to edit it |
 | `actions/` | What a button with a shortcut is, and the row that shows them |
+| `values/` | What can be clicked on a node: reading, showing and changing one setting |
 | `cards/` | What a block next to the drawing is, and the column that shows them |
 | `pages/` | The list, one flow, and adding an automation |
 | `canvas/` | The drawing, with moving, zooming and connecting |
@@ -97,7 +98,8 @@ page never gets it.
 **A type of node:**
 
 1. A class in `custom_components/flow/nodes/`, and a line in `KINDS` there.
-2. An object in `frontend/src/nodes/`, and a line in `KINDS` there. Its name goes in
+2. An object in `frontend/src/nodes/`, and a line in `KINDS` there. With `values` it has
+   settings to click on the node itself. Its name goes in
    `NodeType` in `types.ts`, and its label in `strings/`.
 3. Examples in `tests/node_types.json`. Both sides are tested with it, and a type without
    an example fails.
@@ -176,6 +178,14 @@ stops working after an update, people can still do it by hand.
 Home Assistant only opens its dialog to add something from a button in its own editor. So
 `flow-adder.ts` has those buttons where nobody sees them, and + in our toolbar presses them.
 When an update takes that button away, + says so, and only our own types can be added.
+
+While editing, a node shows its most important settings as buttons. A click opens a small
+window (`canvas/flow-value.ts`) with only that setting, in a field of Home Assistant. Which
+ones there are is up to the type of node, with `values` in its file, and for triggers and
+conditions also in `nodes/keyword-values.ts`. For actions they come from the description that
+Home Assistant has of every action. A node keeps its size, so it shows two of them and how
+many more there are. A phone does not have these buttons, because they would be too small.
+The sidebar always has all settings.
 
 A new flow is an empty draft without an id. `flow/create` gives it one, made from its
 name. After that the id never changes, also not with the name. `flow/delete` removes a

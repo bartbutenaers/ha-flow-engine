@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { kindFor } from "../src/nodes/index.ts";
+import type { Hass, Settings } from "../src/types.ts";
+import { read, write } from "../src/values/value.ts";
+
+const hass = {
+  language: "en",
+  states: {
+    "light.hall": { attributes: { friendly_name: "Hall" } },
+    "light.desk": { attributes: { friendly_name: "Desk" } },
+  },
+  areas: { kitchen: { name: "Kitchen" } },
+  services: {
+    light: {
+      turn_on: {
+        name: "Turn on",
+        target: { entity: [{ domain: ["light"] }] },
+        fields: {
+          transition: { selector: { number: { unit_of_measurement: "s" } } },
+          advanced: {
+            fields: { flash: { name: "Flash", selector: { boolean: {} } } },
+          },
+        },
+      },
+    },
+  },
+} as unknown as Hass;
+
+const valuesOf = (config: Settings) =>
+  kindFor(config).values?.(hass, config) ?? { values: [] };
+const shown = (config: Settings) =>
+  valuesOf(config).values.map((value) => value.shown);
+/** Change one value, as in the small window. */
+const change = (config: Settings, name: string, value: unknown) =>
+  valuesOf(config)
+    .values.find((item) => item.name === name)!
+    .change(value);
+
+test("a setting is changed inside others, and nothing else is", () => {
+  const config = { a: 1, data: { x: 1, y: { z: 2 } }, b: 2 };
+  const next = write(config, ["data", "y", "z"], 3);
+  assert.equal(read(next, ["data", "y", "z"]), 3);
+  assert.deepEqual(Object.keys(next), ["a", "data", "b"]);
+  assert.equal(read(config, ["data", "y", "z"]), 2);
+  // What is empty is left out, and false and zero are not empty.
+  assert.deepEqual(write(config, ["data", "y", "z"], undefined), {
+    a: 1,
+    data: { x: 1 },
+    b: 2,
+  });
+  assert.deepEqual(write({ a: 1 }, ["a"], 0), { a: 0 });
+  assert.deepEqual(write({ a: 1 }, ["a"], false), { a: false });
+});
+
+test("an action reads as a sentence, with the fields of Home Assistant", () => {
+  const config = {
+    action: "light.turn_on",
+    target: { entity_id: "light.hall", area_id: ["kitchen"] },
+    data: { transition: 2, flash: true, new_field: "x" },
+  };
+  const { lead, values } = valuesOf(config);
+  assert.equal(lead, "Turn on");
+  assert.deepEqual(shown(config), ["Hall, Kitchen", "2 s", "yes", "x"]);
+  assert.deepEqual(
+    values.map(({ label }) => label),
+    ["Target", "Transition", "Flash", "New field"]
+  );
+  assert.deepEqual(values[3]!.selector, { text: {} });
+  assert.deepEqual(change(config, "data.transition", 5), {
+    ...config,
+    data: { ...config.data, transition: 5 },
+  });
+  // Nothing was chosen yet, so there is an empty place to click.
+  assert.deepEqual(shown({ action: "light.turn_on" }), [""]);
+  assert.equal(valuesOf({ action: "script.unknown" }).lead, "script.unknown");
+});
+
+test("one entity stays a plain word, and more are a list", () => {
+  const config = { trigger: "state", entity_id: "light.hall", to: "on" };
+  assert.deepEqual(change(config, "entity_id", ["light.desk"]), {
+    ...config,
+    entity_id: "light.desk",
+  });
+  const both = ["light.hall", "light.desk"];
+  assert.deepEqual(change(config, "entity_id", both)["entity_id"], both);
+});
+
+test("triggers and conditions show what they look at", () => {
+  assert.deepEqual(
+    shown({
+      condition: "numeric_state",
+      entity_id: "light.hall",
+      above: 0,
+      below: 5,
+      for: 60,
+    }),
+    ["Hall", "above 0", "below 5", "for 1 min"]
+  );
+  assert.deepEqual(shown({ trigger: "time", at: "22:00:00" }), ["at 22:00"]);
+  assert.deepEqual(shown({ trigger: "time", at: "input_datetime.x" }), []);
+  assert.deepEqual(shown({ trigger: "sun", event: "sunset" }), ["Sunset"]);
+  assert.deepEqual(
+    shown({
+      trigger: "light.turned_on",
+      target: { entity_id: "light.hall" },
+      options: { for: { minutes: 2 } },
+    }),
+    ["Hall", "for 2 min"]
+  );
+  assert.deepEqual(shown({ condition: "or", conditions: [] }), []);
+  // Every object has this one.
+  assert.deepEqual(shown({ trigger: "constructor" }), []);
+});
+
+test("a value that is made empty does not turn the node into another type", () => {
+  for (const [config, name] of [
+    [{ delay: 5 }, "delay"],
+    [{ stop: "Done" }, "stop"],
+    [{ repeat: { count: 2 } }, "repeat.count"],
+  ] as const) {
+    const next = change(config, name, undefined);
+    assert.equal(kindFor(next).type, kindFor(config).type);
+  }
+});
+
+test("a template gets the field for templates", () => {
+  const [value] = valuesOf({ delay: "{{ 1 + 1 }}" }).values;
+  assert.deepEqual(value!.selector, { template: {} });
+  assert.equal(value!.shown, "{{ … }}");
+});

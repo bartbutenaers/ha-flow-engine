@@ -16,6 +16,8 @@ interface Card {
   place: Point;
   run?: Run | undefined;
   selected: boolean;
+  /** There are values on top of the node, see `pills.ts`. They replace the words. */
+  pills: boolean;
   /**
    * Somebody is making a connection, and it cannot end here. The node is shown faint.
    */
@@ -26,7 +28,7 @@ interface Card {
 
 export function nodeCard(
   hass: Hass,
-  { id, node, place, run, selected, refused, click, focus }: Card
+  { id, node, place, run, selected, pills, refused, click, focus }: Card
 ) {
   const kind = kindOf(node);
   const visits = run?.visits[id] ?? 0;
@@ -43,6 +45,7 @@ export function nodeCard(
         unreached: Boolean(run) && !visits,
         disabled: !node.enabled,
         selected,
+        filled: pills,
         refused,
       })}
       data-id=${id}
@@ -57,9 +60,13 @@ export function nodeCard(
       >
       <span class="words">
         <span class="title">${nodeTitle(id, node)}</span>
-        <span class="line">
-          ${!run && !node.enabled ? text(hass.language, "disabled") : line}
-        </span>
+        ${
+          pills
+            ? nothing
+            : html`<span class="line">
+                ${!run && !node.enabled ? text(hass.language, "disabled") : line}
+              </span>`
+        }
       </span>
       ${
         outcome

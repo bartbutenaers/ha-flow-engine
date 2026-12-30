@@ -3,6 +3,7 @@ import { mdiRepeat } from "@mdi/js";
 import { isObject, list } from "../format.ts";
 import { text } from "../strings/index.ts";
 import type { Settings } from "../types.ts";
+import { valueAt } from "../values/value.ts";
 import type { NodeKind } from "./kind.ts";
 
 const timesOf = (config: Settings): Settings =>
@@ -63,6 +64,20 @@ export const repeat: NodeKind = {
         }),
       },
     ];
+  },
+
+  values(hass, config) {
+    const { count } = timesOf(config);
+    if (typeof count !== "number") return { values: [] };
+    const value = valueAt(config, ["repeat", "count"], {
+      label: text(hass.language, "repeat_times"),
+      shown: text(hass.language, "repeat_count", { count: String(count) }),
+      selector: { number: { min: 0, mode: "box" } },
+    });
+    // Without a number it counts the rounds, and still is a loop.
+    const change = (next: unknown) =>
+      next === undefined ? { ...config, repeat: null } : value.change(next);
+    return { values: [{ ...value, change }] };
   },
 
   describe(hass, config) {

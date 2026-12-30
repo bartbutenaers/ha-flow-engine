@@ -2,6 +2,7 @@ import { mdiTimerSand } from "@mdi/js";
 
 import { clock, delaySeconds, duration, secondsBetween } from "../format.ts";
 import { text } from "../strings/index.ts";
+import { durationAt } from "../values/common.ts";
 import { action, explainStep } from "./action.ts";
 import type { NodeKind } from "./kind.ts";
 
@@ -27,6 +28,21 @@ export const wait: NodeKind = {
     const seconds = delaySeconds(config["delay"]);
     const length = seconds === undefined ? "…" : duration(hass, seconds);
     return text(hass.language, "wait", { duration: length });
+  },
+  values(hass, config) {
+    if ("delay" in config) {
+      const delay = durationAt(hass, config, ["delay"], "value_duration");
+      // Without a delay this would not be a wait anymore.
+      const change = (next: unknown) => ({ ...config, delay: next ?? 0 });
+      return { values: [{ ...delay, change }] };
+    }
+    const late = "timeout" in config;
+    return {
+      lead: text(hass.language, "wait_event"),
+      values: late
+        ? [durationAt(hass, config, ["timeout"], "value_timeout")]
+        : [],
+    };
   },
   explain(hass, _node, step) {
     if (step.outcome === "no") return text(hass.language, "too_late");

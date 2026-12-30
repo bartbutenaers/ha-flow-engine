@@ -123,8 +123,33 @@ export interface EntityState {
   last_updated: string;
 }
 
+/** One field of an action, as Home Assistant describes it. */
+export interface ServiceField {
+  name?: string;
+  selector?: Settings;
+  /** A group with more fields inside. */
+  fields?: Record<string, ServiceField>;
+}
+
 export interface Hass {
   states: Record<string, EntityState | undefined>;
+  /** All actions, by domain and name. */
+  services?: Record<
+    string,
+    Record<
+      string,
+      {
+        name?: string;
+        fields?: Record<string, ServiceField>;
+        target?: Settings | null;
+      }
+    >
+  >;
+  areas?: Record<string, { name: string }>;
+  devices?: Record<
+    string,
+    { name: string | null; name_by_user: string | null }
+  >;
   language: string;
   /** A switch of Home Assistant, see `ui/debug.ts`. */
   debugConnection?: boolean;

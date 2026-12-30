@@ -3,6 +3,7 @@ import { mdiHelp } from "@mdi/js";
 import { errorText, isObject, limits, list, stateText } from "../format.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Step, StepDetail } from "../types.ts";
+import { keywordValues } from "./keyword-values.ts";
 import { describeKeyword } from "./keywords.ts";
 import type { NodeKind } from "./kind.ts";
 
@@ -32,6 +33,9 @@ export const condition: NodeKind = {
   editor: "condition",
   describe: (hass, config) =>
     describeKeyword(hass, String(keywordOf(config)), config),
+  values: (hass, config) => ({
+    values: keywordValues(hass, String(keywordOf(config)), config),
+  }),
 
   explain(hass, node, step) {
     const say = (key: TextKey, values = {}) => text(hass.language, key, values);

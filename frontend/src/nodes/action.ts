@@ -3,7 +3,9 @@ import { mdiPlay } from "@mdi/js";
 import { clock, isObject } from "../format.ts";
 import { text } from "../strings/index.ts";
 import type { Hass, Step } from "../types.ts";
+import { serviceValues } from "../values/service.ts";
 import { names } from "./keywords.ts";
+import { isTemplate } from "../values/value.ts";
 import type { NodeKind } from "./kind.ts";
 
 /**
@@ -52,6 +54,12 @@ export const action: NodeKind = {
       return [name, names(hass, target)].filter(Boolean).join(" · ");
     }
     return Object.keys(config).find((key) => !COMMON.includes(key)) ?? "";
+  },
+  values(hass, config) {
+    const name = config["action"] ?? config["service"];
+    return typeof name === "string" && !isTemplate(name)
+      ? serviceValues(hass, config, name)
+      : { values: [] };
   },
   explain: (hass, _node, step) => explainStep(hass, step),
 };

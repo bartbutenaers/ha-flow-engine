@@ -139,6 +139,61 @@ export const canvasStyles = css`
     font-size: 12px;
     line-height: 1.35;
   }
+  .filled .words {
+    align-self: flex-start;
+  }
+  /* On top of a node, where its words would be. Only the values can be clicked, and the
+     rest goes to the node below. */
+  .pills {
+    position: absolute;
+    width: ${NODE.width}px;
+    height: ${NODE.height}px;
+    padding: 31px 10px 0 59px;
+    font-size: 12px;
+    line-height: 18px;
+    pointer-events: none;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+  }
+  .lead {
+    flex: 0 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--quiet);
+  }
+  .pill {
+    flex: 0 1 auto;
+    min-width: 32px;
+    padding: 0 7px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--busy) 16%, transparent);
+    line-height: 18px;
+    pointer-events: auto;
+  }
+  .pill:hover,
+  .pill.open {
+    border-color: var(--busy);
+  }
+  .pill.empty {
+    border: 1px dashed var(--quiet);
+    background: none;
+    color: var(--quiet);
+  }
+  .pill .name {
+    color: var(--quiet);
+  }
+  .connecting .pill {
+    pointer-events: none;
+  }
   :host([editing]:not([narrow])) .node {
     cursor: move;
   }

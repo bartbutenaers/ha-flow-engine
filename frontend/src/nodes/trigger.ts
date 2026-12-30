@@ -2,8 +2,13 @@ import { mdiFlash } from "@mdi/js";
 
 import { clock, entityName, stateText } from "../format.ts";
 import { text } from "../strings/index.ts";
+import type { Settings } from "../types.ts";
+import { keywordValues } from "./keyword-values.ts";
 import { describeKeyword } from "./keywords.ts";
 import type { NodeKind } from "./kind.ts";
+
+const keywordOf = (config: Settings) =>
+  String(config["trigger"] ?? config["platform"]);
 
 export const trigger: NodeKind = {
   type: "trigger",
@@ -16,12 +21,10 @@ export const trigger: NodeKind = {
   editor: "trigger",
   // Several triggers in one node. That is refused, because each has to be a node of its
   // own.
-  describe: (hass, config) =>
-    describeKeyword(
-      hass,
-      String(config["trigger"] ?? config["platform"]),
-      config
-    ),
+  describe: (hass, config) => describeKeyword(hass, keywordOf(config), config),
+  values: (hass, config) => ({
+    values: keywordValues(hass, keywordOf(config), config),
+  }),
 
   explain(hass, _node, step) {
     const time = clock(hass, step.started);

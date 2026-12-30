@@ -17,7 +17,7 @@ import type { EditContext } from "../edit/context.ts";
 import type { Dialog } from "../edit/dialogs.ts";
 import "../edit/flow-adder.ts";
 import type { FlowAdder } from "../edit/flow-adder.ts";
-import { addNodes } from "../edit/nodes.ts";
+import { addNodes, setNode } from "../edit/nodes.ts";
 import { EditSession } from "../edit/session.ts";
 import { text, type TextKey } from "../strings/index.ts";
 import type { Connection, Flow, Hass, Settings } from "../types.ts";
@@ -233,6 +233,14 @@ export class FlowView extends LitElement {
     this._selected = event.detail;
   }
 
+  /** Somebody changed one value on the node itself. */
+  private _nodeChanged({
+    detail,
+  }: CustomEvent<{ id: string; config: Settings }>): void {
+    const context = this._editContext(this._session.draft!);
+    setNode(context, detail.id, [detail.config]);
+  }
+
   private _nodesMoved({ detail }: CustomEvent<Places>): void {
     const { draft } = this._session;
     this._session.change(
@@ -269,6 +277,7 @@ export class FlowView extends LitElement {
             .narrow=${this.narrow}
             @node-selected=${this._nodeSelected}
             @nodes-moved=${this._nodesMoved}
+            @node-changed=${this._nodeChanged}
             @connected=${this._connected}
             @disconnected=${this._disconnected}
           ></flow-canvas>
