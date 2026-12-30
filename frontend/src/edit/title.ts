@@ -44,7 +44,12 @@ export function titleOf(hass: Hass, node: FlowNode): string {
 
 /** Under the title: "Trigger", or "Action · Disabled". */
 export function subtitleOf(hass: Hass, node: FlowNode): string {
-  const say = (key: Parameters<typeof text>[1]) => text(hass.language, key);
-  const { label } = kindOf(node);
-  return node.enabled ? say(label) : `${say(label)} · ${say("disabled")}`;
+  const { editor, label } = kindOf(node);
+  return [
+    // For our own types, such as Repeat, the title says this already.
+    typeof editor === "function" ? "" : text(hass.language, label),
+    node.enabled ? "" : text(hass.language, "disabled"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

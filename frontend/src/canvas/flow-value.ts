@@ -6,7 +6,7 @@
  */
 
 import { css, html, LitElement } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { customElement, property, query } from "lit/decorators.js";
 
 import type { Hass, Settings } from "../types.ts";
 import { styles } from "../ui/styles.ts";
@@ -21,6 +21,8 @@ export class FlowValue extends LitElement {
   @property({ attribute: false }) value!: Value;
   /** The button on the node. The window is under it, or above when there is no room. */
   @property({ attribute: false }) anchor!: HTMLElement;
+
+  @query("ha-selector") private _selector?: HTMLElement | null;
 
   /** The field is loaded later, and can grow, such as when a list gets longer. */
   private _resize = new ResizeObserver(() => this.place());
@@ -42,10 +44,33 @@ export class FlowValue extends LitElement {
   protected override firstUpdated(): void {
     this.showPopover();
     this.place();
+    // Somebody who clicks a text wants to type at once.
+    if ("text" in this.value.selector) void this._focus();
   }
 
   protected override updated(): void {
     this.setAttribute("aria-label", this.value.label);
+  }
+
+  /** Home Assistant loads the field when it is needed, so wait for it. */
+  private async _focus(): Promise<void> {
+    for (let count = 0; count < 20 && this.isConnected; count++) {
+      const field = this._selector?.shadowRoot?.querySelector("#selector");
+      if (field?.shadowRoot?.querySelector("ha-input, ha-textarea")) {
+        this._selector!.focus();
+        return;
+      }
+      // eslint-disable-next-line no-await-in-loop -- it waits for something to appear
+      await new Promise((done) => {
+        setTimeout(done, 50);
+      });
+    }
+  }
+
+  /** Enter means ready, but not in a text that can have more lines. */
+  private _key(event: KeyboardEvent): void {
+    const { text } = this.value.selector as { text?: { multiline?: boolean } };
+    if (event.key === "Enter" && text && !text.multiline) this.hidePopover();
   }
 
   private _toggled = (event: ToggleEvent): void => {
@@ -83,6 +108,7 @@ export class FlowValue extends LitElement {
         .value=${value}
         .required=${false}
         @value-changed=${this._changed}
+        @keydown=${this._key}
       ></ha-selector>
     `;
   }

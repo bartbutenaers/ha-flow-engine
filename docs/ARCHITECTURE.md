@@ -195,6 +195,7 @@ of our own. So are the steps that are no action of an integration, such as an ev
 or a scene, in `nodes/step-values.ts`. What a device can do has a sentence of its integration,
 see `values/device.ts`.
 
+A click on the title of a node opens the same window, to change its name (`values/name.ts`).
 A node keeps its size, so it shows two values and how many more there are. A phone does not
 have these buttons, because they would be too small. The sidebar always has all settings.
 

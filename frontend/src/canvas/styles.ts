@@ -139,7 +139,7 @@ export const canvasStyles = css`
     font-size: 12px;
     line-height: 1.35;
   }
-  .filled .words {
+  .named .words {
     align-self: flex-start;
   }
   /* On top of a node, where its words would be. Only the values can be clicked, and the
@@ -152,6 +152,31 @@ export const canvasStyles = css`
     font-size: 12px;
     line-height: 18px;
     pointer-events: none;
+  }
+  /* On top of the title, which the node itself shows. */
+  .rename {
+    position: absolute;
+    top: 9px;
+    left: 54px;
+    max-width: 170px;
+    height: 21px;
+    padding: 0 5px;
+    overflow: hidden;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: transparent;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 19px;
+    cursor: text;
+    pointer-events: auto;
+  }
+  .rename:hover,
+  .rename.open {
+    border-color: var(--busy);
+    background: color-mix(in srgb, var(--busy) 10%, transparent);
   }
   .row {
     display: flex;
@@ -195,6 +220,7 @@ export const canvasStyles = css`
   .pill .name {
     color: var(--quiet);
   }
+  .connecting .rename,
   .connecting .pill {
     pointer-events: none;
   }

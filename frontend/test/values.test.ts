@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { kindFor } from "../src/nodes/index.ts";
 import type { Hass, Settings } from "../src/types.ts";
 import { learn } from "../src/values/descriptions.ts";
+import { nameValue } from "../src/values/name.ts";
 import { read, write } from "../src/values/value.ts";
 
 const hass = {
@@ -275,4 +276,26 @@ test("a device has the sentence of its integration", () => {
     kindFor(other).describe(named, other),
     "Desk lamp: Press Button 1"
   );
+});
+
+test("a node can get a name, and lose it again", () => {
+  const nodeOf = (config: Settings) => ({
+    type: kindFor(config).type,
+    enabled: true,
+    links: {},
+    config,
+  });
+  const plainName = nameValue(hass, "slow_lamp", nodeOf({ delay: 5 }));
+  assert.equal(plainName.shown, "Slow lamp");
+  assert.equal(plainName.value, "");
+  const named = plainName.change("Pause");
+  assert.deepEqual(Object.entries(named), [
+    ["alias", "Pause"],
+    ["delay", 5],
+  ]);
+  const name = nameValue(hass, "slow_lamp", nodeOf(named));
+  assert.equal(name.shown, "Pause");
+  // What it will be called when the field is empty.
+  assert.deepEqual(name.selector, { text: { placeholder: "Slow lamp" } });
+  assert.deepEqual(name.change(""), { delay: 5 });
 });

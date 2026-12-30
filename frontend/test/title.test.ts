@@ -44,4 +44,5 @@ test("under the title is the type, and if it is switched off", () => {
   const config = { action: "light.turn_on" };
   assert.equal(subtitleOf(hass, nodeOf(config)), "Action");
   assert.match(subtitleOf(hass, nodeOf(config, false)), /^Action · ./);
+  assert.equal(subtitleOf(hass, nodeOf({ wait_for_all: null })), "");
 });

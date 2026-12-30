@@ -30,6 +30,7 @@ import { debug } from "../ui/debug.ts";
 import { icon } from "../ui/icons.ts";
 import { recall, remember } from "../ui/remember.ts";
 import { styles } from "../ui/styles.ts";
+import { nameValue } from "../values/name.ts";
 import type { Value } from "../values/value.ts";
 import type { CanvasContext } from "./actions/context.ts";
 import { CANVAS_ACTIONS } from "./actions/index.ts";
@@ -567,17 +568,17 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     `;
   }
 
-  /** The values of a node that can be clicked. There are none on a phone: too small. */
+  /** The values of a node that can be clicked. */
   private _valuesOf(id: string) {
     const node = this.flow.nodes[id];
-    if (!this.editing || this.narrow || !node?.enabled) return undefined;
+    if (!node?.enabled) return undefined;
     const found = kindOf(node).values?.(this.hass, node.config);
     return found?.values.length ? found : undefined;
   }
 
   private _pills(id: string, place: Point) {
     const found = this._valuesOf(id);
-    if (!found) return nothing;
+    const title = nameValue(this.hass, id, this.flow.nodes[id]!);
     const click = (event: MouseEvent, value: Value) => {
       // With these keys, or at the end of a drag, the click is for the node.
       if (this._dragging || event.shiftKey || event.ctrlKey || event.metaKey) {
@@ -586,10 +587,12 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       }
       event.stopPropagation();
       this._link = undefined;
+      // The settings of the node are often what somebody wants after its name.
+      if (value.name === title.name) this.tell("node-selected", [id]);
       this._open = { id, value, anchor: event.currentTarget as HTMLElement };
     };
     const open = this._open?.id === id ? this._open.value.name : undefined;
-    return pills({ id, place, ...found, open, click });
+    return pills({ id, place, title, ...found, open, click });
   }
 
   /** The small window for the value that was clicked. */
@@ -598,9 +601,12 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     const { id, value, anchor } = this._open;
     // A value that was made empty can be gone from the node. Keep the window, because
     // somebody may be typing a new one.
-    const now =
-      this._valuesOf(id)?.values.find(({ name }) => name === value.name) ??
-      value;
+    const node = this.flow.nodes[id];
+    const all = [
+      ...(node ? [nameValue(this.hass, id, node)] : []),
+      ...(this._valuesOf(id)?.values ?? []),
+    ];
+    const now = all.find(({ name }) => name === value.name) ?? value;
     const changed = ({ detail }: CustomEvent<Settings>) =>
       this.tell("node-changed", { id, config: detail });
     const closed = () => {
@@ -687,20 +693,22 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   private _node(id: string, place: Point) {
     const node = this.flow.nodes[id];
     if (!node) return nothing;
-    const values = this._pills(id, place);
+    // There are none on a phone: too small for a finger.
+    const named = this.editing && !this.narrow;
     const card = nodeCard(this.hass, {
       id,
       node,
       place,
       run: this.run,
       selected: this.selected.includes(id),
-      pills: values !== nothing,
+      named,
+      pills: named && Boolean(this._valuesOf(id)),
       refused:
         Boolean(this.from) && (this._starts(id) || this.from?.from === id),
       click: (event) => this._click(event, id),
       focus: () => this.show(id),
     });
-    return html`${card}${values}`;
+    return html`${card}${named ? this._pills(id, place) : nothing}`;
   }
 
   static override styles = [styles, canvasStyles];

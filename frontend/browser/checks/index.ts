@@ -11,6 +11,7 @@ import { move } from "./move.ts";
 import { values, valuesDark } from "./values.ts";
 import { phone } from "./phone.ts";
 import { purpose } from "./purpose.ts";
+import { rename } from "./rename.ts";
 import { run } from "./run.ts";
 import { settings } from "./settings.ts";
 import { together } from "./together.ts";
@@ -23,6 +24,7 @@ export const CHECKS: Check[] = [
   arrange,
   add,
   addPhone,
+  rename,
   values,
   valuesDark,
   purpose,
