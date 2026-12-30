@@ -92,6 +92,10 @@ export const valuesDark: Check = {
     await button("edit").click();
     await page.locator('.pills[data-id="light"] [data-value="target"]').click();
     await page.waitForTimeout(1000);
+    assert.doesNotMatch(
+      await page.locator('.pills[data-id="note"]').innerText(),
+      /persistent_notification/
+    );
     await picture("values-dark");
   },
 };

@@ -54,7 +54,7 @@ export function serviceValues(
   const aimed = "target" in config || Boolean(known?.target);
   return {
     // With a target it reads as a sentence: "Turn on [Kitchen lamp]".
-    lead: aimed ? (serviceName(hass, action) ?? words(service)) : action,
+    lead: serviceName(hass, action) ?? (aimed ? words(service) : action),
     values: aimed
       ? [targetAt(hass, config, known?.target ?? {}), ...values]
       : values,

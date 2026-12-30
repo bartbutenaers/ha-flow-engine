@@ -76,6 +76,12 @@ test("an action reads as a sentence, with the fields of Home Assistant", () => {
   // Nothing was chosen yet, so there is an empty place to click.
   assert.deepEqual(shown({ action: "light.turn_on" }), [""]);
   assert.equal(valuesOf({ action: "script.unknown" }).lead, "script.unknown");
+  // Also without a target, such as for a notification.
+  const localize = (key: string) =>
+    key === "component.notify.services.send.name" ? "Send a message" : "";
+  const message = { action: "notify.send", data: { message: "Hi" } };
+  const named = { ...hass, localize } as unknown as Hass;
+  assert.equal(kindFor(message).values!(named, message).lead, "Send a message");
 });
 
 test("one entity stays a plain word, and more are a list", () => {
