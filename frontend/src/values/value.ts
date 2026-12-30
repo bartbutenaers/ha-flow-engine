@@ -24,11 +24,12 @@ export interface Value {
   change(value: unknown): Settings;
 }
 
-/** The values of a node, and the words in front of them, such as "turn on". */
+/**
+ * What a node shows under its name: a few words that say what it does, and its values.
+ * Without words it is what Home Assistant calls this kind of node, see `title.ts`.
+ */
 export interface Values {
   lead?: string;
-  /** The words are a name, so they get a row of their own: "Light turned on". */
-  apart?: boolean;
   values: Value[];
 }
 

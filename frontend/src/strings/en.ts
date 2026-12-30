@@ -137,6 +137,7 @@ export const en = {
   value_after: "After",
   value_before: "Before",
   value_event: "Event",
+  step_wait: "Wait",
   step_event: "Send event",
   step_scene: "Turn on scene",
   step_response: "Answer",

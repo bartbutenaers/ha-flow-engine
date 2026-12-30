@@ -12,6 +12,7 @@ export const add: Check = {
     await open("garage");
     const before = await nodes.count();
     await button("edit").click();
+    await button("zoom_fit").click();
     await node("closed").click();
     await page.waitForTimeout(700);
     await button("add_node").click();
@@ -26,6 +27,7 @@ export const add: Check = {
     assert.equal(await nodes.count(), before);
 
     // One of our own is there at once, behind the chosen node.
+    await button("zoom_fit").click();
     await node("closed").click();
     const wires = await page.locator(".link").count();
     await button("add_node").click();

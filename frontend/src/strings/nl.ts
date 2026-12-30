@@ -141,6 +141,7 @@ export const nl: typeof en = {
   value_after: "Na",
   value_before: "Voor",
   value_event: "Gebeurtenis",
+  step_wait: "Wachten",
   step_event: "Gebeurtenis versturen",
   step_scene: "Scène activeren",
   step_response: "Antwoorden",

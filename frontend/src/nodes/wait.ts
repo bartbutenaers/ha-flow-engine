@@ -34,7 +34,8 @@ export const wait: NodeKind = {
       const delay = durationAt(hass, config, ["delay"], "value_duration");
       // Without a delay this would not be a wait anymore.
       const change = (next: unknown) => ({ ...config, delay: next ?? 0 });
-      return { values: [{ ...delay, change }] };
+      const lead = text(hass.language, "step_wait");
+      return { lead, values: [{ ...delay, change }] };
     }
     const late = "timeout" in config;
     return {

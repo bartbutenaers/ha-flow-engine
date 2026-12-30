@@ -14,6 +14,10 @@ export const run: Check = {
     assert.equal(await page.locator(".link:not(.taken)").count(), 0);
     await button("zoom_fit").click();
     await picture("run");
+    // The end of the run loads the flow again, and that must not undo it.
+    await page.waitForTimeout(1500);
+    const last = (await node("saved").boundingBox())!;
+    assert.ok(last.x + last.width < 1030, `the last node is at ${last.x}`);
 
     // One panel over the full height, as while editing: the runs, or a node with the runs
     // below it.

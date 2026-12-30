@@ -39,7 +39,6 @@ export function deviceValues(
   const plainly = [words(type), words(subtype)].filter(Boolean).join(" ");
   return {
     lead: sentence || `${deviceName(hass, config["device_id"])}: ${plainly}`,
-    apart: true,
     values: Object.keys(config)
       .filter((name) => !NO_VALUES.includes(name))
       .map((name) =>

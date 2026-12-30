@@ -16,6 +16,12 @@ export const phone: Check = {
     const wide = await page.evaluate(() => document.body.scrollWidth);
     assert.ok(wide <= PHONE.width, `${wide} pixels wide`);
 
+    // Only we may move the drawing. When the browser does it too, a tap ends up elsewhere.
+    const moved = await page.locator(".stage").evaluate((stage) => {
+      stage.scrollTop = 100;
+      return stage.scrollTop;
+    });
+    assert.equal(moved, 0);
     await node("wait").tap();
     await page.waitForTimeout(300);
     await picture("phone-view");

@@ -70,6 +70,8 @@ export class FlowPanel extends LitElement {
     // The texts of our errors, that `errorText` uses. Home Assistant does not load them
     // by itself on this page.
     void this.hass.loadBackendTranslation?.("exceptions");
+    // What the automation editor calls the older ones, such as "State".
+    void this.hass.loadFragmentTranslation?.("config");
     // The names of actions, triggers and conditions, and of their fields.
     for (const part of [
       "services",

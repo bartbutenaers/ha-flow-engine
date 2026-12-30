@@ -14,7 +14,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
 
 import "../actions/flow-actions.ts";
-import { nodeTitle } from "../explain.ts";
+import { explainNode, nodeTitle } from "../explain.ts";
 import {
   draw,
   type Drawing,
@@ -25,16 +25,24 @@ import {
 } from "../layout/index.ts";
 import { kindOf, portText } from "../nodes/index.ts";
 import { text, type TextKey } from "../strings/index.ts";
-import type { Connection, Flow, Hass, Run, Settings } from "../types.ts";
+import { titleOf } from "../title.ts";
+import type {
+  Connection,
+  Flow,
+  FlowNode,
+  Hass,
+  Run,
+  Settings,
+} from "../types.ts";
 import { debug } from "../ui/debug.ts";
 import { icon } from "../ui/icons.ts";
 import { recall, remember } from "../ui/remember.ts";
 import { styles } from "../ui/styles.ts";
 import { nameValue } from "../values/name.ts";
-import type { Value } from "../values/value.ts";
+import type { Value, Values } from "../values/value.ts";
 import type { CanvasContext } from "./actions/context.ts";
 import { CANVAS_ACTIONS } from "./actions/index.ts";
-import { dot, inputDot, removeButton } from "./dot.ts";
+import { dot, inputDot, removeButton, stillDot } from "./dot.ts";
 import "./flow-value.ts";
 import type { FlowValue } from "./flow-value.ts";
 import {
@@ -46,7 +54,7 @@ import {
 import { GESTURES } from "./gestures/index.ts";
 import { pan } from "./gestures/pan.ts";
 import { pinch } from "./gestures/pinch.ts";
-import { arrows, grip, halfway, line, loose } from "./lines.ts";
+import { grip, halfway, line, loose } from "./lines.ts";
 import { nodeCard } from "./node-card.ts";
 import { OVERLAYS } from "./overlays/index.ts";
 import type { OverlayContext } from "./overlays/overlay.ts";
@@ -131,6 +139,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
    * again when the size of the screen changes.
    */
   private _untouched = true;
+  /** Somebody wants to see everything. That stays so when the drawing is fitted again. */
+  private _whole = false;
   private _resize = new ResizeObserver(() => {
     const { width, height } = this._stage.getBoundingClientRect();
     this._size = { width, height };
@@ -152,6 +162,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     ) {
       return;
     }
+    if (!same) this._whole = false;
     const { origin } = this.drawing;
     const start = performance.now();
     this.drawing = this.draw(this.flow, this.narrow);
@@ -223,11 +234,12 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   }
 
   /**
-   * Choose the zoom and position. With `all` every node is visible, however small.
+   * Choose the zoom and position. With `_whole` every node is visible, however small.
    * Without it, the nodes stay large enough to read. Several flows begin with all of
    * them visible, to see what there is.
    */
-  private _fit(all = Boolean(this.drawing.frames) && !this.narrow): void {
+  private _fit(): void {
+    const all = this._whole || (Boolean(this.drawing.frames) && !this.narrow);
     const space = this._space;
     const drawing = this.drawing;
     // There is no size before the page is on the screen. This is called again after
@@ -249,7 +261,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   }
 
   fitAll(): void {
-    this._fit(true);
+    this._whole = true;
+    this._fit();
   }
 
   private _starts(id: string): boolean {
@@ -445,9 +458,6 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   show(id: string): void {
     const place = this.drawing.nodes.get(id);
     if (!place || this._pointers.size) return;
-    // The browser scrolls to a node that gets the focus. We move the drawing in another
-    // way, and both together would shift it twice.
-    this._stage.scrollTo(0, 0);
     const space = this._space;
     const { x, y } = toSee(
       { ...this.view, y: this.view.y - space.top },
@@ -472,8 +482,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     );
     const labels = drawing.exits.filter(
       ({ from, port }) =>
-        port !== "next" &&
-        (used.has(`${from} ${port}`) || (this.editing && port !== "on_error"))
+        port !== "next" && (used.has(`${from} ${port}`) || port !== "on_error")
     );
     const isChosen = (link: Connection) =>
       link.from === this._link?.from &&
@@ -503,8 +512,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
             height=${drawing.height}
             aria-hidden="true"
           >
-            ${arrows}
-            ${links.map((link) => line(link, link === chosen, !this.editing))}
+            ${links.map((link) => line(link, link === chosen))}
             ${this.editing ? links.map((link) => grip(link, this._choose)) : nothing}
             ${loose(this.from, this.pointer, this.narrow)}
           </svg>
@@ -520,8 +528,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
             ([id]) => id,
             ([id, place]) => this._node(id, place)
           )}
-          ${this.editing ? drawing.exits.map((exit) => this._dot(exit)) : nothing}
-          ${this.editing ? drawing.inputs.map((input) => this._input(input)) : nothing}
+          ${drawing.exits.map((exit) => this._dot(exit))}
+          ${drawing.inputs.map((input) => this._input(input))}
           ${
             chosen && middle
               ? removeButton(
@@ -568,17 +576,29 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     `;
   }
 
-  /** The values of a node that can be clicked. */
-  private _valuesOf(id: string) {
-    const node = this.flow.nodes[id];
-    if (!node?.enabled) return undefined;
-    const found = kindOf(node).values?.(this.hass, node.config);
-    return found?.values.length ? found : undefined;
+  private _valuesOf(node: FlowNode): Values {
+    return kindOf(node).values?.(this.hass, node.config) ?? { values: [] };
   }
 
-  private _pills(id: string, place: Point) {
-    const found = this._valuesOf(id);
-    const title = nameValue(this.hass, id, this.flow.nodes[id]!);
+  /** What is under the name of a node, the same for looking and editing. */
+  private _pills(id: string, node: FlowNode, place: Point) {
+    const { run, hass } = this;
+    const { lead = titleOf(hass, node), values } = this._valuesOf(node);
+    const does = node.enabled ? lead : `${this._text("disabled")} · ${lead}`;
+    const editable = this.editing && !this.narrow;
+    return pills({
+      id,
+      place,
+      lead: run ? explainNode(hass, id, node, run) : does,
+      values,
+      faint: !node.enabled || Boolean(run && !run.visits[id]),
+      // Not on a phone: too small for a finger.
+      edit: editable ? this._editable(id, node) : undefined,
+    });
+  }
+
+  private _editable(id: string, node: FlowNode) {
+    const title = nameValue(this.hass, id, node);
     const click = (event: MouseEvent, value: Value) => {
       // With these keys, or at the end of a drag, the click is for the node.
       if (this._dragging || event.shiftKey || event.ctrlKey || event.metaKey) {
@@ -592,7 +612,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       this._open = { id, value, anchor: event.currentTarget as HTMLElement };
     };
     const open = this._open?.id === id ? this._open.value.name : undefined;
-    return pills({ id, place, title, ...found, open, click });
+    return { title, open, click };
   }
 
   /** The small window for the value that was clicked. */
@@ -602,10 +622,9 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
     // A value that was made empty can be gone from the node. Keep the window, because
     // somebody may be typing a new one.
     const node = this.flow.nodes[id];
-    const all = [
-      ...(node ? [nameValue(this.hass, id, node)] : []),
-      ...(this._valuesOf(id)?.values ?? []),
-    ];
+    const all = node
+      ? [nameValue(this.hass, id, node), ...this._valuesOf(node).values]
+      : [];
     const now = all.find(({ name }) => name === value.name) ?? value;
     const changed = ({ detail }: CustomEvent<Settings>) =>
       this.tell("node-changed", { id, config: detail });
@@ -658,7 +677,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   }
 
   private _dot(exit: Exit) {
-    const { from, port } = exit;
+    const { from, port, at } = exit;
+    if (!this.editing) return stillDot(at, port === "on_error");
     const label = this._text("connect", {
       name: this._name(from),
       port: this._text(portText(this.flow.nodes[from]!, port)),
@@ -673,6 +693,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   }
 
   private _input(input: Input) {
+    if (!this.editing) return stillDot(input.at);
     const click = (event: MouseEvent) => this._click(event, input.to);
     return inputDot(input, this.from?.from === input.to, click);
   }
@@ -693,22 +714,18 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   private _node(id: string, place: Point) {
     const node = this.flow.nodes[id];
     if (!node) return nothing;
-    // There are none on a phone: too small for a finger.
-    const named = this.editing && !this.narrow;
     const card = nodeCard(this.hass, {
       id,
       node,
       place,
       run: this.run,
       selected: this.selected.includes(id),
-      named,
-      pills: named && Boolean(this._valuesOf(id)),
       refused:
         Boolean(this.from) && (this._starts(id) || this.from?.from === id),
       click: (event) => this._click(event, id),
       focus: () => this.show(id),
     });
-    return html`${card}${named ? this._pills(id, place) : nothing}`;
+    return html`${card}${this._pills(id, node, place)}`;
   }
 
   static override styles = [styles, canvasStyles];

@@ -188,20 +188,24 @@ Home Assistant only opens its dialog to add something from a button in its own e
 `flow-adder.ts` has those buttons where nobody sees them, and + in our toolbar presses them.
 When an update takes that button away, + says so, and only our own types can be added.
 
-While editing, a node shows its most important settings as buttons. A click opens a small
-window (`canvas/flow-value.ts`) with only that setting, in a field of Home Assistant. Which
-ones there are is up to the type of node, with `values` in its file. For actions, and for
-newer triggers and conditions such as `light.turned_on`, the names and fields are those of
-Home Assistant, so they work for every integration. It has them in `hass.services`, and in
-`trigger_platforms/subscribe` and `condition_platforms/subscribe`. The older keywords, such as
-`state`, have only long sentences there. Those are in `nodes/keyword-values.ts`, with words
-of our own. So are the steps that are no action of an integration, such as an event
-or a scene, in `nodes/step-values.ts`. What a device can do has a sentence of its integration,
-see `values/device.ts`.
+Every node looks the same, whatever its type and also when nobody is editing: its name, a line
+that says what it does, and its most important values. That line is what Home Assistant calls
+this kind of node (`title.ts`), or what happened there in the run that is shown.
+`canvas/pills.ts` draws it.
+
+While editing, the values are buttons. A click opens a small window (`canvas/flow-value.ts`)
+with only that setting, in a field of Home Assistant. Which ones there are is up to the type of
+node, with `values` in its file. For actions, and for newer triggers and conditions such as
+`light.turned_on`, the names and fields are those of Home Assistant, so they work for every
+integration. It has them in `hass.services`, and in `trigger_platforms/subscribe` and
+`condition_platforms/subscribe`. The older keywords, such as `state`, are in
+`nodes/keyword-values.ts`, with words of our own. So are the steps that are no action of an
+integration, such as an event or a scene, in `nodes/step-values.ts`. What a device can do has a
+sentence of its integration, see `values/device.ts`.
 
 A click on the title of a node opens the same window, to change its name (`values/name.ts`).
-A node keeps its size, so it shows two values and how many more there are. A phone does not
-have these buttons, because they would be too small. The sidebar always has all settings.
+A node keeps its size, so it shows two values and how many more there are. On a phone
+they cannot be clicked, because they would be too small. The sidebar always has all settings.
 
 A new flow is an empty draft without an id. `flow/create` gives it one, made from its
 name. After that the id never changes, also not with the name. `flow/delete` removes a

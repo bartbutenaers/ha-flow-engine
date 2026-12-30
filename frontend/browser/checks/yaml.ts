@@ -24,6 +24,7 @@ export const yaml: Check = {
 
     await button("edit").click();
     const before = await home.flows();
+    await button("zoom_fit").click();
     await node("warn").click();
     await page.keyboard.press("Delete");
     await button("yaml").click();

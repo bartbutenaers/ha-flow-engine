@@ -12,9 +12,26 @@ export const values: Check = {
     const closed = () => field.waitFor({ state: "detached" });
     await open("garage");
     // Only while editing.
-    assert.equal(await page.locator(".pill").count(), 0);
+    assert.equal(await page.locator("button.pill").count(), 0);
+    // But a node looks the same: the same words, values and dots, on the same place.
+    const look = async () => {
+      await button("zoom_fit").click();
+      const words = await page.locator(".pills").allInnerTexts();
+      return [words, await page.locator(".dot").count()];
+    };
+    const before = await look();
+    await picture("values-look");
     await button("edit").click();
-    await page.locator(".pill").first().waitFor();
+    await page.locator("button.pill").first().waitFor();
+    const now = await look();
+    assert.equal(now[1], before[1]);
+    // The name is a button while editing, so it is in there too.
+    assert.deepEqual(
+      (now[0] as string[]).map((words) =>
+        words.split("\n").slice(1).join("\n")
+      ),
+      before[0]
+    );
     await picture("values");
 
     // Every value has a field, and none of them is off the screen.
@@ -70,10 +87,10 @@ export const values: Check = {
     await closed();
 
     // Pulling at a value moves the node.
-    const before = (await node("wait").boundingBox())!;
+    const place = (await node("wait").boundingBox())!;
     await drag(pill("wait", "delay"), [0, 60]);
     const after = (await node("wait").boundingBox())!;
-    assert.ok(after.y > before.y + 30);
+    assert.ok(after.y > place.y + 30);
     assert.equal(await field.count(), 0);
 
     await button("save").click();

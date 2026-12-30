@@ -68,7 +68,6 @@ export function purposeValues(
   return {
     lead:
       purposeName(hass, side, keyword) ?? words(keyword.replaceAll(".", " ")),
-    apart: true,
     values: [
       ...("entity_id" in config
         ? [entitiesAt(hass, config, ["entity_id"])]

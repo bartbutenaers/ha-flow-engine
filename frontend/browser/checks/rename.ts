@@ -14,6 +14,7 @@ export const rename: Check = {
     // Only while editing.
     assert.equal(await page.locator(".rename").count(), 0);
     await button("edit").click();
+    await button("zoom_fit").click();
     await title("slow").hover();
     await picture("rename-hover");
 

@@ -2,7 +2,7 @@ import { mdiPlay } from "@mdi/js";
 
 import { clock } from "../format.ts";
 import { text } from "../strings/index.ts";
-import type { Hass, Step } from "../types.ts";
+import type { Hass, Settings, Step } from "../types.ts";
 import { targetAt } from "../values/common.ts";
 import { serviceName, serviceValues } from "../values/service.ts";
 import { isTemplate } from "../values/value.ts";
@@ -19,6 +19,10 @@ const TREES = ["if", "choose", "parallel", "sequence", "triggers"];
  * them to describe it.
  */
 const COMMON = ["alias", "enabled"];
+
+/** For a step that we do not know: at least the setting that it is about. */
+const unknown = (config: Settings): string =>
+  Object.keys(config).find((key) => !COMMON.includes(key)) ?? "";
 
 /** How a step of Home Assistant went, also for other types that are one. */
 export function explainStep(hass: Hass, step: Step): string {
@@ -58,13 +62,13 @@ export const action: NodeKind = {
       const values = step.values.map(({ shown }) => shown);
       return [step.lead, ...values].filter(Boolean).join(" · ");
     }
-    return Object.keys(config).find((key) => !COMMON.includes(key)) ?? "";
+    return unknown(config);
   },
   values(hass, config) {
     const name = config["action"] ?? config["service"];
     return typeof name === "string" && !isTemplate(name)
       ? serviceValues(hass, config, name)
-      : (stepValues(hass, config) ?? { values: [] });
+      : (stepValues(hass, config) ?? { lead: unknown(config), values: [] });
   },
   explain: (hass, _node, step) => explainStep(hass, step),
 };

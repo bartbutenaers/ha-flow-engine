@@ -6,12 +6,15 @@ export const canvasStyles = css`
   :host {
     display: block;
     position: relative;
-    overflow: hidden;
+    overflow: clip;
   }
   .stage {
     position: absolute;
     inset: 0;
-    overflow: hidden;
+    /* Not hidden: then the browser can still scroll it, to a node that gets the focus or
+       with "find in page". We move the drawing in another way, and both together shift it
+       twice. */
+    overflow: clip;
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -77,15 +80,6 @@ export const canvasStyles = css`
   .link.failed {
     stroke: var(--bad);
   }
-  .arrow-failed {
-    fill: var(--bad);
-  }
-  .arrow {
-    fill: var(--quiet);
-  }
-  .arrow-taken {
-    fill: var(--ok);
-  }
   .label {
     position: absolute;
     line-height: 18px;
@@ -119,6 +113,7 @@ export const canvasStyles = css`
     background: color-mix(in srgb, var(--tint) 16%, transparent);
   }
   .words {
+    align-self: flex-start;
     flex: 1;
     min-width: 0;
   }
@@ -128,19 +123,6 @@ export const canvasStyles = css`
     white-space: nowrap;
     text-overflow: ellipsis;
     font-weight: 500;
-  }
-  .line {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    color: var(--quiet);
-    font-size: 12px;
-    line-height: 1.35;
-  }
-  .named .words {
-    align-self: flex-start;
   }
   /* On top of a node, where its words would be. Only the values can be clicked, and the
      rest goes to the node below. */
@@ -178,24 +160,40 @@ export const canvasStyles = css`
     border-color: var(--busy);
     background: color-mix(in srgb, var(--busy) 10%, transparent);
   }
+  .lead {
+    height: 21px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--quiet);
+    line-height: 20px;
+  }
+  /* Without values there is room for a second line. */
+  .lead.alone {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 17px;
+  }
+  .faint {
+    opacity: 0.5;
+  }
   .row {
     display: flex;
     align-items: center;
     gap: 4px;
     height: 22px;
   }
-  .lead {
-    flex: 0 1 auto;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    color: var(--quiet);
-  }
   .more {
     flex: none;
     color: var(--quiet);
   }
   .pill {
+    display: flex;
+    gap: 4px;
     flex: 0 1 auto;
     min-width: 32px;
     padding: 0 6px;
@@ -208,7 +206,10 @@ export const canvasStyles = css`
     line-height: 18px;
     pointer-events: auto;
   }
-  .pill:hover,
+  span.pill {
+    pointer-events: none;
+  }
+  button.pill:hover,
   .pill.open {
     border-color: var(--busy);
   }
@@ -217,7 +218,21 @@ export const canvasStyles = css`
     background: none;
     color: var(--quiet);
   }
+  .pill span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Such as "On": cut off, there would be nothing left of it. */
+  .pill.short {
+    flex: none;
+  }
+  .pill .value {
+    flex: none;
+    max-width: 100%;
+  }
+  /* When there is no room, the value says more than its name. */
   .pill .name {
+    flex: 0 100 auto;
     color: var(--quiet);
   }
   .connecting .rename,
@@ -265,6 +280,9 @@ export const canvasStyles = css`
   }
   :host([narrow]) .dot::before {
     inset: -14px;
+  }
+  .still {
+    pointer-events: none;
   }
   .dot.failed {
     border-color: var(--bad);

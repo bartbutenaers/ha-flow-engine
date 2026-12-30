@@ -30,6 +30,15 @@ export const dot = (
   ></button>
 `;
 
+/** A dot for who only looks. There is nothing to click. */
+export const stillDot = ({ x, y }: Point, failed = false) => html`
+  <span
+    class=${classMap({ dot: true, still: true, failed })}
+    style="left:${x}px;top:${y}px"
+    aria-hidden="true"
+  ></span>
+`;
+
 /**
  * The dot where connections arrive. It is a part of the node: a click or a wire that ends
  * here is for the node. So it is no button of its own, also not for the keyboard.

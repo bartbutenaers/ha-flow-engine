@@ -32,7 +32,6 @@ function own(
 const STEPS: Record<string, Find> = {
   event: (hass, config) => ({
     lead: text(hass.language, "step_event"),
-    apart: true,
     values: [
       own(hass, config, "event", "value_event", {
         shown: String(config["event"] ?? ""),
@@ -52,7 +51,6 @@ const STEPS: Record<string, Find> = {
   }),
   scene: (hass, config) => ({
     lead: text(hass.language, "step_scene"),
-    apart: true,
     values: [
       own(hass, config, "scene", "value_scene", {
         shown: config["scene"] ? entityName(hass, config["scene"]) : "",
@@ -62,7 +60,6 @@ const STEPS: Record<string, Find> = {
   }),
   set_conversation_response: (hass, config) => ({
     lead: text(hass.language, "step_response"),
-    apart: true,
     values: [
       own(hass, config, "set_conversation_response", "value_response", {
         shown: String(config["set_conversation_response"] ?? ""),

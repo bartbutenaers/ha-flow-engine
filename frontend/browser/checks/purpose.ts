@@ -5,14 +5,14 @@ import { type Check, WIDE } from "../check.ts";
 export const purpose: Check = {
   name: "newer triggers and conditions have the names of Home Assistant",
   screen: { ...WIDE, language: "nl" },
-  async run({ home, open, button, node, page, picture }) {
+  async run({ home, open, button, page, picture }) {
     const pills = (id: string) => page.locator(`.pills[data-id="${id}"]`);
     await open("purpose");
-    await node("turned_off")
-      .locator(".line", { hasText: "Lamp uitgezet" })
+    await pills("turned_off")
+      .locator(".lead", { hasText: "Lamp uitgezet" })
       .waitFor();
-    await node("lamp")
-      .locator(".line", { hasText: "Lamp aanzetten" })
+    await pills("lamp")
+      .locator(".lead", { hasText: "Lamp aanzetten" })
       .waitFor();
     await picture("purpose-view");
     await button("edit").click();
