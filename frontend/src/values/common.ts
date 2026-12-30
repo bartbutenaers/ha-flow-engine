@@ -40,6 +40,12 @@ export function entitiesAt(
   };
 }
 
+/** The id of a device is a long code, so without a name there is nothing to show. */
+export function deviceName(hass: Hass, id: unknown): string {
+  const device = hass.devices?.[String(id)];
+  return device?.name_by_user || device?.name || "…";
+}
+
 /** What an action works on: entities, but also areas, devices or labels. */
 export function targetAt(
   hass: Hass,
@@ -49,10 +55,7 @@ export function targetAt(
   const target = isObject(config["target"]) ? config["target"] : {};
   const names = [
     ...list(target["entity_id"]).map((id) => entityName(hass, id)),
-    ...list(target["device_id"]).map((id) => {
-      const device = hass.devices?.[String(id)];
-      return device?.name_by_user || device?.name || "…";
-    }),
+    ...list(target["device_id"]).map((id) => deviceName(hass, id)),
     ...list(target["area_id"]).map(
       (id) => hass.areas?.[String(id)]?.name ?? String(id)
     ),

@@ -207,3 +207,72 @@ test("a threshold can have two limits, or be another entity", () => {
   );
   assert.equal(threshold({ type: "any" }), "any change");
 });
+
+test("events, scenes and answers have a name and can be changed", () => {
+  const event = { event: "saved", event_data: { room: "hall", count: 2 } };
+  assert.equal(valuesOf(event).lead, "Send event");
+  assert.deepEqual(shown(event), ["saved", "hall", "2"]);
+  assert.deepEqual(change(event, "event_data.count", 3), {
+    event: "saved",
+    event_data: { room: "hall", count: 3 },
+  });
+  // It stays an event, also when the name is gone for a moment.
+  assert.equal(change(event, "event", undefined)["event"], "");
+  assert.equal(
+    kindFor(event).describe(hass, event),
+    "Send event · saved · hall · 2"
+  );
+  assert.deepEqual(shown({ scene: "light.hall" }), ["Hall"]);
+  assert.deepEqual(shown({ set_conversation_response: "Yes" }), ["Yes"]);
+  // What is new in Home Assistant still says something.
+  assert.equal(
+    kindFor({}).describe(hass, { something_new: 1 }),
+    "something_new"
+  );
+});
+
+test("a device has the sentence of its integration", () => {
+  const sentences: Record<string, string> = {
+    "component.light.device_automation.action_type.turn_on": "Turn on",
+    "component.light.device_automation.trigger_type.turned_on": "Turned on:",
+    "component.light.device_automation.extra_fields.brightness_pct":
+      "Brightness",
+  };
+  const named = {
+    ...hass,
+    devices: { abc: { name: "Desk lamp", name_by_user: null } },
+    localize: (key: string, values?: Record<string, string>) =>
+      sentences[key]
+        ? `${sentences[key]} ${values?.["entity_name"] ?? ""}`.trim()
+        : "",
+  } as unknown as Hass;
+  const device = { device_id: "abc", domain: "light", entity_id: "0f3a" };
+  const action = { ...device, type: "turn_on", brightness_pct: 40 };
+  const { lead, values } = kindFor(action).values!(named, action);
+  assert.equal(lead, "Turn on Desk lamp");
+  assert.deepEqual(
+    values.map(({ label, shown: value }) => [label, value]),
+    [["Brightness", "40"]]
+  );
+  const trigger = {
+    trigger: "device",
+    ...device,
+    type: "turned_on",
+    for: { minutes: 5 },
+  };
+  assert.equal(
+    kindFor(trigger).describe(named, trigger),
+    "Turned on: Desk lamp · for 5 min"
+  );
+  // An integration without a sentence for it.
+  const other = {
+    ...device,
+    domain: "zha",
+    type: "press",
+    subtype: "button_1",
+  };
+  assert.equal(
+    kindFor(other).describe(named, other),
+    "Desk lamp: Press Button 1"
+  );
+});

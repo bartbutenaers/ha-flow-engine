@@ -71,7 +71,13 @@ export class FlowPanel extends LitElement {
     // by itself on this page.
     void this.hass.loadBackendTranslation?.("exceptions");
     // The names of actions, triggers and conditions, and of their fields.
-    for (const part of ["services", "triggers", "conditions", "selector"]) {
+    for (const part of [
+      "services",
+      "triggers",
+      "conditions",
+      "device_automation",
+      "selector",
+    ]) {
       void this.hass.loadBackendTranslation?.(part);
     }
     void this._load();

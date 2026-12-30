@@ -10,10 +10,11 @@ import { text } from "../strings/index.ts";
 import type { Hass, Settings } from "../types.ts";
 import { durationAt, entitiesAt } from "../values/common.ts";
 import type { Side } from "../values/descriptions.ts";
+import { deviceValues } from "../values/device.ts";
 import { purposeValues } from "../values/purpose.ts";
 import { type Value, valueAt, type Values } from "../values/value.ts";
 
-type Find = (hass: Hass, config: Settings) => Value[];
+type Find = (hass: Hass, config: Settings) => Value[] | Values;
 
 /** `to` of a trigger, or `state` of a condition. The field offers the states it can have. */
 function stateAt(hass: Hass, config: Settings, key: "to" | "state"): Value {
@@ -72,13 +73,17 @@ const plainText = (config: Settings, key: string, label: string): Value[] =>
       ]
     : [];
 
-const holds: Find = (hass, config) =>
+const holds = (hass: Hass, config: Settings): Value[] =>
   "for" in config ? [durationAt(hass, config, ["for"], "value_for")] : [];
+
+/** Some keywords are for both. Then the settings tell which one this is. */
+const partOf = (config: Settings) =>
+  "condition" in config ? "condition" : "trigger";
 
 const KEYWORDS: Record<string, Find> = {
   state: (hass, config) => [
     entitiesAt(hass, config, ["entity_id"]),
-    stateAt(hass, config, "condition" in config ? "state" : "to"),
+    stateAt(hass, config, partOf(config) === "condition" ? "state" : "to"),
     ...holds(hass, config),
   ],
   numeric_state: (hass, config) => [
@@ -109,6 +114,7 @@ const KEYWORDS: Record<string, Find> = {
   },
   event: (hass, config) =>
     plainText(config, "event_type", text(hass.language, "value_event")),
+  device: (hass, config) => deviceValues(hass, partOf(config), config),
   mqtt: (_hass, config) => plainText(config, "topic", "Topic"),
 };
 
@@ -119,7 +125,9 @@ export function keywordValues(
   config: Settings
 ): Values {
   // Only our own keys. Every object also has some of its own, such as `constructor`.
-  return Object.hasOwn(KEYWORDS, keyword)
-    ? { values: KEYWORDS[keyword]!(hass, config) }
-    : purposeValues(hass, side, keyword, config);
+  if (!Object.hasOwn(KEYWORDS, keyword)) {
+    return purposeValues(hass, side, keyword, config);
+  }
+  const found = KEYWORDS[keyword]!(hass, config);
+  return Array.isArray(found) ? { values: found } : found;
 }

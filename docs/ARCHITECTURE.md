@@ -186,7 +186,9 @@ newer triggers and conditions such as `light.turned_on`, the names and fields ar
 Home Assistant, so they work for every integration. It has them in `hass.services`, and in
 `trigger_platforms/subscribe` and `condition_platforms/subscribe`. The older keywords, such as
 `state`, have only long sentences there. Those are in `nodes/keyword-values.ts`, with words
-of our own.
+of our own. So are the steps that are no action of an integration, such as an event
+or a scene, in `nodes/step-values.ts`. What a device can do has a sentence of its integration,
+see `values/device.ts`.
 
 A node keeps its size, so it shows two values and how many more there are. A phone does not
 have these buttons, because they would be too small. The sidebar always has all settings.

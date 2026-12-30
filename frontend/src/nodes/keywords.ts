@@ -8,6 +8,7 @@
 import { entityName, isObject, limits, list, stateText } from "../format.ts";
 import type { Hass, Settings } from "../types.ts";
 import type { Side } from "../values/descriptions.ts";
+import { deviceValues } from "../values/device.ts";
 import { purposeValues } from "../values/purpose.ts";
 
 type Describe = (hass: Hass, config: Settings, entities: string) => string;
@@ -15,6 +16,12 @@ type Describe = (hass: Hass, config: Settings, entities: string) => string;
 const KEYWORDS: Record<string, Describe> = {
   numeric_state: (hass, config, entities) =>
     `${entities} ${limits(hass, config["above"], config["below"])}`,
+
+  device: (hass, config) => {
+    const part = "condition" in config ? "condition" : "trigger";
+    const { lead, values } = deviceValues(hass, part, config);
+    return [lead, ...values.map(({ shown }) => shown)].join(" · ");
+  },
 
   state: (hass, config, entities) => {
     const first = list(config["entity_id"])[0] as string | undefined;

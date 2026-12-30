@@ -97,5 +97,11 @@ export const valuesDark: Check = {
       /persistent_notification/
     );
     await picture("values-dark");
+    // An event is no action of an integration, so the words are ours.
+    await page.keyboard.press("Escape");
+    await button("zoom_fit").click();
+    const saved = page.locator('.pills[data-id="saved"]');
+    assert.match(await saved.innerText(), /Gebeurtenis versturen\s+saved/);
+    await picture("values-event");
   },
 };

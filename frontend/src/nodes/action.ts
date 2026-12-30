@@ -7,6 +7,7 @@ import { targetAt } from "../values/common.ts";
 import { serviceName, serviceValues } from "../values/service.ts";
 import { isTemplate } from "../values/value.ts";
 import type { NodeKind } from "./kind.ts";
+import { stepValues } from "./step-values.ts";
 
 /**
  * Steps with other steps or triggers inside. In a flow those are nodes with
@@ -52,13 +53,18 @@ export const action: NodeKind = {
         .filter(Boolean)
         .join(" · ");
     }
+    const step = stepValues(hass, config);
+    if (step) {
+      const values = step.values.map(({ shown }) => shown);
+      return [step.lead, ...values].filter(Boolean).join(" · ");
+    }
     return Object.keys(config).find((key) => !COMMON.includes(key)) ?? "";
   },
   values(hass, config) {
     const name = config["action"] ?? config["service"];
     return typeof name === "string" && !isTemplate(name)
       ? serviceValues(hass, config, name)
-      : { values: [] };
+      : (stepValues(hass, config) ?? { values: [] });
   },
   explain: (hass, _node, step) => explainStep(hass, step),
 };
