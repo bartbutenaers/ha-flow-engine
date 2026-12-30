@@ -7,7 +7,7 @@
 
 import type { NodeSize, Spot } from "../axes.ts";
 import type { Edge } from "../edges.ts";
-import { arrivals, exitOf } from "./ends.ts";
+import { exitOf, inputOf } from "./ends.ts";
 import { type Area, Grid, STUB } from "./grid.ts";
 import { ACROSS, ALONG, search, type Way } from "./search.ts";
 
@@ -25,6 +25,8 @@ export interface Wire {
   corners: Spot[];
   /** Wires from the same dot have the same number, and may share a part. */
   by: number;
+  /** The same for wires to the same node, because they come together at its input. */
+  to: number;
 }
 
 export function wires(
@@ -33,17 +35,16 @@ export function wires(
   size: NodeSize,
   labels: Area[]
 ): Wire[] {
-  const arrive = arrivals(edges, middle, size);
+  // Every dot gets a number, also the one where wires arrive.
   const dots = new Map<string, number>();
+  const numberOf = (dot: string) => {
+    if (!dots.has(dot)) dots.set(dot, dots.size + 1);
+    return dots.get(dot)!;
+  };
   const all = edges.map((edge) => {
     const start = exitOf(edge.port, middle.get(edge.from)!, size);
-    const end: Spot = [
-      middle.get(edge.to)![0] - size.main / 2,
-      arrive.get(edge)!,
-    ];
+    const end = inputOf(middle.get(edge.to)!, size);
     const down = edge.port === "on_error";
-    const dot = `${edge.from} ${edge.port}`;
-    if (!dots.has(dot)) dots.set(dot, dots.size + 1);
     return {
       edge,
       start,
@@ -54,7 +55,8 @@ export function wires(
         : [start[0] + STUB, start[1]]) as Spot,
       into: [end[0] - STUB, end[1]] as Spot,
       direction: down ? ACROSS : ALONG,
-      by: dots.get(dot)!,
+      by: numberOf(`${edge.from} ${edge.port}`),
+      to: numberOf(edge.to),
       // Short ones first, because long ones can more easily go around.
       order:
         Math.abs(end[0] - start[0]) +
@@ -69,12 +71,12 @@ export function wires(
     all.flatMap(({ out, into }) => [out, into])
   );
   const ways = new Map<Edge, Way>();
-  const find = ({ out, into, direction, by }: (typeof all)[number]) =>
-    search(grid, grid.index(out), direction, grid.index(into), by);
+  const find = ({ out, into, direction, by, to }: (typeof all)[number]) =>
+    search(grid, grid.index(out), direction, grid.index(into), { by, to });
   for (const item of [...all].sort((a, b) => a.order - b.order)) {
     const way = find(item);
     ways.set(item.edge, way);
-    grid.take(way.points, item.by);
+    grid.take(way.points, item);
   }
   // The first wires chose a way when the others were not there yet. Now that they all
   // are, there can be a better one.
@@ -82,14 +84,14 @@ export function wires(
     for (const item of all) {
       grid.clear();
       for (const other of all) {
-        if (other !== item) grid.take(ways.get(other.edge)!.points, other.by);
+        if (other !== item) grid.take(ways.get(other.edge)!.points, other);
       }
       ways.set(item.edge, find(item));
     }
   }
-  return all.map(({ edge, start, end, by }) => {
+  return all.map(({ edge, start, end, by, to }) => {
     const way = ways.get(edge)!.points.map((index) => grid.spot(index));
-    return { edge, by, corners: cornersOf([start, ...way, end]) };
+    return { edge, by, to, corners: cornersOf([start, ...way, end]) };
   });
 }
 

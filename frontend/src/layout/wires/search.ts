@@ -5,7 +5,7 @@
  * what it cost to get there and an estimate of what is still to come.
  */
 
-import { Grid } from "./grid.ts";
+import { Grid, type Owner } from "./grid.ts";
 
 const COST = {
   /** For every corner, because a line with few corners is easier to follow. */
@@ -37,7 +37,7 @@ export function search(
   start: number,
   direction: number,
   end: number,
-  by: number
+  owner: Owner
 ): Way {
   const { width, mains, crosses, along, across, alongBy, acrossBy } = grid;
   const { best, from } = grid;
@@ -55,15 +55,14 @@ export function search(
   from[first] = -1;
   heap.push(first, 0);
 
-  const isOther = (owner: number) => owner !== 0 && owner !== by;
   /** What it costs to go through a point, because of wires that are there. */
   const pass = (point: number, was: number, next: number): number => {
-    const beforeAlong = point % width ? alongBy[point - 1]! : 0;
-    const beforeAcross = point >= width ? acrossBy[point - width]! : 0;
     const alongHere =
-      Number(isOther(beforeAlong)) + Number(isOther(alongBy[point]!));
+      Number(point % width > 0 && alongBy.strange(point - 1, owner)) +
+      Number(alongBy.strange(point, owner));
     const acrossHere =
-      Number(isOther(beforeAcross)) + Number(isOther(acrossBy[point]!));
+      Number(point >= width && acrossBy.strange(point - width, owner)) +
+      Number(acrossBy.strange(point, owner));
     if (!alongHere && !acrossHere) return 0;
     if (was !== next) return COST.touch;
     const other = next % 2 === ALONG ? acrossHere : alongHere;
@@ -100,7 +99,7 @@ export function search(
       const cost =
         so +
         (isAlong ? along : across)[step]! +
-        Grid.shared((isAlong ? alongBy : acrossBy)[step]!, by) +
+        Grid.shared(isAlong ? alongBy : acrossBy, step, owner) +
         (was === next ? 0 : COST.corner) +
         pass(point, was, next);
       visit(to * 4 + next, cost, state, left(to));

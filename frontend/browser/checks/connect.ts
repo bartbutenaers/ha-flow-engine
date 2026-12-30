@@ -38,6 +38,19 @@ export const connect: Check = {
     await button("undo").click();
     assert.equal(await wires.count(), before + 1);
 
+    // Every node has one input. A wire can end on the dot itself, also half next to it.
+    const inputs = page.locator(".dot.input");
+    assert.equal(await inputs.count(), 4);
+    const input = (await inputs.first().boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(input.x + 2, input.y + input.height / 2, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    // That one was there already, so nothing changes, and nothing is left behind.
+    assert.equal(await wires.count(), before + 1);
+
     await button("save").click();
     await button("edit").waitFor();
     assert.match(await home.flows(), /closed:[^\n]*(\n {6}[^\n]*)*next: wait/);

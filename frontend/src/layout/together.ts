@@ -67,6 +67,7 @@ export function drawTogether(
     nodes: new Map(),
     links: [],
     exits: [],
+    inputs: [],
     origin: { x: 0, y: 0 },
   };
   const frames: Frame[] = [];
@@ -82,6 +83,7 @@ export function drawTogether(
     for (const exit of one.exits) {
       all.exits.push({ ...exit, from: key(exit.from) });
     }
+    for (const { to, at } of one.inputs) all.inputs.push({ to: key(to), at });
     all.width = Math.max(all.width, one.width + ROOM, LEAST);
     all.height = one.height + ROOM;
     frames.push({ id, x: 0, y, width: 0, height: all.height - y });

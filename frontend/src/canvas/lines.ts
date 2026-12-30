@@ -10,7 +10,7 @@ export interface Line extends Link {
   taken: boolean;
 }
 
-/** The arrows at the end of the lines. */
+/** The arrows at the end of the lines. While editing there is a dot instead. */
 export const arrows = svg`
   <defs>
     ${["", "-taken", "-failed"].map(
@@ -22,7 +22,11 @@ export const arrows = svg`
     )}
   </defs>`;
 
-export function line({ port, taken, path }: Line, chosen: boolean) {
+export function line(
+  { port, taken, path }: Line,
+  chosen: boolean,
+  arrow: boolean
+) {
   const failed = port === "on_error";
   const classes = [
     "link",
@@ -32,7 +36,7 @@ export function line({ port, taken, path }: Line, chosen: boolean) {
   ];
   return svg`
     <path class=${classes.filter(Boolean).join(" ")} d=${path}
-      marker-end="url(#arrow${failed ? "-failed" : taken ? "-taken" : ""})"></path>`;
+      marker-end=${arrow ? `url(#arrow${failed ? "-failed" : taken ? "-taken" : ""})` : "none"}></path>`;
 }
 
 /** A line is too thin to click on. So there is a wide one on top that nobody sees. */

@@ -6,13 +6,13 @@
  * same code draws from left to right and, on a phone, from top to bottom.
  */
 
-import { portsOf } from "../nodes/index.ts";
+import { kindOf, portsOf } from "../nodes/index.ts";
 import type { FlowNodes, Port } from "../types.ts";
 import { arrange } from "./arrange.ts";
 import { type Edge, edgesOf, markLoops } from "./edges.ts";
 import type { NodeSize, Spot } from "./axes.ts";
 import { snap } from "./snap.ts";
-import { exitOf } from "./wires/ends.ts";
+import { exitOf, inputOf } from "./wires/ends.ts";
 import type { Area } from "./wires/grid.ts";
 import { wires } from "./wires/index.ts";
 import { pathOf } from "./wires/path.ts";
@@ -43,6 +43,12 @@ export interface Exit {
   label: Point;
 }
 
+/** Where all connections to a node arrive. */
+export interface Input {
+  to: string;
+  at: Point;
+}
+
 /** The box around one flow, when there are several in the drawing. */
 export interface Frame extends Point, Size {
   /** The id of the flow. */
@@ -55,6 +61,8 @@ export interface Drawing extends Size {
   nodes: Map<string, Point>;
   links: Link[];
   exits: Exit[];
+  /** Not for a node that starts the flow, because nothing can lead to it. */
+  inputs: Input[];
   /**
    * How far the drawing is shifted from the saved places. Those can be negative, and a
    * drawing has to start at zero.
@@ -145,6 +153,7 @@ export function draw(
       nodes: new Map(),
       links: [],
       exits: [],
+      inputs: [],
       origin: { x: 0, y: 0 },
     };
   }
@@ -174,6 +183,9 @@ export function draw(
       return { from, port, at, label };
     })
   );
+  const inputs = ids
+    .filter((id) => !kindOf(nodes[id]!).starts)
+    .map((to): Input => ({ to, at: point(inputOf(middle.get(to)!, node)) }));
   const labels = exits
     .filter(({ from, port }) => port !== "next" && used.has(`${from} ${port}`))
     .map(({ port, label: { x, y } }): Area => {
@@ -181,10 +193,13 @@ export function draw(
       const [right, bottom] = [x + width, y + LABEL.height];
       return vertical ? [y, bottom, x, right] : [x, right, y, bottom];
     });
-  const lines = wires(edges, middle, node, labels).map(({ corners, by }) => ({
-    by,
-    points: corners.map(point),
-  }));
+  const lines = wires(edges, middle, node, labels).map(
+    ({ corners, by, to }) => ({
+      by,
+      to,
+      points: corners.map(point),
+    })
+  );
 
   const places = [...middle].map(([id, spot]): [string, Point] => {
     const { x, y } = point(spot);
@@ -208,8 +223,8 @@ export function draw(
     x: x + origin.x,
     y: y + origin.y,
   });
-  const moved = lines.map(({ by, points }) => ({
-    by,
+  const moved = lines.map(({ points, ...line }) => ({
+    ...line,
     points: points.map(move),
   }));
   return {
@@ -227,6 +242,7 @@ export function draw(
       at: move(exit.at),
       label: move(exit.label),
     })),
+    inputs: inputs.map(({ to, at }) => ({ to, at: move(at) })),
     origin,
   };
 }

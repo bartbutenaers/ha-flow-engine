@@ -5,7 +5,7 @@ import type { Start } from "./gesture.ts";
 export const connect: Start = (stage, event) => {
   const dot =
     event.target instanceof Element &&
-    event.target.closest<HTMLElement>(".dot");
+    event.target.closest<HTMLElement>(".dot[data-port]");
   if (!dot) return undefined;
   const { from, port } = dot.dataset as { from: string; port: Port };
   stage.from = stage.drawing.exits.find(

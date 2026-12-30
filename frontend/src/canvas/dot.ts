@@ -1,10 +1,10 @@
-/** The dot where a connection starts, and the button that removes one. */
+/** The dots where connections start and arrive, and the button that removes one. */
 
 import { mdiClose } from "@mdi/js";
 import { html } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 
-import type { Exit, Point } from "../layout/index.ts";
+import type { Exit, Input, Point } from "../layout/index.ts";
 import { icon } from "../ui/icons.ts";
 
 /** Handle a click here only. Otherwise the node or drawing below it also reacts. */
@@ -28,6 +28,24 @@ export const dot = (
     aria-label=${label}
     @click=${only(click)}
   ></button>
+`;
+
+/**
+ * The dot where connections arrive. It is a part of the node: a click or a wire that ends
+ * here is for the node. So it is no button of its own, also not for the keyboard.
+ */
+export const inputDot = (
+  { to, at }: Input,
+  refused: boolean,
+  click: (event: MouseEvent) => void
+) => html`
+  <span
+    class=${classMap({ dot: true, input: true, refused })}
+    data-id=${to}
+    style="left:${at.x}px;top:${at.y}px"
+    aria-hidden="true"
+    @click=${click}
+  ></span>
 `;
 
 export const removeButton = (

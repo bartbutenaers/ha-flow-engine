@@ -147,7 +147,8 @@ In those texts, put a value between double quotes: `hassfest` refuses single one
 - `layout/wires/` finds a way for every connection, level or upright only. `grid.ts` makes
   lanes along the sides of all nodes and says what each part costs: a lot through a node or
   on top of another wire, a bit more around the outside. `search.ts` takes the cheapest
-  way. So a wire back goes between the nodes as long as there is room. Nothing is
+  way. So a wire back goes between the nodes as long as there is room. All wires to a node
+  end at its one input, so wires to the same node may join, but only just before it. Nothing is
   forbidden, because then there would be no way when nodes are against each other. This runs
   on every step while somebody moves a node, so there is a test for the time. Hundreds of nodes with
   two or more wires each still take seconds.

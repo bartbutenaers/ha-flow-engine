@@ -248,6 +248,20 @@ export const canvasStyles = css`
     border-color: var(--busy);
     background: var(--busy);
   }
+  /* Nothing starts here, so only show it as a target while somebody connects. */
+  .input {
+    cursor: inherit;
+  }
+  .input:hover {
+    border-color: var(--quiet);
+    background: var(--card);
+  }
+  .connecting .input:not(.refused) {
+    border-color: var(--busy);
+  }
+  .connecting .input:not(.refused):hover {
+    background: var(--busy);
+  }
   .remove {
     position: absolute;
     width: 36px;

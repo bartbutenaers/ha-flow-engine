@@ -6,6 +6,7 @@ export interface Line {
   points: Point[];
   /** See `Wire`. */
   by: number;
+  to: number;
 }
 
 const CORNER = 8;
@@ -58,8 +59,9 @@ function crossings(line: Line, from: Point, to: Point, all: Line[]): number[] {
   const right = to.x > from.x;
   const [low, high] = right ? [from.x, to.x] : [to.x, from.x];
   const found = new Set<number>();
-  for (const { points, by } of all) {
-    if (by === line.by) continue;
+  for (const { points, by, to: goal } of all) {
+    // Wires that belong together join here, and do not go over each other.
+    if (by === line.by || goal === line.to) continue;
     for (let index = 1; index < points.length; index++) {
       const [a, b] = [points[index - 1]!, points[index]!];
       const isUpright = a.x === b.x;

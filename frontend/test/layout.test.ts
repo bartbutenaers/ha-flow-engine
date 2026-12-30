@@ -62,11 +62,13 @@ for (const [name, nodes] of Object.entries({ big, loop })) {
         assert.ok(values.every(Number.isFinite));
         const end = values.slice(-2);
         const place = drawing.nodes.get(link.to)!;
-        // Anywhere on the side where the flow comes from.
-        const [x, y] = [end[0]! - place.x, end[1]! - place.y];
-        const [along, across] = vertical ? [y, x] : [x, y];
-        assert.ok(Math.abs(along) < 0.2);
-        assert.ok(across > 0 && across < (vertical ? SIZE.width : SIZE.height));
+        // The middle of the side where the flow comes from, and all at the same dot.
+        const wanted = vertical
+          ? { x: place.x + SIZE.width / 2, y: place.y }
+          : { x: place.x, y: place.y + SIZE.height / 2 };
+        assert.ok(Math.hypot(end[0]! - wanted.x, end[1]! - wanted.y) < 0.2);
+        const { at } = drawing.inputs.find(({ to }) => to === link.to)!;
+        assert.deepEqual(at, wanted);
       }
     });
   }
@@ -171,6 +173,14 @@ test("the dots of a node are the connections it can have", () => {
   assert.deepEqual(portsOf(wait), ["next", "else", "on_error"]);
 });
 
+test("every node has one input, but not when it starts the flow", () => {
+  const inputs = draw(big, SIZE).inputs.map(({ to }) => to);
+  assert.deepEqual(
+    inputs,
+    Object.keys(big).filter((id) => big[id]!.type !== "trigger")
+  );
+});
+
 test("the origin tells how far saved places were moved", () => {
   const layout = {
     start: [100, 70],
@@ -222,6 +232,7 @@ function check(
   const drawing = draw(nodes, SIZE, vertical, layout ?? null);
   const all = drawing.links.map((link) => ({
     dot: `${link.from} ${link.port}`,
+    to: link.to,
     parts: parts(link.path),
   }));
   for (const { dot, parts: own } of all) {
@@ -238,10 +249,10 @@ function check(
       }
     }
   }
-  // Only wires from the same dot may share a part.
+  // Only wires from the same dot, or to the same one, may share a part.
   all.forEach((a, index) => {
     for (const b of all.slice(index + 1)) {
-      if (a.dot === b.dot) continue;
+      if (a.dot === b.dot || a.to === b.to) continue;
       for (const [ax1, ay1, ax2, ay2] of a.parts) {
         for (const [bx1, by1, bx2, by2] of b.parts) {
           const shared = (p1: number, p2: number, q1: number, q2: number) =>

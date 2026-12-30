@@ -36,8 +36,58 @@ const COST = {
   outside: 0.6,
   /** On top of another wire, or right next to it. */
   same: 800,
+  /**
+   * Together with a wire to the same node. They have to join at the input, but not much
+   * earlier, or it is hard to see where each one comes from.
+   */
+  join: 40,
   close: 80,
 };
+
+/** Where a wire comes from and goes to, as numbers. See `Wire`. */
+export interface Owner {
+  by: number;
+  to: number;
+}
+
+/**
+ * Which wires use a step: the number of their dot, 0 for none and -1 for several. And the
+ * same for where they go.
+ */
+export class Owners {
+  private readonly _by: Int16Array;
+  private readonly _to: Int16Array;
+
+  constructor(count: number) {
+    this._by = new Int16Array(count);
+    this._to = new Int16Array(count);
+  }
+
+  clear(): void {
+    this._by.fill(0);
+    this._to.fill(0);
+  }
+
+  add(step: number, { by, to }: Owner): void {
+    const note = (list: Int16Array, value: number) => {
+      list[step] = !list[step] || list[step] === value ? value : -1;
+    };
+    note(this._by, by);
+    note(this._to, to);
+  }
+
+  /** If there is a wire that has nothing to do with this one. */
+  strange(step: number, { by, to }: Owner): boolean {
+    return (
+      this._by[step] !== 0 && this._by[step] !== by && this._to[step] !== to
+    );
+  }
+
+  /** If there is a wire from another dot, that goes to the same node. */
+  joined(step: number, { by, to }: Owner): boolean {
+    return this._to[step] === to && this._by[step] !== by;
+  }
+}
 
 /** A part of the drawing: from and to along the flow, and across it. */
 export type Area = [number, number, number, number];
@@ -49,9 +99,8 @@ export class Grid {
   /** What one step costs from every point: along the flow, and across it. */
   readonly along: Float64Array;
   readonly across: Float64Array;
-  /** Which wire uses that step: its number, 0 for none and -1 for several. */
-  readonly alongBy: Int16Array;
-  readonly acrossBy: Int16Array;
+  readonly alongBy: Owners;
+  readonly acrossBy: Owners;
   /**
    * Working memory for `search.ts`. Made once and used for all wires, because making it
    * takes longer than searching.
@@ -80,8 +129,8 @@ export class Grid {
     const count = this.width * this.crosses.length;
     this.along = new Float64Array(count);
     this.across = new Float64Array(count);
-    this.alongBy = new Int16Array(count);
-    this.acrossBy = new Int16Array(count);
+    this.alongBy = new Owners(count);
+    this.acrossBy = new Owners(count);
     this.best = new Float64Array(count * 4).fill(Infinity);
     this.from = new Int32Array(count * 4);
     const tops = nodes.map(([, cross]) => cross);
@@ -122,19 +171,18 @@ export class Grid {
   clear(): void {
     this.along.set(this._empty.along);
     this.across.set(this._empty.across);
-    this.alongBy.fill(0);
-    this.acrossBy.fill(0);
+    this.alongBy.clear();
+    this.acrossBy.clear();
   }
 
   /** Note where a wire goes. That way gets expensive, so the next ones stay away. */
-  take(way: number[], by: number): void {
+  take(way: number[], owner: Owner): void {
     for (let step = 1; step < way.length; step++) {
       const from = Math.min(way[step - 1]!, way[step]!);
       const isAlong = Math.abs(way[step]! - way[step - 1]!) === 1;
       const owners = isAlong ? this.alongBy : this.acrossBy;
       const costs = isAlong ? this.along : this.across;
-      const old = owners[from]!;
-      owners[from] = old === 0 || old === by ? by : -1;
+      owners.add(from, owner);
       // Lanes right next to this one cost more too. Two wires that close look like one.
       const lanes = isAlong ? this.crosses : this.mains;
       const jump = isAlong ? this.width : 1;
@@ -154,8 +202,9 @@ export class Grid {
   /**
    * The extra cost to be on top of another wire. Nothing for wires from the same dot.
    */
-  static shared(owner: number, by: number): number {
-    return owner === 0 || owner === by ? 0 : COST.same;
+  static shared(owners: Owners, step: number, owner: Owner): number {
+    if (owners.strange(step, owner)) return COST.same;
+    return owners.joined(step, owner) ? COST.join : 0;
   }
 
   private _addLengths(first: number, last: number): void {

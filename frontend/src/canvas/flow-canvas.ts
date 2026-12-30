@@ -20,6 +20,7 @@ import {
   type Drawing,
   type Exit,
   type Frame,
+  type Input,
   type Point,
 } from "../layout/index.ts";
 import { kindOf, portText } from "../nodes/index.ts";
@@ -32,7 +33,7 @@ import { styles } from "../ui/styles.ts";
 import type { Value } from "../values/value.ts";
 import type { CanvasContext } from "./actions/context.ts";
 import { CANVAS_ACTIONS } from "./actions/index.ts";
-import { dot, removeButton } from "./dot.ts";
+import { dot, inputDot, removeButton } from "./dot.ts";
 import "./flow-value.ts";
 import type { FlowValue } from "./flow-value.ts";
 import {
@@ -295,7 +296,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
   nodeAt(target: EventTarget | null): string | undefined {
     const node =
       target instanceof Element
-        ? target.closest<HTMLElement>(".node, .pills")
+        ? target.closest<HTMLElement>(".node, .pills, .input")
         : null;
     return node?.dataset["id"];
   }
@@ -501,7 +502,8 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
             height=${drawing.height}
             aria-hidden="true"
           >
-            ${arrows} ${links.map((link) => line(link, link === chosen))}
+            ${arrows}
+            ${links.map((link) => line(link, link === chosen, !this.editing))}
             ${this.editing ? links.map((link) => grip(link, this._choose)) : nothing}
             ${loose(this.from, this.pointer, this.narrow)}
           </svg>
@@ -518,6 +520,7 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
             ([id, place]) => this._node(id, place)
           )}
           ${this.editing ? drawing.exits.map((exit) => this._dot(exit)) : nothing}
+          ${this.editing ? drawing.inputs.map((input) => this._input(input)) : nothing}
           ${
             chosen && middle
               ? removeButton(
@@ -661,6 +664,11 @@ export class FlowCanvas extends LitElement implements Stage, CanvasContext {
       // target. So it also works with only a keyboard.
       this.from = exit;
     });
+  }
+
+  private _input(input: Input) {
+    const click = (event: MouseEvent) => this._click(event, input.to);
+    return inputDot(input, this.from?.from === input.to, click);
   }
 
   private _frame(frame: Frame) {
