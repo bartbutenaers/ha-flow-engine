@@ -30,6 +30,7 @@ are removed when automations are reloaded, and the trace commands only accept
 | `secret_guard.py` | Refuses to write the value of a secret |
 | `editor.py` | Adds, changes and removes flows for the panel |
 | `logbook.py` | Tells the logbook which flow did something |
+| `brand/` | The logo that Home Assistant shows for the integration. `icon.svg` is the source |
 | `websocket_api.py` | The commands for the panel, such as `flow/list` and `flow/save`. Administrators only |
 | `panel.py` | Puts the panel in the sidebar |
 | `frontend/` | The panel after building |

@@ -1,0 +1,9 @@
+<!-- The source of the pictures next to it: one node that leads to two others. In the dark
+     ones the wires are #b0bec5, or nobody would see them. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <path d="M88 128 H128 M168 58 H146 Q128 58 128 76 V180 Q128 198 146 198 H168"
+    fill="none" stroke="#546e7a" stroke-width="14"/>
+  <rect x="0" y="84" width="92" height="88" rx="22" fill="#ffa000"/>
+  <rect x="164" y="14" width="92" height="88" rx="22" fill="#03a9f4"/>
+  <rect x="164" y="154" width="92" height="88" rx="22" fill="#03a9f4"/>
+</svg>
